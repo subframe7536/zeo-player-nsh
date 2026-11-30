@@ -193,6 +193,7 @@ pub fn run_keybind(action: KeyAction) {
         KeyAction::NavMetadata => navigate(Nav::Metadata),
         KeyAction::NavFolders => navigate(Nav::Folders),
         KeyAction::NavGenres => navigate(Nav::Genres),
+        KeyAction::OpenWindow => zeo_shell::show(),
         // 先关最上层的面板（命令面板、设置）；都没有才与点窗口关闭按钮走
         // 同一条路径：按「关闭窗口」设置最小化到托盘 / 询问 / 退出。
         KeyAction::CloseWindow => {
@@ -202,6 +203,17 @@ pub fn run_keybind(action: KeyAction) {
                 s.settings.set(false);
             } else if zeo_shell::close_requested() {
                 zeo_shell::quit();
+            }
+        }
+        // 窗口隐藏到托盘、最小化或未聚焦时显示并聚焦；已显示且聚焦时与
+        // 关窗走同一条路径（按「关闭窗口」设置最小化到托盘 / 询问 / 退出）。
+        KeyAction::ToggleWindow => {
+            if zeo_shell::is_active() {
+                if zeo_shell::close_requested() {
+                    zeo_shell::quit();
+                }
+            } else {
+                zeo_shell::show();
             }
         }
         KeyAction::FullClose => {}

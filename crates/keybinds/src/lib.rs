@@ -31,7 +31,9 @@ pub enum KeyAction {
     NavMetadata,
     NavFolders,
     NavGenres,
+    OpenWindow,
     CloseWindow,
+    ToggleWindow,
     FullClose,
     FullSeekBack,
     FullSeekFwd,
@@ -65,7 +67,9 @@ impl KeyAction {
         KeyAction::NavMetadata,
         KeyAction::NavFolders,
         KeyAction::NavGenres,
+        KeyAction::OpenWindow,
         KeyAction::CloseWindow,
+        KeyAction::ToggleWindow,
         KeyAction::FullClose,
         KeyAction::FullSeekBack,
         KeyAction::FullSeekFwd,
@@ -99,7 +103,9 @@ impl KeyAction {
             KeyAction::NavMetadata => "nav_metadata",
             KeyAction::NavFolders => "nav_folders",
             KeyAction::NavGenres => "nav_genres",
+            KeyAction::OpenWindow => "open_window",
             KeyAction::CloseWindow => "close_window",
+            KeyAction::ToggleWindow => "toggle_window",
             KeyAction::FullClose => "full_close",
             KeyAction::FullSeekBack => "full_seek_back",
             KeyAction::FullSeekFwd => "full_seek_fwd",
@@ -134,7 +140,9 @@ impl KeyAction {
             KeyAction::NavMetadata => "页面：元数据",
             KeyAction::NavFolders => "页面：文件夹",
             KeyAction::NavGenres => "页面：标签 / 流派",
+            KeyAction::OpenWindow => "打开窗口",
             KeyAction::CloseWindow => "关闭窗口",
+            KeyAction::ToggleWindow => "打开 / 关闭窗口",
             KeyAction::FullClose => "收起全屏播放",
             KeyAction::FullSeekBack => "快退 5 秒",
             KeyAction::FullSeekFwd => "快进 5 秒",
@@ -169,7 +177,7 @@ impl KeyAction {
             | KeyAction::NavMetadata
             | KeyAction::NavFolders
             | KeyAction::NavGenres => "界面",
-            KeyAction::CloseWindow => "窗口",
+            KeyAction::OpenWindow | KeyAction::CloseWindow | KeyAction::ToggleWindow => "窗口",
             _ => "全屏播放中",
         }
     }
@@ -200,7 +208,9 @@ impl KeyAction {
             KeyAction::NavMetadata => "mod+5",
             KeyAction::NavFolders => "mod+6",
             KeyAction::NavGenres => "mod+7",
+            KeyAction::OpenWindow => "",
             KeyAction::CloseWindow => "mod+w",
+            KeyAction::ToggleWindow => "",
             KeyAction::FullClose => "escape",
             KeyAction::FullSeekBack => "left",
             KeyAction::FullSeekFwd => "right",
@@ -268,7 +278,9 @@ pub const GLOBAL_ACTIONS: &[KeyAction] = &[
     KeyAction::NavMetadata,
     KeyAction::NavFolders,
     KeyAction::NavGenres,
+    KeyAction::OpenWindow,
     KeyAction::CloseWindow,
+    KeyAction::ToggleWindow,
 ];
 
 /// 键位绑定的作用域：窗口内（`on_key`）还是全局（`register_global_
@@ -627,5 +639,44 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    #[test]
+    fn window_actions_are_exposed_locally_and_globally() {
+        for (action, id, title, default_key) in [
+            (KeyAction::OpenWindow, "open_window", "打开窗口", ""),
+            (KeyAction::CloseWindow, "close_window", "关闭窗口", "mod+w"),
+            (
+                KeyAction::ToggleWindow,
+                "toggle_window",
+                "打开 / 关闭窗口",
+                "",
+            ),
+        ] {
+            assert!(KeyAction::ALL.contains(&action));
+            assert!(GLOBAL_ACTIONS.contains(&action));
+            assert_eq!(action.id(), id);
+            assert_eq!(action.title(), title);
+            assert_eq!(action.group(), "窗口");
+            assert_eq!(action.default_key(), default_key);
+            assert!(!action.hold());
+            assert!(!action.in_full_player());
+        }
+
+        let local = effective_keybinds(&BTreeMap::from([
+            ("open_window".to_owned(), "mod+o".to_owned()),
+            ("toggle_window".to_owned(), "mod+shift+w".to_owned()),
+        ]));
+        assert_eq!(local[&KeyAction::OpenWindow], "mod+o");
+        assert_eq!(local[&KeyAction::CloseWindow], "mod+w");
+        assert_eq!(local[&KeyAction::ToggleWindow], "mod+shift+w");
+
+        let global = effective_global_keybinds(&BTreeMap::from([
+            ("open_window".to_owned(), "ctrl+alt+o".to_owned()),
+            ("toggle_window".to_owned(), "ctrl+alt+w".to_owned()),
+        ]));
+        assert_eq!(global[&KeyAction::OpenWindow], "ctrl+alt+o");
+        assert_eq!(global[&KeyAction::CloseWindow], "");
+        assert_eq!(global[&KeyAction::ToggleWindow], "ctrl+alt+w");
     }
 }

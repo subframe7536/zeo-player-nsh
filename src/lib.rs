@@ -260,7 +260,13 @@ fn keys() -> AnyElement {
         let welcome = zeo_ui_store::store().welcome.get();
         for &action in zeo_ui_store::KeyAction::ALL {
             if !action.in_full_player()
-                && (!welcome || action == zeo_ui_store::KeyAction::CloseWindow)
+                && (!welcome
+                    || matches!(
+                        action,
+                        zeo_ui_store::KeyAction::OpenWindow
+                            | zeo_ui_store::KeyAction::CloseWindow
+                            | zeo_ui_store::KeyAction::ToggleWindow
+                    ))
             {
                 zeo_ui_store::bind_key(action, move || zeo_ui_store::run_keybind(action));
             }
