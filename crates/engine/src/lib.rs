@@ -1,10 +1,13 @@
-//! 引擎：`mod.rs` 是门面（`Player` 解码/输出/系统媒体会话、`Library` 多根
+//! 引擎：`lib.rs` 是门面（`Player` 解码/输出/系统媒体会话、`Library` 多根
 //! 曲库、`Meta` 歌词与波形），`audio` / `codec` / `media` 是引擎线程、解码
-//! 与系统媒体会话的实现。纯 Rust 接口，UI（`crate::ui`）与测试直接调用。
+//! 与系统媒体会话的实现；`waveform` 波形条、`convert` 格式转换（编码）。纯 Rust 接口，UI（`crate::ui`）与测试直接调用。
 
 pub mod audio;
+pub mod codec;
+pub mod convert;
 pub mod eq;
 mod media;
+pub mod waveform;
 
 /// 主窗口原生句柄（Windows SMTC 要挂在窗口上）：shell 找到窗口时写入，
 /// 引擎线程轮询读取。放在引擎侧：引擎在 shell 之下，不反向依赖窗口。

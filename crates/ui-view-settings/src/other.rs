@@ -311,3 +311,108 @@ pub(crate) fn genre_separators_section() -> View {
         zeo_types::config::DEFAULT_SEPARATORS,
     )
 }
+
+/// ffmpeg：元数据页「转换格式」的全部格式都由它转。
+/// 留空自动检测（PATH 与常见安装位置），也可手动指定可执行文件；下面一行
+/// 显示检测结果（后台跑 `ffmpeg -version`）。
+pub(crate) fn ffmpeg_section() -> View {
+    let s = store();
+    let current = move || {
+        s.library
+            .with(|l| l.config.ffmpeg_path.clone().unwrap_or_default())
+    };
+    let draft = signal(untracked(current));
+    // 外部改了配置时同步草稿；computed 只在值变了才触发。
+    let saved = computed(current);
+    effect(move || draft.set(saved.get()));
+    // 检测结果：None = 检测中。
+    let status = signal(Option::<Result<zeo_engine::convert::FfmpegInfo, String>>::None);
+    let detect = move |path: String| {
+        status.set(None);
+        spawn(async move {
+            let result = blocking(move || {
+                let over = (!path.trim().is_empty()).then_some(path);
+                zeo_engine::convert::locate_ffmpeg(over.as_deref(), true)
+            })
+            .await
+            .unwrap_or_else(|_| Err("检测失败".to_owned()));
+            status.set(Some(result));
+        });
+    };
+    detect(untracked(current));
+    let owner = Owner::current();
+    let commit = move || {
+        if !owner.is_live() {
+            return;
+        }
+        let value = draft.get().trim().to_owned();
+        if value != untracked(current) {
+            zeo_ui_store::set_ffmpeg_path((!value.is_empty()).then(|| value.clone()));
+            detect(value);
+        }
+    };
+    let pick = move || {
+        spawn(async move {
+            let picked = blocking(|| {
+                rfd::FileDialog::new()
+                    .set_title("选择 ffmpeg 可执行文件")
+                    .pick_file()
+            })
+            .await
+            .ok()
+            .flatten();
+            if let Some(file) = picked {
+                let value = file.to_string_lossy().into_owned();
+                draft.set(value.clone());
+                zeo_ui_store::set_ffmpeg_path(Some(value.clone()));
+                detect(value);
+            }
+        });
+    };
+    let field = zeo_ui_components::input::text_input(true)
+        .flex_1()
+        .min_w(px(200.0))
+        .label("ffmpeg 路径")
+        .placeholder("自动检测")
+        .value(move || draft.get())
+        .on_change(move |t: &str| draft.set(t.to_owned()))
+        .on_submit(move |_: &str| commit())
+        .on_blur(move || commit());
+    let status_line = text(move || match status.get() {
+        None => "正在检测…".to_owned(),
+        Some(Ok(info)) => format!(
+            "{}ffmpeg {}：{}",
+            if info.overridden {
+                "使用 "
+            } else {
+                "已找到 "
+            },
+            info.version,
+            info.path.display()
+        ),
+        Some(Err(e)) => format!("{e}。格式转换不可用"),
+    })
+    .text_size(px(12.0))
+    .text_color(muted_fg());
+    setting_section(
+        "FFmpeg",
+        "元数据页的格式转换由 ffmpeg 完成。留空自动在 PATH 与常见安装位置查找。",
+        None,
+    )
+    .child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap(px(8.0))
+            .child(field)
+            .child(text_button(Variant::Outline, Size::Sm, None, "选择…", pick))
+            .child(text_button(
+                Variant::Outline,
+                Size::Sm,
+                None,
+                "重新检测",
+                move || detect(draft.get_untracked()),
+            )),
+    )
+    .child(status_line)
+}

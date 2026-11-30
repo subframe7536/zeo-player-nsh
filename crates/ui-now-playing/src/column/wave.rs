@@ -23,7 +23,7 @@ fn schedule_grow(grow: Signal<f32>, generation: Rc<Cell<u64>>, my: u64, start: I
     });
 }
 
-/// 细波形进度：[`zeo_metadata::waveform::BARS`] 根圆头竖条，已播亮、未播暗；
+/// 细波形进度：[`zeo_engine::waveform::BARS`] 根圆头竖条，已播亮、未播暗；
 /// 播放头所在的那根和进度条一样只亮到播放头为止。可点可拖，抬起 seek。
 /// 下方：已播时间、音频信息、总时长。
 pub(crate) fn waveform_seek() -> View {
@@ -63,8 +63,8 @@ pub(crate) fn waveform_seek() -> View {
         let head_n = p.num(&head);
         s.waveform.with(|bars| {
             // 载入中 / 解不开：全部是归一化的下限。
-            let fallback = [zeo_metadata::waveform::WaveformOptions::default().min;
-                zeo_metadata::waveform::BARS];
+            let fallback =
+                [zeo_engine::waveform::WaveformOptions::default().min; zeo_engine::waveform::BARS];
             let bars: &[f64] = match bars {
                 Some(b) => b,
                 None => &fallback,
@@ -76,7 +76,7 @@ pub(crate) fn waveform_seek() -> View {
             let lit = color(white_a(0.95));
             // 下限是归一化的 `WaveformOptions::min`：grow=0 时全部贴
             // 下限（即最小条高），grow=1 时回到目标高度。
-            let floor = zeo_metadata::waveform::WaveformOptions::default().min as f32;
+            let floor = zeo_engine::waveform::WaveformOptions::default().min as f32;
             let radius = px(bar / 2.0);
             let mut rects = Vec::with_capacity(n);
             for (i, amp) in bars.iter().enumerate() {

@@ -18,7 +18,7 @@ ZeoPlayer is a local-first desktop music player written in pure Rust with NSH (m
 
 Bottom-up dependency graph; lower crates must never depend on upper ones (use injected callbacks/mirrors like `set_window_apply_hook`, engine `set_hwnd`, `zeo_types::prefs`):
 
-- **Core**: `zeo-types` (data models + `prefs` mirror) → `zeo-db` (SQLite) → `zeo-metadata` (lofty tags/covers/lyrics/waveforms + symphonia `codec::Source`) → `zeo-library` (`LibraryStore` + `provider`) → `zeo-playlists`, `zeo-engine`
+- **Core**: `zeo-types` (data models + `prefs` mirror) → `zeo-db` (SQLite) → `zeo-metadata` (lofty tags/covers/lyrics/CUE; no audio decoding) → `zeo-library` (`LibraryStore` + `provider`) → `zeo-playlists`, `zeo-engine` (playback + all audio decode/encode: `codec::Source` (symphonia + APE), `waveform`, `convert` (ffmpeg CLI))
 - **Infra**: `zeo-icons` (`nsh-core` only: `glyph`, `render`, `logo`, `morph`), `zeo-keybinds` (no deps; signals/dispatch in `zeo-ui-store`), `zeo-shell` (window / single-instance / tray / reveal), `zeo-updater` (`nsh-updater` + `ureq`; `supported()` is false in dev)
 - **UI**: `zeo-ui-store` (signals/theme/fonts) → `zeo-ui-components` → `zeo-ui-views-base` (shared widgets + track menu) → `zeo-ui-view-*` (`home`, `browse`, `folders`, `playlists`, `metadata`, `edit-info`, `settings`, `command-palette`, `welcome`) → `zeo-ui-views` (facade + `library()`) → `zeo-ui-now-playing` → `zeo-ui-frame`
   - Allowed peer edges: `folders`→`playlists::condition_editor`, `home`→`browse::avatar`, `metadata`→`folders::stop_if_playing_under`, `welcome`→`settings::accent_section` (one-way).
@@ -68,6 +68,13 @@ Bottom-up dependency graph; lower crates must never depend on upper ones (use in
 - **Virtual paths**: Each track of a single-image CUE (a `FILE` with ≥2 `TRACK`s) is a virtual track `<cue path>#<track number>`, which keeps the cue's parent dir and stem (folder view, prefix moves, sidecar covers work unchanged). Single-track `FILE`s are not split. The scan (`apply_cue_sheets`) drops the claimed image file; when several cues claim the same image, only one is used (same-stem cue first).
 - **Entry points**: `cue::split` / `is_virtual` identify virtual paths. `read_meta`, `read_artwork`, `read_replaygain`, `codec::Source::open` (decode window `[start, end)`, seek relative to track start), `MetaCache`, covers and waveforms all resolve them. Use `cue::stamp` (mixes cue + image fingerprints) and `cue::exists` instead of `fs::metadata` / `is_file` on track paths.
 - **Read-only**: `write_tags` and rename plans reject virtual tracks (`cue::READ_ONLY`); `read_row` returns CUE-derived fields with tag type `CUE`. External/embedded lyrics are skipped (the album image's lyrics don't match a single track).
+
+## Format Conversion (`zeo_engine::convert`)
+
+- **Pipeline**: Every target format is converted by the ffmpeg CLI reading the source file directly (`-map 0:a:0 -map_metadata -1`; CUE tracks cut from the image with `-ss`/`-t`). No built-in encoders. Lossless targets pick `-sample_fmt` from `BitDepth` (source depth via `MetaCache`). Tags + embedded cover are copied afterwards via `zeo_metadata::write` (CUE fields for CUE tracks; failures become warnings). Cancel kills the process (`Running::wait` polls `try_wait`).
+- **Files**: Output is written to a hidden `.<stem>.zeo-part.<ext>` next to the target and renamed on success (no partial files; the watcher ignores dotfiles). Targets equal to the source are skipped; existing targets are skipped unless `overwrite`. CUE tracks are named `NN - Title`.
+- **ffmpeg**: `convert::locate_ffmpeg` uses `LibraryConfig::ffmpeg_path` when set (no fallback), otherwise `PATH` plus common install dirs (Homebrew, winget links, scoop, choco); cached per override, `refresh` re-probes `ffmpeg -version`. Windows spawns with `CREATE_NO_WINDOW`.
+- **UI**: Metadata toolbar `convert_button` → `convert_dialog` (page-level `ConvertState`, so jobs keep running after the dialog closes; results trigger `store::scan()` when outputs land under a library root). Settings → 其他 → FFmpeg (`ffmpeg_section`).
 
 ## Windowing, Single Instance & File Ops
 

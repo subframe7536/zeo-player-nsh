@@ -146,6 +146,12 @@ pub(crate) const SECTIONS: &[Section] = &[
         build: other::genre_separators_section,
     },
     Section {
+        pane: Pane::Other,
+        title: "FFmpeg",
+        keys: "ffmpeg 转换 格式 编码 mp3 aac alac opus vorbis ogg m4a 路径 可执行文件",
+        build: other::ffmpeg_section,
+    },
+    Section {
         pane: Pane::Appearance,
         title: "外观",
         keys: "浅色 深色 系统 主题 颜色 跟随",

@@ -41,7 +41,7 @@ pub(crate) fn temp_files(dir: &Path) -> Vec<PathBuf> {
 
 /// `Source::open` 解码前 1 秒的帧数（写完的文件必须仍可读）。
 pub(crate) fn decoded_frames(path: &Path) -> usize {
-    let mut source = crate::codec::Source::open(path)
+    let mut source = zeo_engine::codec::Source::open(path)
         .unwrap_or_else(|e| panic!("写完的 {} 解码失败: {e}", path.display()));
     let mut frames = 0;
     while frames < source.sample_rate as usize {

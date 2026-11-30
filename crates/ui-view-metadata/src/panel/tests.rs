@@ -321,6 +321,69 @@ mod tests {
             .unwrap();
     }
 
+    /// 「转换格式」测试组件：入口钮 + 页面同款弹窗挂载，选中两首。
+    #[component]
+    pub(crate) fn ConvertDialogTest() -> impl IntoElement {
+        zeo_ui_store::install(nsh_core::element::desktop::main_window());
+        let shown = vec![
+            entry("/m/a.flac", "t0", "a", 1),
+            entry("/m/b.mp3", "t1", "a", 2),
+        ];
+        let displayed = computed(move || Rc::new(shown.clone()));
+        let selected = signal(BTreeSet::from([
+            "/m/a.flac".to_owned(),
+            "/m/b.mp3".to_owned(),
+        ]));
+        let open = signal(false);
+        let state = signal(ConvertState::default());
+        let can = computed(move || !selected.get().is_empty());
+        view()
+            .flex_row()
+            .child(convert_button(open, can))
+            .child(when(
+                move || open.get() && can.get(),
+                move || {
+                    let (order, _, sample) = tool_context(displayed, selected);
+                    convert_dialog(order, sample, state, open)
+                },
+            ))
+    }
+
+    /// 「转换格式」点开弹窗：默认 FLAC 同目录，预览标出与源相同（a.flac）会跳过、
+    /// 无损显示位深；换成 WAV 后两首都改写扩展名；另存到文件夹未选时不能开始。
+    #[test]
+    pub(crate) fn convert_dialog_previews_targets() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        use std::time::Duration;
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config =
+            EngineConfig::new(Root::of::<ConvertDialogTest>().tokens(theme.into_tokens()));
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(600.0), px(800.0));
+        let mut app = Headless::start(config).expect("start");
+        app.wait_for("label:转换格式").unwrap();
+        app.press("label:转换格式").unwrap();
+        app.wait_for("text:转换 2 首").unwrap();
+        app.wait_for("text:a.flac → 与源文件相同，将跳过").unwrap();
+        app.wait_for("text:b.mp3 → b.flac").unwrap();
+        app.wait_for("text:位深").unwrap();
+        // 能否开始取决于本机有没有 ffmpeg（CI 不一定装），这里不断言。
+        app.press("label:目标格式").unwrap();
+        app.press("role:option[WAV]").unwrap();
+        app.wait_for("text:a.flac → a.wav").unwrap();
+        app.wait_for("text:b.mp3 → b.wav").unwrap();
+        app.press("label:输出位置").unwrap();
+        app.press("role:option[另存到文件夹]").unwrap();
+        app.wait_for("text:请先选择输出文件夹").unwrap();
+        assert_eq!(app.screen().enabled("label:开始转换"), Ok(false));
+        app.press("完成").unwrap();
+        app.wait_for_gone("text:转换 2 首", Duration::from_secs(5))
+            .unwrap();
+    }
+
     /// 「文件」节：导出歌词 / 封面、标签历史各开自己的弹窗；导出弹窗的选项可改、
     /// 另存模式才出现文件夹与文件名模板。
     #[test]

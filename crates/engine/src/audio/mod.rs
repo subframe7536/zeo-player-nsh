@@ -1,4 +1,4 @@
-//! 播放引擎：symphonia 解码 →（rubato 重采样）→ cpal 输出。
+//! 播放引擎：`crate::codec` 解码（symphonia / APE） →（rubato 重采样）→ cpal 输出。
 //! 引擎线程拥有解码器与命令循环；cpal 回调经共享环形缓冲取数；
 //! UI 通过快照 + 轮询任务读取状态（PlayerState 等价字段）。
 
@@ -13,6 +13,7 @@ mod stream;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use crate::codec::Source;
 pub(crate) use crate::media::MediaSession;
 pub(crate) use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 pub(crate) use rubato::Resampler;
@@ -21,7 +22,6 @@ pub(crate) use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, O
 pub(crate) use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) use std::time::{Duration, Instant};
 pub(crate) use zeo_metadata::MetaCache;
-pub(crate) use zeo_metadata::codec::Source;
 
 // 持久化在 library.json 的播放设置类型在 zeo-types；平铺重导出，
 // 调用方照旧 `engine::audio::LoopMode`。

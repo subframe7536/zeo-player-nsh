@@ -1,6 +1,6 @@
 //! 「元数据」视图：全库曲目的标签表格（nsh-base `DataTable` + 复选框
 //! 多选），右侧单选 / 批量编辑面板；工具栏有批量自动匹配 / 乱码修复 /
-//! 批量重命名 / 标签历史弹窗入口。
+//! 批量重命名 / 转换格式 / 标签历史弹窗入口。
 //!
 //! 行的标签值是视图自有状态（`rows` 信号）：后台线程分批用
 //! `write::read_row` 读出，不进 `MetaCache` / SQLite（全局元数据缓存
@@ -63,6 +63,9 @@ pub fn page() -> View {
     let match_open = signal(false);
     let encoding_open = signal(false);
     let rename_open = signal(false);
+    // 转换格式：选项与进度在页面级（关掉弹窗后台照常跑，再打开看进度）。
+    let convert_open = signal(false);
+    let convert_state = signal(panel::ConvertState::default());
     let history_open = signal(false);
     let history_reload = signal(0u32);
     // 右侧面板宽：None 走断点默认（`panel_default_w`），拖过把手后记住
@@ -249,6 +252,7 @@ pub fn page() -> View {
                         .child(panel::match_button(match_open, has_selection))
                         .child(panel::encoding_button(encoding_open, has_selection))
                         .child(panel::rename_button(rename_open, has_selection))
+                        .child(panel::convert_button(convert_open, has_selection))
                         .child(panel::history_button(history_open, can_history))
                         .child(view().flex_1().min_w(px(0.0)).window_drag(true))
                         .child({
@@ -427,6 +431,13 @@ pub fn page() -> View {
             move || {
                 let (order, entries, sample) = panel::tool_context(displayed, selected);
                 panel::rename_dialog(order, entries, sample, rows, selected, rename_open)
+            },
+        ))
+        .child(when(
+            move || convert_open.get() && has_selection.get(),
+            move || {
+                let (order, _, sample) = panel::tool_context(displayed, selected);
+                panel::convert_dialog(order, sample, convert_state, convert_open)
             },
         ))
         .child(when(

@@ -7,11 +7,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use zeo_engine::waveform::waveform;
 use zeo_engine::{Library, Meta, Player};
 use zeo_library::config::library_store;
 use zeo_metadata::MetaCache;
 use zeo_metadata::lyrics::{LyricOptions, parse_lyric};
-use zeo_metadata::waveform::waveform;
 
 fn corpus() -> Option<std::path::PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(".nsh/tmp/zeo-player-test-music");
@@ -111,7 +111,7 @@ fn end_to_end_playback() {
 
     // 4. 波形：56 根、归一化
     let bars = waveform(&root.join("sine.wav")).expect("waveform");
-    assert_eq!(bars.len(), zeo_metadata::waveform::BARS);
+    assert_eq!(bars.len(), zeo_engine::waveform::BARS);
     // 音量恒定的正弦波：波形平、且偏高。2 秒只有约 2000 块、每块约 44 个
     // 样本，不到 440 Hz 的一个周期，块 RMS 随相位起伏；95 分位取到偏高的块，
     // 每根再平均约 40 块，于是稳定在 0.8 多一点而不是 0.9（参考实现同样如此）。

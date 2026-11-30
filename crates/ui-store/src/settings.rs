@@ -203,6 +203,13 @@ pub fn cycle_loop_mode() {
     std::thread::spawn(move || library_store().set_loop_mode(mode));
 }
 
+/// ffmpeg 路径覆盖（保存；空 = 自动检测）。格式转换下次定位 ffmpeg 时按新值重新检测。
+pub fn set_ffmpeg_path(path: Option<String>) {
+    let path = path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
+    update_config(|c| c.ffmpeg_path.clone_from(&path));
+    std::thread::spawn(move || library_store().set_ffmpeg_path(path));
+}
+
 /// 本地歌词优先（保存）。歌词缓存键带开关位，下次读取自动换来源。
 pub fn set_prefer_local_lyrics(on: bool) {
     update_config(|c| c.prefer_local_lyrics = on);

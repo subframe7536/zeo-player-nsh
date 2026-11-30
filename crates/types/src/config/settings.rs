@@ -116,6 +116,9 @@ pub struct LibraryConfig {
     /// 元数据在线自动匹配的偏好（默认源、写入策略、字段勾选；旧版文件没有此字段）。
     #[serde(default)]
     pub match_prefs: super::matcher::MatchPrefs,
+    /// ffmpeg 可执行文件路径（格式转换用）；`None` / 空 = 自动检测（PATH 与常见安装位置）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ffmpeg_path: Option<String>,
 }
 
 fn default_fade_ms() -> u32 {
@@ -180,6 +183,7 @@ impl Default for LibraryConfig {
             welcome_done: false,
             metadata_columns: None,
             match_prefs: super::matcher::MatchPrefs::default(),
+            ffmpeg_path: None,
         }
     }
 }

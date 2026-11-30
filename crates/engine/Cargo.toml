@@ -5,7 +5,12 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# 解码经 zeo_metadata::codec（symphonia）；这里管输出、重采样、系统媒体会话。
+# 解码（`codec`：symphonia + APE）、格式转换（`convert`：ffmpeg CLI）、
+# 输出、重采样、系统媒体会话。
+symphonia = { version = "0.6", features = ["mp3", "flac", "wav", "aac", "alac", "isomp4", "ogg", "vorbis", "aiff"] }
+symphonia-opus = "0.1"
+symphonia-codec-wavpack = "0.1"
+ape-decoder = "0.3"
 cpal = { version = "0.18", features = ["realtime"] }
 rubato = "5"
 playwire = "2"
@@ -20,3 +25,8 @@ zeo-library.workspace = true
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 windows = { version = "0.62", features = ["Foundation", "Media", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_System_WinRT"] }
+
+[dev-dependencies]
+# 真实曲库波形测试（`#[ignore]`）遍历 ~/Music。
+walkdir = "2"
+dirs.workspace = true

@@ -213,7 +213,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
                 });
                 zeo_metadata::covers::clear_artwork();
                 zeo_engine::Meta::clear_lyrics();
-                zeo_metadata::waveform::clear();
+                zeo_engine::waveform::clear();
                 // 全库元数据内存表也丢（数据库行保留，按需单行回填）——
                 // 曲库大时这是最重的一块常驻堆。
                 zeo_metadata::MetaCache::global().drop_in_memory();
@@ -391,10 +391,10 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
             s.waveform.set(None);
             return;
         };
-        let floor = zeo_metadata::waveform::WaveformOptions::default().min;
+        let floor = zeo_engine::waveform::WaveformOptions::default().min;
         s.waveform.set(Some(Same(Arc::new(vec![
             floor;
-            zeo_metadata::waveform::BARS
+            zeo_engine::waveform::BARS
         ]))));
         let still = move |stamp: &str| untracked(|| path.with(|p| p.as_deref() == Some(stamp)));
         let p = stamp;
@@ -405,7 +405,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
             async move {
                 let bars = blocking({
                     let p = p.clone();
-                    move || zeo_metadata::waveform::waveform(Path::new(&p))
+                    move || zeo_engine::waveform::waveform(Path::new(&p))
                 })
                 .await;
                 if still(&p) {
@@ -500,7 +500,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
                             }
                             zeo_metadata::covers::request_warm(&p);
                             Meta::lyrics(&p);
-                            let _ = zeo_metadata::waveform::waveform(Path::new(&p));
+                            let _ = zeo_engine::waveform::waveform(Path::new(&p));
                         }
                     }
                 })

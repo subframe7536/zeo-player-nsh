@@ -96,6 +96,12 @@ impl LibraryStore {
         self.update_config(|c| c.loop_mode = mode);
     }
 
+    /// ffmpeg 路径覆盖（空串 / `None` = 自动检测）。
+    pub fn set_ffmpeg_path(&self, path: Option<String>) {
+        let path = path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
+        self.update_config(|c| c.ffmpeg_path = path);
+    }
+
     /// 本地同名歌词文件是否优先于内嵌歌词。
     pub fn prefer_local_lyrics(&self) -> bool {
         self.config().prefer_local_lyrics

@@ -6370,10 +6370,16 @@ dependencies = [
 name = "zeo-engine"
 version = "0.0.0"
 dependencies = [
+ "ape-decoder",
  "cpal",
+ "dirs",
  "playwire",
  "rubato",
  "serde",
+ "symphonia",
+ "symphonia-codec-wavpack",
+ "symphonia-opus",
+ "walkdir",
  "windows",
  "windows-sys 0.61.2",
  "zeo-db",
@@ -6432,17 +6438,14 @@ dependencies = [
 name = "zeo-metadata"
 version = "0.0.0"
 dependencies = [
- "ape-decoder",
  "color-thief",
  "dirs",
  "encoding_rs",
  "image",
  "lofty",
- "symphonia",
- "symphonia-codec-wavpack",
- "symphonia-opus",
  "walkdir",
  "zeo-db",
+ "zeo-engine",
  "zeo-types",
 ]
 
