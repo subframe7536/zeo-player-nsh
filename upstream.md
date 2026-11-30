@@ -2,6 +2,8 @@
 
 Workarounds live in the app; don't patch NSH crates locally. When a limitation is fixed upstream, remove the workaround and the entry. New limitations go here (not `AGENTS.md`); code comments point here as `upstream.md`.
 
+2026-11-30 按 stable **0.7.2**（`0c29b5e`）复核：全部条目源码级复核未变——`text_input::set_value` 仍 `EM_SETSEL(usize::MAX >> 1, -1)` 到文末、`app_window::resized` 仍按 `GetClientRect / dpi` 换算（仅新增 `await_layout`）、`render.rs` 仅调整 `Drawn` / `draw_into` 可见性（`with_backdrops` / `backdrop_areas` 口径未动），`nsh-testing` / `nsh-base` / `nsh-core` keymap·组件 / macOS `image`·`visual` / Windows `image`·`mask_images`·`indicator_thumb` 均未动。
+
 2026-11-26 按 stable **0.7.1**（`f78eace`，0.7.0 后 23 个提交）复核：**#3231 修了 [#3200](https://github.com/longbridge/nsh/issues/3200)**——`text_scroll` 改用 RichEdit 自己的 `TxGetVScroll` 范围（`scroll_limit`）替代 96 DPI 口径的 `text_height`，HiDPI 滚轮到底的半段随之撤下，条目只留平台指示条不可拖拽的部分。其余条目源码级复核未变——`title_content` 仍走 `st.borrow().defs`（#3193 只修 `display: none` 下的视口置空）、`set_value` 仍 `EM_SETSEL` 到文末、`mask_images` 仍零引用、`backdrop_areas` 仍只收 `ShaderInput::Backdrop`、keymap / desktop / macos input·visual / windows image·render·app_window 未动。
 
 2026-11-25 按 stable **0.7.0**（`3f8ecd8`，589a60f 后 136 个提交）复核：全部条目源码级复核未变——`delivers_raw_input` 仍只认 Linux、`rightClick` 仍只发 ContextMenu+MouseUp、`title_content` 仍走 `st.borrow().defs`、`resize_move` 未动、`Keystroke::reserved` 与 `Key` 变体集未动、组件元素仍无 `Interactive`（`tooltip` 只在其上）、macOS `e.filters` 仍只认 Brightness、Windows 仍无 `mask_images`、`backdrop_areas` 仍只收 `ShaderInput::Backdrop`、`resized` 仍 `GetClientRect / dpi`、`set_value` 仍 `EM_SETSEL` 到文末、`"singleInstance"` 仍只有 Windows/Linux。nsh-testing 新增 `press(selector, x, y)` 落点重载（`press_with` + `routed_press`），「命中视图自身 + 祖先」的派发口径不变。另删去已完成的托盘迁移叙述（#1562/#1479/#1582/#1599），仅留模板图标绕行与待实机复核项。

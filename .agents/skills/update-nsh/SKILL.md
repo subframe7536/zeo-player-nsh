@@ -17,10 +17,9 @@ an audit without the pin update checks nothing new.
 sh scripts/update-nsh.sh
 ```
 
-It runs `nsh update stable`, rewrites the `nsh-*` specifiers in the root
-`Cargo.toml` to `version = ...` (a leftover `git = ..., rev = ...`
-nightly pin is converted back), refreshes the `<!-- nsh-pin -->` note in
-`AGENTS.md`, runs `cargo update` on the nsh crates and finishes with
+It runs `nsh update stable`, rewrites the `nsh-*` version specifiers in the
+root `Cargo.toml` to `version = ...`, refreshes the `<!-- nsh-pin -->` note
+in `AGENTS.md`, runs `cargo update` on the nsh crates and finishes with
 `nsh check .`.
 
 **Sanity-check the version parse before trusting the diff.** The script

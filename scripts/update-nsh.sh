@@ -6,8 +6,7 @@
 # 只跟 stable：`nsh update stable` 装最新正式版 CLI，依赖写 crates.io
 # 版本号。未安装 nsh 时用官方脚本装 stable。
 #
-# 最后同步 Cargo.toml 依赖说明符（历史遗留的 git/rev nightly 形态也会改回
-# version）、AGENTS.md 的 nsh-pin 段、Cargo.lock，并 `nsh check`。
+# 最后同步 Cargo.toml 依赖版本号、AGENTS.md 的 nsh-pin 段、Cargo.lock，并 `nsh check`。
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,16 +34,12 @@ echo "==> CLI: $(nsh --version)"
 
 version="$(cli_version)"
 
-# Cargo.toml 的 nsh-* 行依赖说明符：git/rev（历史 nightly）与 version 两种
-# 形态统一替换为 version。
-dep_re='(git = "https://github\.com/longbridge/nsh", rev = "[0-9a-f]{40}"|version = "[0-9]+\.[0-9]+\.[0-9]+[^"]*")'
-
 spec="version = \"$version\""
 pin_note="currently \`$version ($(cli_build) stable)\`, version \`$version\`"
 
 if grep -E "^nsh-" Cargo.toml | grep -qvF "$spec"; then
   echo "==> 依赖说明符改为: $spec"
-  sed -i '' -E "/^nsh-/s@$dep_re@$spec@" Cargo.toml
+  sed -i '' -E "/^nsh-/s@version = \"[^\"]*\"@$spec@" Cargo.toml
 else
   echo "==> 依赖已是 $spec，跳过重写"
 fi
