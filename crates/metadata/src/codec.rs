@@ -1,7 +1,8 @@
-//! symphonia 解码封装：打开文件、逐块解码为交错 f32、精确 seek。
-//! 支持 MP3 / FLAC / WAV / AIFF / AAC / ALAC（M4A）/ OGG（Vorbis / Opus）/ Opus / WavPack。
+//! 音频解码封装：打开文件、逐块解码为交错 f32、精确 seek。
+//! 支持 MP3 / FLAC / WAV / AIFF / AAC / ALAC（M4A）/ OGG（Vorbis / Opus）/ Opus / WavPack / APE。
 
 use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -14,6 +15,8 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
+
+const APE_CHUNK_FRAMES: usize = 4096;
 
 fn codecs() -> &'static CodecRegistry {
     static CODECS: OnceLock<CodecRegistry> = OnceLock::new();
@@ -36,19 +39,78 @@ fn probe() -> &'static Probe {
     })
 }
 
-/// 一个打开的解码源。
-pub struct Source {
+struct SymphoniaSource {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track_id: u32,
+    scratch: Vec<f32>,
+}
+
+struct ApeSource {
+    decoder: ape_decoder::ApeDecoder<BufReader<File>>,
+    next_frame: u32,
+    total_frames: u32,
+    sample_rate: u32,
+    channels: usize,
+    bits_per_sample: u16,
+    is_floating_point: bool,
+    is_signed_8bit: bool,
+    frame_buf: Vec<f32>,
+    frame_pos: usize,
+    pending_skip_samples: usize,
+}
+
+enum Backend {
+    Symphonia(Box<SymphoniaSource>),
+    Ape(Box<ApeSource>),
+}
+
+/// 一个打开的解码源。
+pub struct Source {
+    backend: Backend,
     pub sample_rate: u32,
     pub channels: usize,
-    scratch: Vec<f32>,
 }
 
 impl Source {
     /// 打开并探测一个音频文件。
     pub fn open(path: &Path) -> Result<Source, String> {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ape"))
+        {
+            return Self::open_ape(path);
+        }
+        Self::open_symphonia(path)
+    }
+
+    fn open_ape(path: &Path) -> Result<Source, String> {
+        let file = File::open(path).map_err(|e| format!("打开失败: {e}"))?;
+        let decoder = ape_decoder::ApeDecoder::new(BufReader::new(file))
+            .map_err(|e| format!("APE 打开失败: {e}"))?;
+        let info = decoder.info().clone();
+        let sample_rate = info.sample_rate.max(1);
+        let channels = usize::from(info.channels).max(1);
+        Ok(Source {
+            backend: Backend::Ape(Box::new(ApeSource {
+                decoder,
+                next_frame: 0,
+                total_frames: info.total_frames,
+                sample_rate,
+                channels,
+                bits_per_sample: info.bits_per_sample,
+                is_floating_point: info.is_floating_point,
+                is_signed_8bit: info.is_signed_8bit,
+                frame_buf: Vec::new(),
+                frame_pos: 0,
+                pending_skip_samples: 0,
+            })),
+            sample_rate,
+            channels,
+        })
+    }
+
+    fn open_symphonia(path: &Path) -> Result<Source, String> {
         let file = File::open(path).map_err(|e| format!("打开失败: {e}"))?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
@@ -78,17 +140,36 @@ impl Source {
         let sample_rate = params.sample_rate.unwrap_or(44_100).max(1);
         let channels = params.channels.map(|c| c.count()).unwrap_or(2).max(1);
         Ok(Source {
-            format,
-            decoder,
-            track_id: track.id,
+            backend: Backend::Symphonia(Box::new(SymphoniaSource {
+                format,
+                decoder,
+                track_id: track.id,
+                scratch: Vec::new(),
+            })),
             sample_rate,
             channels,
-            scratch: Vec::new(),
         })
     }
 
     /// 解码下一块：返回交错 f32 样本（帧数 = len / channels）。`None` 表示结束。
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
+        match &mut self.backend {
+            Backend::Symphonia(src) => src.next_block(),
+            Backend::Ape(src) => src.next_block(),
+        }
+    }
+
+    /// 精确 seek 到 `seconds`；返回实际落点（秒，可能略早于请求值）。
+    pub fn seek(&mut self, seconds: f64) -> Result<f64, String> {
+        match &mut self.backend {
+            Backend::Symphonia(src) => src.seek(seconds),
+            Backend::Ape(src) => src.seek(seconds),
+        }
+    }
+}
+
+impl SymphoniaSource {
+    fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
         loop {
             match self.format.next_packet() {
                 Ok(Some(packet)) => {
@@ -131,8 +212,7 @@ impl Source {
         }
     }
 
-    /// 精确 seek 到 `seconds`；返回实际落点（秒，可能略早于请求值）。
-    pub fn seek(&mut self, seconds: f64) -> Result<f64, String> {
+    fn seek(&mut self, seconds: f64) -> Result<f64, String> {
         let clamped = seconds.clamp(0.0, 24.0 * 3600.0);
         let nanos = (clamped.fract() * 1e9) as u32;
         let time = Time::try_new(clamped.floor() as i64, nanos.min(999_999_999))
@@ -158,10 +238,130 @@ impl Source {
     }
 }
 
+impl ApeSource {
+    fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
+        loop {
+            if self.frame_pos < self.frame_buf.len() {
+                let start = self.frame_pos;
+                let end = (start + APE_CHUNK_FRAMES * self.channels).min(self.frame_buf.len());
+                self.frame_pos = end;
+                return Ok(Some(&self.frame_buf[start..end]));
+            }
+            if self.next_frame >= self.total_frames {
+                return Ok(None);
+            }
+            let pcm = self
+                .decoder
+                .decode_frame(self.next_frame)
+                .map_err(|e| format!("APE 解码错误: {e}"))?;
+            self.next_frame += 1;
+            pcm_bytes_to_f32(
+                &pcm,
+                self.bits_per_sample,
+                self.is_floating_point,
+                self.is_signed_8bit,
+                &mut self.frame_buf,
+            )?;
+            let skip = self
+                .pending_skip_samples
+                .saturating_mul(self.channels)
+                .min(self.frame_buf.len());
+            self.pending_skip_samples = 0;
+            self.frame_pos = skip;
+        }
+    }
+
+    fn seek(&mut self, seconds: f64) -> Result<f64, String> {
+        let clamped = seconds.clamp(0.0, 24.0 * 3600.0);
+        let target_sample = (clamped * f64::from(self.sample_rate)).round() as u64;
+        let res = self
+            .decoder
+            .seek(target_sample)
+            .map_err(|e| format!("APE seek 失败: {e}"))?;
+        self.next_frame = res.frame_index;
+        self.pending_skip_samples = res.skip_samples as usize;
+        self.frame_buf.clear();
+        self.frame_pos = 0;
+        Ok(res.actual_sample as f64 / f64::from(self.sample_rate))
+    }
+}
+
+fn pcm_bytes_to_f32(
+    pcm: &[u8],
+    bits_per_sample: u16,
+    is_floating_point: bool,
+    is_signed_8bit: bool,
+    out: &mut Vec<f32>,
+) -> Result<(), String> {
+    out.clear();
+    match bits_per_sample {
+        8 => {
+            out.reserve(pcm.len());
+            if is_signed_8bit {
+                out.extend(pcm.iter().map(|&b| f32::from(b as i8) / 128.0));
+            } else {
+                out.extend(pcm.iter().map(|&b| (f32::from(b) - 128.0) / 128.0));
+            }
+        }
+        16 => {
+            out.reserve(pcm.len() / 2);
+            for c in pcm.chunks_exact(2) {
+                out.push(f32::from(i16::from_le_bytes([c[0], c[1]])) / 32_768.0);
+            }
+        }
+        24 => {
+            out.reserve(pcm.len() / 3);
+            for c in pcm.chunks_exact(3) {
+                let raw = i32::from(c[0]) | (i32::from(c[1]) << 8) | (i32::from(c[2]) << 16);
+                let signed = (raw << 8) >> 8;
+                out.push(signed as f32 / 8_388_608.0);
+            }
+        }
+        32 => {
+            out.reserve(pcm.len() / 4);
+            for c in pcm.chunks_exact(4) {
+                let bytes = [c[0], c[1], c[2], c[3]];
+                if is_floating_point {
+                    out.push(f32::from_le_bytes(bytes));
+                } else {
+                    out.push(i32::from_le_bytes(bytes) as f32 / 2_147_483_648.0);
+                }
+            }
+        }
+        other => return Err(format!("不支持的 APE 位深: {other}")),
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Source;
+    use super::{Source, pcm_bytes_to_f32};
     use std::path::Path;
+
+    #[test]
+    fn ape_pcm_conversion_handles_common_bit_depths() {
+        let mut out = Vec::new();
+        pcm_bytes_to_f32(&[0, 128, 255], 8, false, false, &mut out).unwrap();
+        assert!((out[0] + 1.0).abs() < 1e-6 && out[1].abs() < 1e-6 && out[2] > 0.99);
+
+        let mut pcm16 = Vec::new();
+        pcm16.extend_from_slice(&i16::MIN.to_le_bytes());
+        pcm16.extend_from_slice(&0i16.to_le_bytes());
+        pcm16.extend_from_slice(&i16::MAX.to_le_bytes());
+        pcm_bytes_to_f32(&pcm16, 16, false, false, &mut out).unwrap();
+        assert!((out[0] + 1.0).abs() < 1e-6 && out[1].abs() < 1e-6 && out[2] > 0.999);
+
+        // 24-bit: -8388608 (0x800000 LE), 0, +8388607 (0x7fffff LE)
+        pcm_bytes_to_f32(
+            &[0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0xff, 0xff, 0x7f],
+            24,
+            false,
+            false,
+            &mut out,
+        )
+        .unwrap();
+        assert!((out[0] + 1.0).abs() < 1e-6 && out[1].abs() < 1e-6 && out[2] > 0.9999);
+    }
 
     /// 每种新格式一个 2 秒样本（scripts/make-test-music.sh 的
     /// zeo-player-test-formats）：能打开、总帧数够、seek(1.0) 落点准确、

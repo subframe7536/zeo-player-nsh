@@ -14,7 +14,7 @@ use zeo_metadata::{CacheEntry, MetaCache};
 
 /// 支持的音频扩展名（不含 .mp4——可能是视频）。
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "flac", "wav", "m4a", "aac", "ogg", "oga", "opus", "wv", "aif", "aiff",
+    "mp3", "flac", "wav", "m4a", "aac", "ogg", "oga", "opus", "wv", "ape", "aif", "aiff",
 ];
 
 /// 用数据库里上次的元数据建初始索引，界面马上有曲库；随后的扫描只重读

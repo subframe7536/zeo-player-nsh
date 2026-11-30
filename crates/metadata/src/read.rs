@@ -139,7 +139,8 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         lofty::file::FileType::Flac
         | lofty::file::FileType::Wav
         | lofty::file::FileType::Aiff
-        | lofty::file::FileType::WavPack => Some("Lossless".to_owned()),
+        | lofty::file::FileType::WavPack
+        | lofty::file::FileType::Ape => Some("Lossless".to_owned()),
         lofty::file::FileType::Mpeg
         | lofty::file::FileType::Vorbis
         | lofty::file::FileType::Opus
