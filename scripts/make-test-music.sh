@@ -47,6 +47,9 @@ ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a alac -metadata tit
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a aac -b:a 128k -f adts "$fmt_dir/raw.aac"
 # brew 的 ffmpeg 已不带 libvorbis，用内置的实验 vorbis 编码器（-strict -2）
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a vorbis -strict -2 -metadata title="格式 vorbis" "$fmt_dir/vorbis.ogg"
+ffmpeg -loglevel error -y -f lavfi -i "$quiet" -t 2 -ac 2 -c:a libopus -b:a 128k -metadata title="格式 opus" "$fmt_dir/opus.opus"
+ffmpeg -loglevel error -y -f lavfi -i "$quiet" -t 2 -ac 2 -c:a libopus -b:a 128k -f ogg -metadata title="格式 ogg opus" "$fmt_dir/opus_in_ogg.ogg"
+ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a wavpack -metadata title="格式 wv" "$fmt_dir/lossless.wv"
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a pcm_s16be -metadata title="格式 pcm" "$fmt_dir/pcm.aiff"
 # 带 ReplayGain 标签的 FLAC：read_meta / read_replaygain / 增益测试用。
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 \

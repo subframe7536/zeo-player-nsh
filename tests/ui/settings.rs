@@ -148,11 +148,37 @@ fn saved_eq() -> Option<serde_json::Value> {
         .and_then(|v| v.get("eq").cloned())
 }
 
+/// 均衡器配置属于进程全局单例：进入与退出（含 panic）时恢复默认关闭，
+/// 避免单条用例中途失败把 `enabled = true` 遗留给后续用例。
+struct EqResetGuard;
+
+impl EqResetGuard {
+    fn new() -> Self {
+        isolate();
+        Self::reset();
+        Self
+    }
+
+    fn reset() {
+        let default = zeo_player::engine::eq::EqConfig::default();
+        zeo_player::engine::Player::global().set_eq(default);
+        zeo_player::config::library_store().set_eq(default);
+    }
+}
+
+impl Drop for EqResetGuard {
+    fn drop(&mut self) {
+        Self::reset();
+    }
+}
+
 /// 设置弹窗 →「播放」分类 →「均衡器」：开开关、选「低音增强」预设，
 /// 频段值立即显示并落盘；结束时关掉开关恢复默认。
 #[test]
 fn equalizer_preset_applies_and_persists() {
-    let mut app = start(1200.0, 800.0);
+    let _guard = play_lock();
+    let _eq_reset = EqResetGuard::new();
+    let mut app = start_inner(1200.0, 800.0);
     app.press("设置").unwrap();
     app.press("id:settings-nav >> role:button[播放]").unwrap();
     app.wait_for("role:switch[均衡器]").unwrap();
@@ -256,6 +282,7 @@ fn lyrics_offset_nudges_and_resets() {
 #[test]
 fn eq_fader_drags_in_settings_scroll() {
     let _guard = play_lock();
+    let _eq_reset = EqResetGuard::new();
     let mut app = start_inner(1200.0, 800.0);
     if !isolate() {
         return eprintln!("跳过：没有 {CORPUS}");
