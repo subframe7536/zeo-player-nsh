@@ -168,6 +168,18 @@ pub fn is_hidden() -> bool {
     hidden.contains(&instance()) || hidden.contains(&0)
 }
 
+/// 主窗口当前是否可见且处于聚焦状态（未隐藏到托盘、未最小化、未被别的
+/// 应用盖在后面）。尚未拿到平台窗口状态时退化为 `!is_hidden()`。
+pub fn is_active() -> bool {
+    if is_hidden() {
+        return false;
+    }
+    match main_window().and_then(|w| nsh_core::prelude::untracked(|| w.state())) {
+        Some(state) => state.visible && !state.minimized && state.focused,
+        None => true,
+    }
+}
+
 /// 用户点了关闭（NSH 的 `on_close_press`、测量脚本的 [`simulate_close`]）：
 /// 返回 true 表示照常关闭（退出）。
 pub fn close_requested() -> bool {
