@@ -96,6 +96,13 @@ pub fn plan_name(src: &str, new_stem: &str) -> Planned {
 /// （[`plan_name`]）共用。
 fn plan_item(src: &str, new_stem: &str) -> Planned {
     let src_path = Path::new(src);
+    if crate::cue::is_virtual(src_path) {
+        return Planned {
+            src: src.to_owned(),
+            dest: src.to_owned(),
+            status: Status::Invalid(crate::cue::READ_ONLY.to_owned()),
+        };
+    }
     let ext = src_path
         .extension()
         .map(|e| e.to_string_lossy().into_owned());

@@ -16,6 +16,9 @@ pub fn read_fields(path: &Path) -> Result<HashMap<TagField, String>, String> {
 /// 同 [`read_fields`]，连同读取来源的标签类型显示名（元数据视图的技术
 /// 参数卡片用；文件里没有标签时为 `None`）。两者共享同一次 lofty 读取。
 pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'static str>), String> {
+    if crate::cue::is_virtual(path) {
+        return cue_row(path);
+    }
     let tagged = open_probe(path)
         .map_err(|e| format!("无法打开文件: {e}"))?
         .options(
@@ -152,4 +155,41 @@ pub(crate) fn read_tag_type(tagged: &TaggedFile) -> Option<TagType> {
 /// 读取用的那张标签（`read_fields` / `seed_tag` 的来源）。
 pub(crate) fn read_tag(tagged: &TaggedFile) -> Option<&Tag> {
     read_tag_type(tagged).and_then(|tag_type| tagged.tag(tag_type))
+}
+
+/// CUE 虚拟曲目的字段：取自 CUE + 整轨文件合成的元数据（只读）。
+fn cue_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'static str>), String> {
+    let meta = crate::read_meta(path)?;
+    let mut values: HashMap<TagField, String> =
+        TagField::ALL.iter().map(|f| (*f, String::new())).collect();
+    let num = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+    let opt = |s: &Option<String>| s.clone().unwrap_or_default();
+    let gain = |g: Option<f32>| g.map(|g| format!("{g:.2} dB")).unwrap_or_default();
+    let peak = |p: Option<f32>| p.map(|p| format!("{p:.6}")).unwrap_or_default();
+    for (field, value) in [
+        (TagField::Title, meta.title.clone()),
+        (TagField::Artist, meta.artist.clone()),
+        (TagField::Album, meta.album.clone()),
+        (TagField::AlbumArtist, meta.album_artist.clone()),
+        (TagField::Genre, meta.genres.join("; ")),
+        (TagField::Year, num(meta.year)),
+        (TagField::Track, num(meta.track)),
+        (TagField::TrackTotal, num(meta.track_total)),
+        (TagField::Disc, num(meta.disk)),
+        (TagField::DiscTotal, num(meta.disk_total)),
+        (TagField::Composer, meta.composers.join("; ")),
+        (TagField::Comment, opt(&meta.comment)),
+        (TagField::Conductor, opt(&meta.conductor)),
+        (TagField::Lyricist, opt(&meta.lyricist)),
+        (TagField::Publisher, opt(&meta.publisher)),
+        (TagField::Copyright, opt(&meta.copyright)),
+        (TagField::Rating, num(meta.rating)),
+        (TagField::TrackGain, gain(meta.replaygain.track_gain)),
+        (TagField::TrackPeak, peak(meta.replaygain.track_peak)),
+        (TagField::AlbumGain, gain(meta.replaygain.album_gain)),
+        (TagField::AlbumPeak, peak(meta.replaygain.album_peak)),
+    ] {
+        values.insert(field, value);
+    }
+    Ok((values, Some("CUE")))
 }

@@ -87,7 +87,7 @@ pub(crate) fn list_cover(path: &Path, side: u32) -> Option<(u32, PathBuf)> {
 }
 
 pub(crate) fn cache_key(path: &Path) -> Option<u64> {
-    let meta = std::fs::metadata(path).ok()?;
+    let (stamp, _) = crate::cue::stamp(path)?;
     // 本地封面参与指纹：同名图片出现 / 改动 / 删除、或「本地优先」开关
     // 变化，都要让已生成的封面失效重算。
     let side_stamp = find_sidecar(path)
@@ -97,7 +97,7 @@ pub(crate) fn cache_key(path: &Path) -> Option<u64> {
     Some(fnv(format!(
         "{}|{}|{}|{}",
         path.display(),
-        crate::file_stamp(&meta),
+        stamp,
         side_stamp,
         prefer
     )
@@ -166,13 +166,8 @@ pub fn embedded_cover_file(path: &Path, side: u32) -> Option<PathBuf> {
 /// `embedded_cover_file` 的缓存键：只跟音频内容指纹走——侧车出现 /
 /// 变化不该让内嵌缩略图重算。
 pub(crate) fn embedded_key(path: &Path) -> Option<u64> {
-    let meta = std::fs::metadata(path).ok()?;
-    Some(fnv(format!(
-        "{}|{}|emb",
-        path.display(),
-        crate::file_stamp(&meta)
-    )
-    .as_bytes()))
+    let (stamp, _) = crate::cue::stamp(path)?;
+    Some(fnv(format!("{}|{}|emb", path.display(), stamp).as_bytes()))
 }
 
 pub(crate) fn cover_file_keyed(

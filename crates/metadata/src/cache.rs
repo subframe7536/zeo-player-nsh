@@ -195,7 +195,7 @@ impl MetaCache {
     /// （指纹变了说明算的是旧封面，等下次读取重建）。写入走 `pending`
     /// 与元数据同一批落库；条目被隐藏丢掉时按同指纹直写库。
     pub fn set_art_hue(&self, path: &Path, hue: Option<(f32, f32)>) {
-        let stamp = std::fs::metadata(path).map(|m| file_stamp(&m)).unwrap_or(0);
+        let stamp = crate::cue::stamp(path).map_or(0, |(s, _)| s);
         let key = path.to_string_lossy().into_owned();
         let row = {
             let mut entries = self.entries.lock().unwrap();
@@ -246,22 +246,12 @@ impl MetaCache {
         path: &Path,
         file: Option<std::fs::Metadata>,
     ) -> Result<CacheEntry, String> {
+        if crate::cue::is_virtual(path) {
+            return self.virtual_entry(path);
+        }
         let key = path.to_string_lossy().into_owned();
         let stamp = file.as_ref().map_or(0, file_stamp);
-        if let Some(entry) = self.entries.lock().unwrap().get(&key)
-            && entry.stamp == stamp
-        {
-            return Ok(entry.clone());
-        }
-        // 仅当内存条目曾被隐藏丢弃时才回查 SQLite，避免冷扫描每首新文件做无效单行查库。
-        if self.dropped.load(Ordering::Relaxed)
-            && let Some(entry) = zeo_db::load_meta_row(&key)
-            && entry.stamp == stamp
-        {
-            self.entries
-                .lock()
-                .unwrap()
-                .insert(key.clone(), entry.clone());
+        if let Some(entry) = self.cached(&key, stamp) {
             return Ok(entry);
         }
         let entry = CacheEntry {
@@ -274,6 +264,53 @@ impl MetaCache {
                 .map_or(0, |d| d.as_secs()),
             value: Arc::new(read_meta(path)?),
         };
+        Ok(self.insert(key, entry))
+    }
+
+    /// 查缓存命中（内存 → 隐藏丢弃后回查数据库）。仅当内存条目曾被
+    /// 隐藏丢弃时才回查 SQLite，避免冷扫描每首新文件做无效单行查库。
+    fn cached(&self, key: &str, stamp: u64) -> Option<CacheEntry> {
+        if let Some(entry) = self.entries.lock().unwrap().get(key)
+            && entry.stamp == stamp
+        {
+            return Some(entry.clone());
+        }
+        if self.dropped.load(Ordering::Relaxed)
+            && let Some(entry) = zeo_db::load_meta_row(key)
+            && entry.stamp == stamp
+        {
+            self.entries
+                .lock()
+                .unwrap()
+                .insert(key.to_owned(), entry.clone());
+            return Some(entry);
+        }
+        None
+    }
+
+    /// CUE 虚拟曲目：指纹混合 CUE 与音频文件，大小按本轨时长占比估算。
+    fn virtual_entry(&self, path: &Path) -> Result<CacheEntry, String> {
+        let key = path.to_string_lossy().into_owned();
+        let (stamp, modified) =
+            crate::cue::stamp(path).ok_or_else(|| "CUE: 找不到音轨或音频文件".to_owned())?;
+        if let Some(entry) = self.cached(&key, stamp) {
+            return Ok(entry);
+        }
+        let (info, fraction) = crate::cue::read_meta(path)?;
+        let audio_size = crate::cue::resolve(path)
+            .and_then(|r| std::fs::metadata(r.audio).ok())
+            .map_or(0, |m| m.len());
+        let entry = CacheEntry {
+            stamp,
+            size: (audio_size as f64 * fraction).round() as u64,
+            modified,
+            value: Arc::new(info),
+        };
+        Ok(self.insert(key, entry))
+    }
+
+    /// 新读出的条目进内存并排队落库。
+    fn insert(&self, key: String, entry: CacheEntry) -> CacheEntry {
         self.entries
             .lock()
             .unwrap()
@@ -286,6 +323,6 @@ impl MetaCache {
         if flush {
             self.flush();
         }
-        Ok(entry)
+        entry
     }
 }

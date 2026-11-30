@@ -112,7 +112,7 @@ impl Player {
             return None;
         }
         let (last, mut queue) = zeo_db::last_played()?;
-        if !Path::new(&last.path).is_file() {
+        if !zeo_metadata::cue::exists(Path::new(&last.path)) {
             return None;
         }
         if !queue.contains(&last.path) {
@@ -368,7 +368,7 @@ impl Meta {
         let path = Path::new(path);
         let lrc = find_external_lrc(path);
         let prefer = library_store().prefer_local_lyrics();
-        let stamp = |p: &Path| std::fs::metadata(p).map_or(0, |m| zeo_metadata::file_stamp(&m));
+        let stamp = |p: &Path| zeo_metadata::cue::stamp(p).map_or(0, |(s, _)| s);
         // 缓存键含 .lrc 指纹与「本地优先」开关：任一变化自动失效。
         let key = lrc
             .as_deref()
@@ -416,8 +416,12 @@ impl Meta {
     }
 }
 
-/// 同目录同名 `.lrc`（大小写两种尝试）。
+/// 同目录同名 `.lrc`（大小写两种尝试）。CUE 虚拟曲目没有：与 `.cue`
+/// 同名的 `.lrc` 是整张专辑的，对不上单轨。
 fn find_external_lrc(path: &Path) -> Option<PathBuf> {
+    if zeo_metadata::cue::is_virtual(path) {
+        return None;
+    }
     let stem = path.file_stem()?.to_string_lossy().into_owned();
     let dir = path.parent()?;
     [format!("{stem}.lrc"), format!("{stem}.LRC")]

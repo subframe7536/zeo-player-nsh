@@ -97,8 +97,8 @@ fn events() -> &'static Mutex<Sender<notify::Event>> {
     })
 }
 
-/// 这个路径的变化需要重新扫描吗：音频文件，或没有扩展名的路径（文件夹
-/// 的增删改名）；隐藏文件（`.DS_Store`、临时文件）不算。
+/// 这个路径的变化需要重新扫描吗：音频文件、`.cue`，或没有扩展名的路径
+/// （文件夹的增删改名）；隐藏文件（`.DS_Store`、临时文件）不算。
 pub fn relevant(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -107,7 +107,10 @@ pub fn relevant(path: &Path) -> bool {
         return false;
     }
     match path.extension().and_then(|e| e.to_str()) {
-        Some(ext) => AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()),
+        Some(ext) => {
+            let ext = ext.to_ascii_lowercase();
+            ext == "cue" || AUDIO_EXTENSIONS.contains(&ext.as_str())
+        }
         None => true,
     }
 }

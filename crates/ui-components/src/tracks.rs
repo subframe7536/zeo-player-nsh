@@ -77,11 +77,13 @@ pub fn fits_number() -> bool {
     content_break() >= 420.0
 }
 
-/// 文件的音频格式（扩展名大写）：MP3、FLAC、WAV、AIFF、M4A、OGG 等。
+/// 文件的音频格式（扩展名大写）：MP3、FLAC、WAV、AIFF、M4A、OGG 等；
+/// CUE 分轨曲目（`专辑.cue#3`）为 CUE。
 pub fn audio_format(path: &str) -> String {
     std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
+        .map(|e| e.split_once('#').map_or(e, |(ext, _)| ext))
         .map(|e| e.to_ascii_uppercase())
         .unwrap_or_default()
 }

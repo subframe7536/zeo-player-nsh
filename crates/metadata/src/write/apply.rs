@@ -17,6 +17,9 @@ use lofty::tag::{Accessor, ItemKey, Tag, TagItem, TagType};
 /// → lofty 写标签 → `rename` 覆盖）；任何一步失败原文件都不动。
 /// 数字字段在复制文件之前校验。只写 `.lrc` 侧车（`edits.lrc`）时不动音频。
 pub fn write_tags(path: &Path, edits: &TagEdits) -> Result<(), String> {
+    if crate::cue::is_virtual(path) {
+        return Err(crate::cue::READ_ONLY.to_owned());
+    }
     // 乱码修复先换成具体的 Set（读完整文本）；调用方通常已解析过，这里兜底。
     let resolved;
     let edits = if edits.has_redecode() {

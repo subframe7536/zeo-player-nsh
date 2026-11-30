@@ -132,7 +132,7 @@ pub(crate) fn folders(message: Signal<String>, picking: Signal<bool>) -> View {
         })
         .child(step_header(
             "添加音乐文件夹",
-            "Zeo Player 会扫描这些文件夹里的 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、OGG、Opus、WavPack、APE，包括子文件夹。",
+            "Zeo Player 会扫描这些文件夹里的 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、OGG、Opus、WavPack、APE 与 CUE 分轨，包括子文件夹。",
         ))
         .child(
             // 拖放目标的描边：平时透明，文件拖入时亮主题色。

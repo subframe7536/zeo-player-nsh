@@ -256,10 +256,15 @@ impl Sort {
     }
 }
 
+/// 小写扩展名；CUE 分轨曲目（`专辑.cue#3`）为 `cue`。
 fn extension(path: &str) -> String {
     Path::new(path)
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
+        .map(|e| {
+            e.split_once('#')
+                .map_or(e.clone(), |(ext, _)| ext.to_owned())
+        })
         .unwrap_or_default()
 }
 

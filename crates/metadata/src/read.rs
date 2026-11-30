@@ -49,6 +49,11 @@ pub(crate) fn open_probe(path: &Path) -> Result<Probe<std::io::BufReader<std::fs
 
 /// 独立按路径读一次 ReplayGain（引擎对迁移前的老行回退时用）。
 pub fn read_replaygain(path: &Path) -> ReplayGain {
+    if crate::cue::is_virtual(path) {
+        return crate::cue::read_meta(path)
+            .map(|(m, _)| m.replaygain)
+            .unwrap_or_default();
+    }
     open_probe(path)
         .ok()
         .and_then(|p| {
@@ -124,8 +129,11 @@ pub(crate) fn codec_of(file_type: lofty::file::FileType) -> Option<&'static str>
     })
 }
 
-/// 读取一个音频文件的元数据。
+/// 读取一个音频文件（或 CUE 虚拟曲目）的元数据。
 pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
+    if crate::cue::is_virtual(path) {
+        return crate::cue::read_meta(path).map(|(m, _)| m);
+    }
     let tagged = open_probe(path)
         .map_err(|e| format!("lofty: {e}"))?
         .read()
@@ -233,6 +241,9 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
 
 /// 按需读取内嵌封面（原始字节 + MIME）。不进缓存：用完即释放。
 pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
+    // CUE 虚拟曲目：用整轨音频文件的内嵌封面。
+    let resolved = crate::cue::resolve(path);
+    let path = resolved.as_ref().map_or(path, |r| r.audio.as_path());
     let tagged = open_probe(path)
         .ok()?
         .options(ParseOptions::new().read_properties(false))
@@ -253,6 +264,10 @@ pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
 /// 全局元数据缓存 / 数据库——全库常驻歌词文本太占内存，只缓存播放
 /// 位置附近的几首（`engine::Meta::lyrics`）。
 pub fn read_lyrics(path: &Path) -> Option<String> {
+    // 整轨文件的内嵌歌词对不上单轨。
+    if crate::cue::is_virtual(path) {
+        return None;
+    }
     let tagged = open_probe(path)
         .ok()?
         .options(

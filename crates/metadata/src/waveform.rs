@@ -71,9 +71,7 @@ fn remember(key: String, stamp: u64, bars: Arc<Vec<f64>>) -> Arc<Vec<f64>> {
 /// → 重算（解码整个文件，最贵）。算出来的写回两级缓存。
 pub fn waveform(path: &Path) -> Result<Arc<Vec<f64>>, String> {
     let key = path.to_string_lossy().into_owned();
-    let stamp = std::fs::metadata(path)
-        .map(|m| crate::file_stamp(&m))
-        .unwrap_or(0);
+    let stamp = crate::cue::stamp(path).map_or(0, |(s, _)| s);
     {
         let mut cache = cache().lock().unwrap();
         if let Some(pos) = cache.iter().position(|(p, s, _)| p == &key && *s == stamp) {

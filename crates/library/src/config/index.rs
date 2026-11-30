@@ -137,16 +137,8 @@ impl LibraryStore {
                 } else {
                     format!("{dest}{sep}{rest}")
                 };
-                let (stamp, modified) = std::fs::metadata(&path)
-                    .map(|m| {
-                        (
-                            zeo_metadata::file_stamp(&m),
-                            m.modified()
-                                .ok()
-                                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                                .map_or(t.modified, |d| d.as_secs()),
-                        )
-                    })
+                // 普通文件取自身指纹；CUE 虚拟曲目混合 CUE 与音频文件。
+                let (stamp, modified) = zeo_metadata::cue::stamp(std::path::Path::new(&path))
                     .unwrap_or((t.stamp, t.modified));
                 rows.push((t.path.clone(), path.clone(), stamp, modified));
                 // 文件改名后 file_name 也要换（排序 / 搜索用它）。
@@ -267,16 +259,8 @@ impl LibraryStore {
                 let Some(path) = mapped else {
                     return t.clone();
                 };
-                let (stamp, modified) = std::fs::metadata(&path)
-                    .map(|m| {
-                        (
-                            zeo_metadata::file_stamp(&m),
-                            m.modified()
-                                .ok()
-                                .and_then(|mt| mt.duration_since(std::time::UNIX_EPOCH).ok())
-                                .map_or(t.modified, |d| d.as_secs()),
-                        )
-                    })
+                // 普通文件取自身指纹；CUE 虚拟曲目混合 CUE 与音频文件。
+                let (stamp, modified) = zeo_metadata::cue::stamp(std::path::Path::new(&path))
                     .unwrap_or((t.stamp, t.modified));
                 rows.push((t.path.clone(), path.clone(), stamp, modified));
                 let file_name = std::path::Path::new(&path)

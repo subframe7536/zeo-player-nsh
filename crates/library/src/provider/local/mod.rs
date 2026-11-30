@@ -69,10 +69,18 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     let mut dirs: Vec<String> = Vec::new();
     let mut sidecar_stems: std::collections::HashSet<(PathBuf, String)> =
         std::collections::HashSet::new();
+    let mut cues: Vec<PathBuf> = Vec::new();
     for root in &config.roots {
         (*store.current.lock().unwrap()).clone_from(root);
-        collect_audio_and_dirs(Path::new(root), &mut files, &mut dirs, &mut sidecar_stems);
+        collect_audio_and_dirs(
+            Path::new(root),
+            &mut files,
+            &mut dirs,
+            &mut sidecar_stems,
+            &mut cues,
+        );
     }
+    apply_cue_sheets(&mut files, cues);
     dirs.sort_unstable();
     dirs.dedup();
     store.set_dirs(dirs);
@@ -165,11 +173,48 @@ pub(crate) fn rebuild(store: &LibraryStore) -> usize {
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
+/// 把 CUE 展开成虚拟曲目（`<cue>#<音轨号>`）加进待读列表，并去掉被它
+/// 们取代的整轨音频文件。多份 CUE 引用同一个音频文件时只认一份（与
+/// 音频同名的优先，其次按路径排序），免得重复入库。
+fn apply_cue_sheets(files: &mut Vec<(PathBuf, Option<std::fs::Metadata>)>, mut cues: Vec<PathBuf>) {
+    if cues.is_empty() {
+        return;
+    }
+    cues.sort_unstable();
+    cues.dedup();
+    let mut sheets: Vec<(Vec<String>, Vec<PathBuf>, bool)> = cues
+        .iter()
+        .map(|cue| {
+            let (tracks, audio) = zeo_metadata::cue::expand(cue);
+            let named = audio
+                .iter()
+                .any(|a| a.file_stem().is_some_and(|s| Some(s) == cue.file_stem()));
+            (tracks, audio, named)
+        })
+        .collect();
+    sheets.sort_by_key(|(_, _, named)| !named);
+    let mut claimed: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    let mut virtuals: Vec<(PathBuf, Option<std::fs::Metadata>)> = Vec::new();
+    for (tracks, audio, _) in sheets {
+        if tracks.is_empty() || audio.iter().any(|a| claimed.contains(a)) {
+            continue;
+        }
+        claimed.extend(audio);
+        virtuals.extend(tracks.into_iter().map(|t| (PathBuf::from(t), None)));
+    }
+    if claimed.is_empty() {
+        return;
+    }
+    files.retain(|(p, _)| !claimed.contains(p));
+    files.extend(virtuals);
+}
+
 fn collect_audio_and_dirs(
     root: &Path,
     files: &mut Vec<(PathBuf, Option<std::fs::Metadata>)>,
     dirs: &mut Vec<String>,
     sidecar_stems: &mut std::collections::HashSet<(PathBuf, String)>,
+    cues: &mut Vec<PathBuf>,
 ) {
     for entry in walkdir::WalkDir::new(root)
         .follow_links(false)
@@ -196,6 +241,8 @@ fn collect_audio_and_dirs(
         if AUDIO_EXTENSIONS.contains(&ext.as_str()) {
             let meta = entry.metadata().ok();
             files.push((entry.into_path(), meta));
+        } else if ext == "cue" {
+            cues.push(entry.into_path());
         } else if IMAGE_EXTENSIONS.contains(&ext.as_str())
             && let (Some(dir), Some(stem)) = (entry.path().parent(), entry.path().file_stem())
         {
@@ -335,6 +382,48 @@ mod tests {
         open.min_duration_secs = 0;
         open.min_size_kb = 0;
         assert!(passes(0.1, 1, &open), "阈值为 0 时全放行");
+    }
+
+    #[test]
+    fn cue_sheets_replace_images() {
+        let dir = std::env::temp_dir().join(format!("zeo-cue-scan-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["Album.flac", "Single.mp3", "One.flac"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        let two = "FILE \"Album.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
+TRACK 02 AUDIO\nINDEX 01 01:00:00\n";
+        std::fs::write(dir.join("Album.cue"), two).unwrap();
+        // 第二份引用同一镜像的 CUE 不重复入库。
+        std::fs::write(dir.join("Album (copy).cue"), two).unwrap();
+        // 单轨 CUE 不展开，音频照常入库。
+        std::fs::write(
+            dir.join("One.cue"),
+            "FILE \"One.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let mut files = Vec::new();
+        let mut cues = Vec::new();
+        collect_audio_and_dirs(
+            &dir,
+            &mut files,
+            &mut Vec::new(),
+            &mut Default::default(),
+            &mut cues,
+        );
+        assert_eq!(cues.len(), 3);
+        apply_cue_sheets(&mut files, cues);
+        let mut names: Vec<String> = files
+            .iter()
+            .map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["Album.cue#1", "Album.cue#2", "One.flac", "Single.mp3"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

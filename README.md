@@ -2,7 +2,7 @@
 
 本地桌面音乐播放器，通过 [nsh](https://nsh.dev) 构建的原生应用，支持 macOS 和 Windows。
 
-支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack、APE。
+支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack、APE，以及 CUE 分轨（整轨镜像 + `.cue` 自动拆成单曲）。
 
 官网：https://subframe7536.github.io/zeo-player-nsh/
 
@@ -15,6 +15,7 @@
 - **元数据整理工具**：按模板批量改名（如 `{track:02d} - {artist} - {title}`，同名 `.lrc` 和封面跟着改）；自动修复 GBK / Big5 / Shift-JIS / EUC-KR 等乱码；批量导出内嵌歌词与封面，或从 `.lrc` / `.txt` 导入歌词
 - **元数据历史**：保留最近 30 次标签写回的快照（含封面），随时一键还原
 - **自动同步与智能歌单**：监听音乐文件夹的增删与移动，自动同步播放记录和歌单都还在；支持按歌手、专辑、流派、采样率等条件建智能歌单
+- **CUE 分轨**：整轨镜像（FLAC / APE / WAV 等）配 `.cue` 时自动拆成单曲入库，曲名、艺术家、专辑、ReplayGain 取自 CUE，编码自动识别；CUE 分轨曲目只读（改标签 / 改名请直接编辑 `.cue`）
 - **自动分割艺术家和流派**：把流派字段分割成多个标签，自动分组，支持自定义分隔符
 
 ### 播放

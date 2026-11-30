@@ -65,16 +65,49 @@ enum Backend {
     Ape(Box<ApeSource>),
 }
 
+/// CUE 虚拟曲目的解码窗口：只输出整轨文件里 `[start, end)` 这一段（帧）。
+struct Window {
+    start: u64,
+    end: Option<u64>,
+    /// 下一块第一帧在整个文件里的位置。
+    pos: u64,
+    buf: Vec<f32>,
+}
+
 /// 一个打开的解码源。
 pub struct Source {
     backend: Backend,
+    window: Option<Window>,
     pub sample_rate: u32,
     pub channels: usize,
 }
 
 impl Source {
-    /// 打开并探测一个音频文件。
+    /// 打开并探测一个音频文件；CUE 虚拟曲目（`<cue>#<音轨号>`）打开被
+    /// 引用的整轨文件，只解码这条音轨的区段。
     pub fn open(path: &Path) -> Result<Source, String> {
+        if let Some(r) = crate::cue::resolve(path) {
+            let mut source = Self::open_file(&r.audio)?;
+            let rate = f64::from(source.sample_rate);
+            let start = (r.start * rate).round() as u64;
+            source.window = Some(Window {
+                start,
+                end: r.end.map(|e| (e * rate).round() as u64),
+                pos: 0,
+                buf: Vec::new(),
+            });
+            if start > 0 {
+                source.seek(0.0)?;
+            }
+            return Ok(source);
+        }
+        if crate::cue::is_virtual(path) {
+            return Err("CUE: 找不到音轨或音频文件".to_owned());
+        }
+        Self::open_file(path)
+    }
+
+    fn open_file(path: &Path) -> Result<Source, String> {
         if path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("ape"))
@@ -105,6 +138,7 @@ impl Source {
                 frame_pos: 0,
                 pending_skip_samples: 0,
             })),
+            window: None,
             sample_rate,
             channels,
         })
@@ -146,6 +180,7 @@ impl Source {
                 track_id: track.id,
                 scratch: Vec::new(),
             })),
+            window: None,
             sample_rate,
             channels,
         })
@@ -153,15 +188,59 @@ impl Source {
 
     /// 解码下一块：返回交错 f32 样本（帧数 = len / channels）。`None` 表示结束。
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
-        match &mut self.backend {
+        let Some(win) = self.window.as_mut() else {
+            return self.backend.next_block();
+        };
+        let channels = self.channels as u64;
+        loop {
+            if win.end.is_some_and(|end| win.pos >= end) {
+                return Ok(None);
+            }
+            let Some(block) = self.backend.next_block()? else {
+                return Ok(None);
+            };
+            let frames = block.len() as u64 / channels;
+            let first = win.pos;
+            win.pos += frames;
+            // 区段前的（seek 落点略早于起点）丢掉，区段后的截掉。
+            let from = win.start.saturating_sub(first).min(frames);
+            let to = win
+                .end
+                .map_or(frames, |end| end.saturating_sub(first).min(frames));
+            if from >= to {
+                continue;
+            }
+            win.buf.clear();
+            win.buf
+                .extend_from_slice(&block[(from * channels) as usize..(to * channels) as usize]);
+            return Ok(Some(&win.buf));
+        }
+    }
+
+    /// 精确 seek 到 `seconds`；返回实际落点（秒，可能略早于请求值）。
+    /// CUE 虚拟曲目的时间相对音轨起点。
+    pub fn seek(&mut self, seconds: f64) -> Result<f64, String> {
+        let Some(win) = self.window.as_mut() else {
+            return self.backend.seek(seconds);
+        };
+        let rate = f64::from(self.sample_rate);
+        let start = win.start as f64 / rate;
+        let actual = self.backend.seek(start + seconds.max(0.0))?;
+        win.pos = (actual * rate).round().max(0.0) as u64;
+        Ok((actual - start).max(0.0))
+    }
+}
+
+impl Backend {
+    fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
+        match self {
             Backend::Symphonia(src) => src.next_block(),
             Backend::Ape(src) => src.next_block(),
         }
     }
 
-    /// 精确 seek 到 `seconds`；返回实际落点（秒，可能略早于请求值）。
-    pub fn seek(&mut self, seconds: f64) -> Result<f64, String> {
-        match &mut self.backend {
+    fn seek(&mut self, seconds: f64) -> Result<f64, String> {
+        match self {
             Backend::Symphonia(src) => src.seek(seconds),
             Backend::Ape(src) => src.seek(seconds),
         }

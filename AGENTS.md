@@ -63,6 +63,12 @@ Bottom-up dependency graph; lower crates must never depend on upper ones (use in
 - **Panels**: Single-select opens at frame 0 via `track_seed` + 32-entry `FullRow` LRU (async fetch for tag type/`added_at`), uncontrolled inputs (`default_value`), 4 sections, lyrics import (`export::decode_text_file` + `remount`), inline filename rename (`rename::plan_name`). Multi-select uses `wrap_row` (`flex_1().min_w(N)`).
 - **Tools & history**: Toolbar buttons open page-level dialogs: Encoding Fix (`export::fix_mojibake` + `Edit::Redecode` resolved on save thread), Batch Rename (`batch_rename.rs`, validates all via `plan_renames` before `fs::rename` + `LibraryStore::move_path` + `move_playlist_paths`), Export Lyrics/Covers (`batch_export.rs`), and Tag History (single-track only, SQLite schema v10 `tag_batches`/`tag_snapshots`, `history_reload` rebuilds panel with `fresh = true`).
 
+## CUE Sheets (`zeo_metadata::cue`)
+
+- **Virtual paths**: Each track of a single-image CUE (a `FILE` with ≥2 `TRACK`s) is a virtual track `<cue path>#<track number>`, which keeps the cue's parent dir and stem (folder view, prefix moves, sidecar covers work unchanged). Single-track `FILE`s are not split. The scan (`apply_cue_sheets`) drops the claimed image file; when several cues claim the same image, only one is used (same-stem cue first).
+- **Entry points**: `cue::split` / `is_virtual` identify virtual paths. `read_meta`, `read_artwork`, `read_replaygain`, `codec::Source::open` (decode window `[start, end)`, seek relative to track start), `MetaCache`, covers and waveforms all resolve them. Use `cue::stamp` (mixes cue + image fingerprints) and `cue::exists` instead of `fs::metadata` / `is_file` on track paths.
+- **Read-only**: `write_tags` and rename plans reject virtual tracks (`cue::READ_ONLY`); `read_row` returns CUE-derived fields with tag type `CUE`. External/embedded lyrics are skipped (the album image's lyrics don't match a single track).
+
 ## Windowing, Single Instance & File Ops
 
 - **Single instance**: Windows relies on `nsh.json` `"singleInstance": true` (`nsh\app.json` at runtime; portable updates must replace the whole dir). macOS uses `zeo-shell/src/single_instance.rs` (`flock` on `<bundle id>.lock` + `activate` + distributed notification `dev.subf.zeo-player.show`, called in `native()` and `App()`; skipped in debug/`cfg(test)`).
