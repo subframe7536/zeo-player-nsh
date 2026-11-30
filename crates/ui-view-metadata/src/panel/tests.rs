@@ -40,6 +40,80 @@ mod tests {
         assert!(empty.is_empty());
     }
 
+    /// 「用已有值」：选定非空值时生成 `Edit::Set` 且计入改动；未选定 / 空值视作不改。
+    #[test]
+    pub(crate) fn batch_edits_and_has_changes_handle_existing_mode() {
+        let paths = vec!["/m/1.mp3".to_owned(), "/m/2.mp3".to_owned()];
+        let mut draft = BatchDraft::default();
+        draft.modes.insert(TagField::Artist, Tri::Existing);
+        assert!(!draft.has_changes());
+        let empty = batch_edits(
+            &paths,
+            &draft.modes,
+            &draft.values,
+            false,
+            &draft.cover,
+            |_, _| String::new(),
+        );
+        assert!(empty.is_empty());
+
+        draft
+            .values
+            .insert(TagField::Artist, "已有歌手".to_owned());
+        assert!(draft.has_changes());
+        let items = batch_edits(
+            &paths,
+            &draft.modes,
+            &draft.values,
+            false,
+            &draft.cover,
+            |_, _| String::new(),
+        );
+        assert_eq!(items.len(), 2);
+        let artist = items[0]
+            .1
+            .fields
+            .iter()
+            .find(|(k, _)| *k == TagField::Artist)
+            .map(|(_, v)| v.clone());
+        assert_eq!(artist, Some(Edit::Set("已有歌手".to_owned())));
+    }
+
+    /// 已有值收集：去重、跳过空串与纯空白、保持所选顺序，且优先取已加载的 `rows`。
+    #[test]
+    pub(crate) fn existing_values_of_dedupes_and_skips_empty() {
+        let paths = vec![
+            "/m/1.flac".to_owned(),
+            "/m/2.flac".to_owned(),
+            "/m/3.flac".to_owned(),
+            "/m/4.flac".to_owned(),
+        ];
+        let entries = HashMap::from([
+            ("/m/1.flac".to_owned(), entry("/m/1.flac", "t1", "歌手甲", 1)),
+            ("/m/2.flac".to_owned(), entry("/m/2.flac", "t2", "  ", 2)),
+            ("/m/3.flac".to_owned(), entry("/m/3.flac", "t3", "歌手乙", 3)),
+            ("/m/4.flac".to_owned(), entry("/m/4.flac", "t4", "歌手甲", 4)),
+        ]);
+        let mut rows = HashMap::new();
+        assert_eq!(
+            existing_values_of(&paths, &entries, &rows, TagField::Artist),
+            vec!["歌手甲".to_owned(), "歌手乙".to_owned()]
+        );
+        rows.insert(
+            "/m/2.flac".to_owned(),
+            Arc::new(MetaRow {
+                fields: HashMap::from([(TagField::Artist, "歌手丙".to_owned())]),
+                has_lyrics: false,
+                tag_type: Some("FLAC"),
+                stamp: 1,
+            }),
+        );
+        assert_eq!(
+            existing_values_of(&paths, &entries, &rows, TagField::Artist),
+            vec!["歌手甲".to_owned(), "歌手丙".to_owned(), "歌手乙".to_owned()]
+        );
+    }
+
     #[component]
     pub(crate) fn MultiRowOverflowTest() -> impl IntoElement {
         zeo_ui_store::install(nsh_core::element::desktop::main_window());
@@ -184,7 +258,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 面板最窄宽度（`PANEL_MIN_W`）下的批量面板。
+    /// 面板最窄宽度下的批量面板。
     #[component]
     pub(crate) fn NarrowBatchPanelTest() -> impl IntoElement {
         zeo_ui_store::install(nsh_core::element::desktop::main_window());
@@ -243,6 +317,50 @@ mod tests {
                 n.text.as_ref().map(|t| &t.text)
             );
         }
+    }
+
+    #[component]
+    pub(crate) fn BatchExistingSelectTest() -> impl IntoElement {
+        zeo_ui_store::install(nsh_core::element::desktop::main_window());
+        let paths = Rc::new(vec!["/m/a.flac".to_owned(), "/m/b.flac".to_owned()]);
+        let shown = vec![
+            entry("/m/a.flac", "t1", "歌手甲", 1),
+            entry("/m/b.flac", "t2", "歌手乙", 2),
+        ];
+        let displayed = computed(move || Rc::new(shown.clone()));
+        let rows = signal(HashMap::new());
+        view()
+            .w(px(380.0))
+            .h(px(800.0))
+            .child(batch_panel(paths, displayed, rows, Rc::new(|| {})))
+    }
+
+    /// 批量面板「用已有值」模式：切到该模式后右侧切为 Select 下拉，列出所选曲目
+    /// 已有值并可切换，同时「应用到 N 首」变为可按。
+    #[test]
+    pub(crate) fn batch_panel_existing_mode_switches_to_select() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config =
+            EngineConfig::new(Root::of::<BatchExistingSelectTest>().tokens(theme.into_tokens()));
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(500.0), px(900.0));
+        let mut app = Headless::start(config).expect("start");
+        app.wait_for("text:批量修改").unwrap();
+        assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(false));
+
+        app.press("label:歌手").unwrap();
+        app.press("role:option[用已有值]").unwrap();
+        app.wait_for("label:歌手已有值").unwrap();
+        app.wait_for("text:歌手甲").unwrap();
+        assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(true));
+
+        app.press("label:歌手已有值").unwrap();
+        app.press("role:option[歌手乙]").unwrap();
+        app.wait_for("text:歌手乙").unwrap();
     }
 
     /// 工具栏批量工具测试组件：两颗入口钮 + 各自的页面级弹窗（与页面同款

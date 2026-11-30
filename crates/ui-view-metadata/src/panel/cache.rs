@@ -31,10 +31,9 @@ pub(crate) fn put_cached_full(path: &str, row: FullRow) {
     cache.push((path.to_owned(), row));
 }
 
-/// 面板（宽由 `h_resizable` 分栏管：默认随断点 280/320/380、拖把手 240-560
-///（窄窗口按 `panel_max` 再收，表格保底三成）；
-/// 边框，无阴影）：单选表单 / 批量修改，按选中数切换——两个
-/// 分支各按「单选路径 / 批量集合」memo，集合没变不重建（草稿留得住）。
+/// 面板（固定宽，随断点 280/320/380，边框，无阴影）：单选表单 / 批量修改，
+/// 按选中数切换——两个分支各按「单选路径 / 批量集合」memo，集合没变不重建
+/// （草稿留得住）。
 ///
 /// `reload`（页面级信号）：标签历史还原写盘后加一，单选面板按磁盘新值重建（输入框
 /// 是非受控的）；那次重建里单选面板拿 `fresh = true`，不用索引 / 缓存的旧值。
@@ -54,7 +53,17 @@ pub(crate) fn panel(
         (set.len() >= 2).then(|| Rc::new(set.iter().cloned().collect::<Vec<String>>()))
     });
     view()
-        .size_full()
+        .w(move || {
+            let cw = zeo_ui_components::tracks::content_break();
+            if cw < 760.0 {
+                px(280.0)
+            } else if cw < 960.0 {
+                px(320.0)
+            } else {
+                px(380.0)
+            }
+        })
+        .flex_shrink_0()
         .rounded(px(12.0))
         .border_1()
         .border_color(border())

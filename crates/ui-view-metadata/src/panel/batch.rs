@@ -1,12 +1,14 @@
 use super::*;
 
-/// 字段三态。
+/// 字段修改模式。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Tri {
     /// 保持原值。
     Keep,
     /// 统一设为输入值。
     Set,
+    /// 从所选曲目的已有值中选择并统一设为该值。
+    Existing,
     /// 清空。
     Clear,
 }
@@ -43,7 +45,7 @@ pub(crate) const TRI_FIELDS: &[TagField] = &[
     TagField::Rating,
 ];
 
-/// 批量草稿：三态字段与封面改动，随「应用」一并写回——没有「暂存」这一步。
+/// 批量草稿：字段修改与封面改动，随「应用」一并写回——没有「暂存」这一步。
 /// 乱码修复与模板重命名不在草稿里：它们是工具栏入口的独立弹窗，各自预览、
 /// 各自应用（见 `tools.rs` / `batch_rename.rs`）。
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -56,10 +58,14 @@ pub(crate) struct BatchDraft {
 }
 
 impl BatchDraft {
-    /// 草稿里有没有要写的改动（「应用到 N 首」可按与否）：三态非
-    /// 「保持原值」、封面不是「保持」。
+    /// 草稿里有没有要写的改动（「应用到 N 首」可按与否）：存在有效字段改动、
+    /// 或封面不是「保持」。`Tri::Existing` 需已选定非空值才算有效改动。
     pub(crate) fn has_changes(&self) -> bool {
-        self.modes.values().any(|m| *m != Tri::Keep) || self.cover != CoverMode::Keep
+        self.modes.iter().any(|(f, m)| match m {
+            Tri::Keep => false,
+            Tri::Set | Tri::Clear => true,
+            Tri::Existing => self.values.get(f).is_some_and(|v| !v.is_empty()),
+        }) || self.cover != CoverMode::Keep
     }
 }
 
@@ -255,8 +261,104 @@ pub(crate) fn entry_field_of(t: &TrackEntry, field: TagField) -> String {
     }
 }
 
-/// 三态行：标签 + 模式下拉（保持原值 / 统一设为 / 清空）+ 输入框
-/// （仅「统一设为」可写，占位显示共同值或「多个值」）。
+/// 收集所选曲目在 `field` 上的去重非空已有值（保持所选顺序）。
+pub(crate) fn existing_values_of(
+    paths: &[String],
+    selected_entries: &HashMap<String, TrackEntry>,
+    rows: &HashMap<String, Arc<MetaRow>>,
+    field: TagField,
+) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for p in paths {
+        let raw = if let Some(row) = rows.get(p) {
+            row.fields.get(&field).cloned().unwrap_or_default()
+        } else if let Some(t) = selected_entries.get(p) {
+            entry_field_of(t, field)
+        } else {
+            String::new()
+        };
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
+            out.push(trimmed.to_owned());
+        }
+    }
+    out
+}
+
+/// 已有值下拉选择（`Tri::Existing` 模式下的右侧控件）：列出所选曲目在
+/// 该字段上的去重非空值，选中后写入草稿。
+fn existing_value_select(
+    field: TagField,
+    label: &'static str,
+    existing: Memo<Rc<Vec<String>>>,
+    draft: Signal<BatchDraft>,
+) -> AnyElement {
+    let current = move || draft.with(|d| d.values.get(&field).cloned().unwrap_or_default());
+    let has_existing = untracked(|| existing.with(|v| !v.is_empty()));
+    let placeholder = if has_existing { "选择已有值" } else { "无已有值" };
+    let existing_label = format!("{label}已有值");
+    let trigger = select_trigger(current, || None, "已有值", 0.0, placeholder)
+        .label(existing_label.clone());
+    nsh_base::select()
+        .flex_1()
+        .min_w(px(0.0))
+        .items(move || {
+            existing
+                .get()
+                .iter()
+                .map(|v| nsh_base::SelectItem::new(v.clone(), v.clone()))
+                .collect::<Vec<_>>()
+        })
+        .value(move || {
+            let cur = current();
+            nsh_base::SelectValue::Controlled((!cur.is_empty()).then(|| cur.into()))
+        })
+        .accessibility_label(SharedString::from(existing_label))
+        .placement(Placement::Bottom)
+        .align(Align::Start)
+        .offset(px(4.0))
+        .margin(px(8.0))
+        .on_change(move |v: &Option<SharedString>| {
+            if let Some(v) = v {
+                draft.update(|d| {
+                    d.values.insert(field, v.to_string());
+                });
+            }
+        })
+        .popup_style(|st| {
+            st.min_w(px(160.0))
+                .p(px(4.0))
+                .rounded(px(10.0))
+                .overflow_hidden()
+                .border_1()
+                .border_color(border())
+                .bg(nsh_base::theme().popover)
+                .shadow_lg()
+        })
+        .item_class("focus:bg-hover")
+        .item_style(|st| {
+            st.px(px(10.0))
+                .py(px(6.0))
+                .rounded(px(6.0))
+                .text_size(px(13.0))
+                .line_height(px(13.0))
+                .text_color(fg())
+        })
+        .empty(
+            view().h(px(48.0)).items_center().justify_center().child(
+                text("暂无已有值")
+                    .text_size(px(13.0))
+                    .line_height(px(13.0))
+                    .text_color(muted_fg()),
+            ),
+        )
+        .trigger(trigger)
+        .into_element()
+}
+
+/// 字段行：标签 + 模式下拉（保持原值 / 统一设为 / 用已有值 / 清空）+ 右侧控件
+/// （「用已有值」为已有值下拉选择，其余为输入框——仅「统一设为」可写，占位显示共同值或「多个值」）。
 pub(crate) fn tri_row(
     field: TagField,
     paths: Rc<Vec<String>>,
@@ -266,6 +368,12 @@ pub(crate) fn tri_row(
 ) -> View {
     let label: &'static str = field.label();
     let mode = move || draft.with(|d| d.modes.get(&field).copied().unwrap_or(Tri::Keep));
+    let existing = computed({
+        let paths = paths.clone();
+        let selected_entries = selected_entries.clone();
+        move || rows.with(|map| Rc::new(existing_values_of(&paths, &selected_entries, map, field)))
+    });
+    let is_existing = computed(move || mode() == Tri::Existing);
     // 占位：全部选中行同值显示它，否则「多个值」（行加载完会修正）。
     let placeholder = {
         let map = rows.get_untracked();
@@ -283,13 +391,8 @@ pub(crate) fn tri_row(
             _ => "多个值".to_owned(),
         }
     };
-    let initial = untracked(|| {
-        draft
-            .with(|d| d.values.get(&field).cloned())
-            .unwrap_or_default()
-    });
-    // 输入框 `min_w(TRI_INPUT_MIN_W)` 是折行门槛：控件列放不下「下拉 + 输入框」
-    // 时输入框落到下一行（占满整行），不再被面板右缘裁掉。
+    // 右侧控件容器 `min_w(TRI_INPUT_MIN_W)` 是折行门槛：控件列放不下
+    // 「下拉 + 控件」时右侧控件落到下一行（占满整行），不再被面板右缘裁掉。
     wrap_row(
         label,
         vec![
@@ -298,6 +401,7 @@ pub(crate) fn tri_row(
                     match mode() {
                         Tri::Keep => "保持原值",
                         Tri::Set => "统一设为",
+                        Tri::Existing => "用已有值",
                         Tri::Clear => "清空",
                     }
                     .to_owned()
@@ -314,6 +418,23 @@ pub(crate) fn tri_row(
                             d.modes.insert(field, Tri::Set);
                         })
                     }),
+                    SelectOption::new("用已有值", move || {
+                        let candidates = existing.get_untracked();
+                        draft.update(|d| {
+                            d.modes.insert(field, Tri::Existing);
+                            let keep_current = d
+                                .values
+                                .get(&field)
+                                .is_some_and(|v| candidates.iter().any(|c| c == v));
+                            if !keep_current {
+                                if let Some(first) = candidates.first() {
+                                    d.values.insert(field, first.clone());
+                                } else {
+                                    d.values.remove(&field);
+                                }
+                            }
+                        })
+                    }),
                     SelectOption::new("清空", move || {
                         draft.update(|d| {
                             d.modes.insert(field, Tri::Clear);
@@ -323,22 +444,37 @@ pub(crate) fn tri_row(
                 112.0,
             )
             .into_element(),
-            text_input(true)
+            view()
                 .flex_1()
                 .min_w(px(TRI_INPUT_MIN_W))
-                .label(label)
-                .placeholder(placeholder)
-                .default_value(initial)
-                .readonly(move || mode() != Tri::Set || draft.with(|d| d.applying))
-                .on_change(move |t: &str| {
-                    draft.update(|d| {
-                        d.values.insert(field, t.to_owned());
-                    })
-                })
+                .flex_row()
+                .child(dynamic(move || {
+                    if is_existing.get() {
+                        return existing_value_select(field, label, existing, draft);
+                    }
+                    let initial = untracked(|| {
+                        draft
+                            .with(|d| d.values.get(&field).cloned())
+                            .unwrap_or_default()
+                    });
+                    text_input(true)
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .label(format!("{label}输入"))
+                        .placeholder(placeholder.clone())
+                        .default_value(initial)
+                        .readonly(move || mode() != Tri::Set || draft.with(|d| d.applying))
+                        .on_change(move |t: &str| {
+                            draft.update(|d| {
+                                d.values.insert(field, t.to_owned());
+                            })
+                        })
+                        .into_element()
+                }))
                 .into_element(),
         ],
     )
 }
 
-/// 三态行输入框的最小宽（也是折行门槛）。
+/// 三态行右侧控件的最小宽（也是折行门槛）。
 const TRI_INPUT_MIN_W: f32 = 120.0;
