@@ -2,10 +2,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::TagField;
-use crate::{first, joined, number, pair, parse_gain, parse_peak, strings};
+use crate::{first, joined, number, open_probe, pair, parse_gain, parse_peak, strings};
 use lofty::config::ParseOptions;
 use lofty::file::{TaggedFile, TaggedFileExt};
-use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, Tag, TagType};
 
 /// 读出当前标签值作为「编辑元数据」的初值：缺失字段为空串；读取的标签
@@ -17,7 +16,7 @@ pub fn read_fields(path: &Path) -> Result<HashMap<TagField, String>, String> {
 /// 同 [`read_fields`]，连同读取来源的标签类型显示名（元数据视图的技术
 /// 参数卡片用；文件里没有标签时为 `None`）。两者共享同一次 lofty 读取。
 pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'static str>), String> {
-    let tagged = Probe::open(path)
+    let tagged = open_probe(path)
         .map_err(|e| format!("无法打开文件: {e}"))?
         .options(
             ParseOptions::new()

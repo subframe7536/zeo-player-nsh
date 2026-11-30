@@ -8,6 +8,8 @@ publish = false
 # lofty 标签 / 封面；symphonia 只借 codec::Source（波形与写后校验用）。
 lofty = "0.25"
 symphonia = { version = "0.6", features = ["mp3", "flac", "wav", "aac", "alac", "isomp4", "ogg", "vorbis", "aiff"] }
+symphonia-opus = "0.1"
+symphonia-codec-wavpack = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 color-thief = "0.2.2"
 # 标签乱码修复 / 外部文本文件解码（GBK、Big5、Shift-JIS…），已是依赖树里的传递依赖。

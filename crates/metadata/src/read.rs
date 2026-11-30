@@ -39,9 +39,17 @@ pub(crate) fn rg_from_tagged(tagged: &lofty::file::TaggedFile) -> ReplayGain {
     }
 }
 
+/// 按路径打开 lofty 探测器并基于文件头探测真实格式（兼容 `.ogg` 内封装 Opus 等情况）。
+pub(crate) fn open_probe(path: &Path) -> Result<Probe<std::io::BufReader<std::fs::File>>, String> {
+    Probe::open(path)
+        .map_err(|e| e.to_string())?
+        .guess_file_type()
+        .map_err(|e| e.to_string())
+}
+
 /// 独立按路径读一次 ReplayGain（引擎对迁移前的老行回退时用）。
 pub fn read_replaygain(path: &Path) -> ReplayGain {
-    Probe::open(path)
+    open_probe(path)
         .ok()
         .and_then(|p| {
             p.options(
@@ -118,18 +126,23 @@ pub(crate) fn codec_of(file_type: lofty::file::FileType) -> Option<&'static str>
 
 /// 读取一个音频文件的元数据。
 pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
-    let tagged = lofty::read_from_path(path).map_err(|e| format!("lofty: {e}"))?;
+    let tagged = open_probe(path)
+        .map_err(|e| format!("lofty: {e}"))?
+        .read()
+        .map_err(|e| format!("lofty: {e}"))?;
     let props = tagged.properties();
     let file_type = tagged.file_type();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
 
     let mut codec = codec_of(file_type).map(|s| s.to_owned());
     let quality = match file_type {
-        lofty::file::FileType::Flac | lofty::file::FileType::Wav | lofty::file::FileType::Aiff => {
-            Some("Lossless".to_owned())
-        }
+        lofty::file::FileType::Flac
+        | lofty::file::FileType::Wav
+        | lofty::file::FileType::Aiff
+        | lofty::file::FileType::WavPack => Some("Lossless".to_owned()),
         lofty::file::FileType::Mpeg
         | lofty::file::FileType::Vorbis
+        | lofty::file::FileType::Opus
         | lofty::file::FileType::Aac => Some("Lossy".to_owned()),
         // M4A 可能是 AAC 也可能是 ALAC：按位深推断（ALAC 有位深，AAC 没有）。
         lofty::file::FileType::Mp4 => {
@@ -219,7 +232,7 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
 
 /// 按需读取内嵌封面（原始字节 + MIME）。不进缓存：用完即释放。
 pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
-    let tagged = Probe::open(path)
+    let tagged = open_probe(path)
         .ok()?
         .options(ParseOptions::new().read_properties(false))
         .read()
@@ -239,7 +252,7 @@ pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
 /// 全局元数据缓存 / 数据库——全库常驻歌词文本太占内存，只缓存播放
 /// 位置附近的几首（`engine::Meta::lyrics`）。
 pub fn read_lyrics(path: &Path) -> Option<String> {
-    let tagged = Probe::open(path)
+    let tagged = open_probe(path)
         .ok()?
         .options(
             ParseOptions::new()

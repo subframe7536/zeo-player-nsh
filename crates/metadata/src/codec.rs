@@ -1,17 +1,40 @@
 //! symphonia 解码封装：打开文件、逐块解码为交错 f32、精确 seek。
-//! 支持 MP3 / FLAC / WAV / AIFF / AAC / ALAC（M4A）/ OGG Vorbis。
+//! 支持 MP3 / FLAC / WAV / AIFF / AAC / ALAC（M4A）/ OGG（Vorbis / Opus）/ Opus / WavPack。
 
 use std::fs::File;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error;
 use symphonia::core::formats::TrackType;
-use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::probe::{Hint, Probe};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
+
+fn codecs() -> &'static CodecRegistry {
+    static CODECS: OnceLock<CodecRegistry> = OnceLock::new();
+    CODECS.get_or_init(|| {
+        let mut registry = CodecRegistry::new();
+        symphonia::default::register_enabled_codecs(&mut registry);
+        registry.register_audio_decoder::<symphonia_opus::OpusDecoder>();
+        registry.register_audio_decoder::<symphonia_codec_wavpack::WavPackDecoder>();
+        registry
+    })
+}
+
+fn probe() -> &'static Probe {
+    static PROBE: OnceLock<Probe> = OnceLock::new();
+    PROBE.get_or_init(|| {
+        let mut probe = Probe::default();
+        symphonia::default::register_enabled_formats(&mut probe);
+        probe.register_format::<symphonia_codec_wavpack::WavPackReader<'_>>();
+        probe
+    })
+}
 
 /// 一个打开的解码源。
 pub struct Source {
@@ -32,7 +55,7 @@ impl Source {
         if let Some(ext) = path.extension() {
             hint.with_extension(&ext.to_string_lossy());
         }
-        let format = symphonia::default::get_probe()
+        let format = probe()
             .probe(
                 &hint,
                 mss,
@@ -49,7 +72,7 @@ impl Source {
             .as_ref()
             .and_then(|p| p.audio().cloned())
             .ok_or_else(|| "缺少音频参数".to_owned())?;
-        let decoder = symphonia::default::get_codecs()
+        let decoder = codecs()
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
             .map_err(|e| format!("解码器创建失败: {e}"))?;
         let sample_rate = params.sample_rate.unwrap_or(44_100).max(1);
@@ -97,7 +120,7 @@ impl Source {
                         .as_ref()
                         .and_then(|p| p.audio().cloned())
                         .ok_or_else(|| "轨道重置后缺少音频参数".to_owned())?;
-                    self.decoder = symphonia::default::get_codecs()
+                    self.decoder = codecs()
                         .make_audio_decoder(&params, &AudioDecoderOptions::default())
                         .map_err(|e| format!("解码器重建失败: {e}"))?;
                     self.track_id = track.id;
@@ -158,6 +181,9 @@ mod tests {
             ("alac.m4a", "格式 alac", "Lossless"),
             ("raw.aac", "", "Lossy"),
             ("vorbis.ogg", "格式 vorbis", "Lossy"),
+            ("opus.opus", "格式 opus", "Lossy"),
+            ("opus_in_ogg.ogg", "格式 ogg opus", "Lossy"),
+            ("lossless.wv", "格式 wv", "Lossless"),
             ("pcm.aiff", "格式 pcm", "Lossless"),
             ("rg.flac", "格式 rg", "Lossless"),
         ];

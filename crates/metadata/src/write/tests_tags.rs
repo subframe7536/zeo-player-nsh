@@ -15,6 +15,8 @@ fn tag_write_roundtrip() {
         "aac.m4a",
         "alac.m4a",
         "vorbis.ogg",
+        "opus.opus",
+        "lossless.wv",
         "pcm.aiff",
     ] {
         let Some(source) = corpus(name) else {
