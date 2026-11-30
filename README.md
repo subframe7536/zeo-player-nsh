@@ -2,7 +2,7 @@
 
 本地桌面音乐播放器，通过 [nsh](https://nsh.dev) 构建的原生应用，支持 macOS 和 Windows。
 
-支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack。
+支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack、APE。
 
 官网：https://subframe7536.github.io/zeo-player-nsh/
 
