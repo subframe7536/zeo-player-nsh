@@ -228,6 +228,10 @@ pub(crate) fn batch_edits(
                         match modes.get(f).copied().unwrap_or(Tri::Keep) {
                             Tri::Keep => Edit::Keep,
                             Tri::Set => Edit::Set(values.get(f).cloned().unwrap_or_default()),
+                            Tri::Existing => match values.get(f).filter(|v| !v.is_empty()) {
+                                Some(v) => Edit::Set(v.clone()),
+                                None => Edit::Keep,
+                            },
                             Tri::Clear => Edit::Clear,
                         },
                     )
