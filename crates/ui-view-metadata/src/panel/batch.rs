@@ -55,6 +55,7 @@ pub(crate) struct BatchDraft {
     pub(crate) values: HashMap<TagField, String>,
     pub(crate) cover: CoverMode,
     pub(crate) applying: bool,
+    /// 上次应用的失败清单（顶栏按钮的悬停提示）。
     pub(crate) message: Option<String>,
 }
 
@@ -79,6 +80,8 @@ pub(crate) fn batch_panel(
     let draft = signal(BatchDraft::default());
     // 应用成功的反馈计数器：非 0 时「应用到 N 首」钮显示 ✓（见顶栏按钮）。
     let applied = signal(0u64);
+    // 顶栏按钮只随「应用中 / 失败信息」重建，不随草稿每次输入重建。
+    let apply_look = computed(move || draft.with(|d| (d.applying, d.message.clone())));
     let m = paths.len();
 
     // 导出预览只取所选里的前几首（显示序）；全量遍历在导出时做。
@@ -135,17 +138,6 @@ pub(crate) fn batch_panel(
         .pb(px(16.0))
         .gap(px(18.0))
         .overflow_hidden()
-        // 消息行是滚动区第一条（同单选面板的状态行），空着不占位。
-        .child(when(
-            move || draft.with(|d| d.message.is_some()),
-            move || {
-                text(move || draft.with(|d| d.message.clone().unwrap_or_default()))
-                    .number_of_lines(1)
-                    .text_size(px(12.0))
-                    .line_height(px(12.0))
-                    .text_color(muted_fg())
-            },
-        ))
         .child((cue_count > 0).then(|| {
             let tip = if all_cue {
                 "所选均为 CUE 分轨：专辑级字段将同步更新同 .cue 全部音轨，封面直接修改同名外部图片，不支持的字段已隐藏。".to_owned()
@@ -213,8 +205,9 @@ pub(crate) fn batch_panel(
                     .child((cue_count > 0).then(zeo_ui_components::tracks::cue_badge))
                     .into_element(),
                 dynamic(move || {
-                    // 应用成功：文字换 ✓ 三秒再还原（`applied` 是计数器，
-                    // 三秒内又应用成功只重启计时），不在下方另出「已保存」。
+                    // 状态都在这颗钮上，不另设消息行：应用中显示「应用中…」；
+                    // 成功文字换 ✓ 三秒再还原（`applied` 是计数器，三秒内又应用
+                    // 成功只重启计时）；有失败变红「重试应用」，悬停看失败清单。
                     if applied.get() != 0 {
                         return shell(Variant::Default, Size::Xs)
                             .accessibility_label("应用成功")
@@ -226,27 +219,30 @@ pub(crate) fn batch_panel(
                             ))
                             .into_element();
                     }
+                    let (applying, failure) = apply_look.get();
                     let (paths, entries) = (paths.clone(), selected_entries.clone());
-                    text_button(
-                        Variant::Default,
-                        Size::Xs,
-                        None,
-                        format!("应用到 {m} 首"),
-                        move || {
-                            apply_batch(
-                                paths.clone(),
-                                entries.clone(),
-                                displayed,
-                                rows,
-                                draft,
-                                applied,
-                            )
-                        },
-                    )
+                    let (variant, label) = match (&failure, applying) {
+                        (_, true) => (Variant::Default, "应用中…".to_owned()),
+                        (Some(_), false) => (Variant::Destructive, "重试应用".to_owned()),
+                        (None, false) => (Variant::Default, format!("应用到 {m} 首")),
+                    };
+                    let button = text_button(variant, Size::Xs, None, label, move || {
+                        apply_batch(
+                            paths.clone(),
+                            entries.clone(),
+                            displayed,
+                            rows,
+                            draft,
+                            applied,
+                        )
+                    })
                     .accessibility_label("应用批量修改")
-                    // 草稿里没有任何改动时不让按（点了只会得到「没有要应用的修改」）。
-                    .disabled(move || draft.with(|d| d.applying || !d.has_changes()))
-                    .into_element()
+                    // 草稿里没有任何改动时不让按。
+                    .disabled(move || draft.with(|d| d.applying || !d.has_changes()));
+                    match failure {
+                        Some(message) => tipped(button, message).into_element(),
+                        None => button.into_element(),
+                    }
                 })
                 .into_element(),
             ],

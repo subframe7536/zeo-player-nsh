@@ -655,6 +655,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `SingleSaveTest` 的曲目路径（真实文件副本，挂载前填好）。
+    static SINGLE_SAVE_PATH: Mutex<String> = Mutex::new(String::new());
+
+    #[component]
+    pub(crate) fn SingleSaveTest() -> impl IntoElement {
+        zeo_ui_store::install(nsh_core::element::desktop::main_window());
+        let p = SINGLE_SAVE_PATH.lock().unwrap().clone();
+        let shown = vec![entry(&p, "t0", "a", 1)];
+        let displayed = computed(move || Rc::new(shown.clone()));
+        let rows = signal(HashMap::new());
+        let selected = signal(BTreeSet::from([p.clone()]));
+        view().w(px(480.0)).h(px(800.0)).child(single_panel(
+            p,
+            displayed,
+            rows,
+            selected,
+            Rc::new(|| {}),
+            false,
+        ))
+    }
+
+    /// 单选「保存」：状态只体现在按钮上——成功后按钮换 ✓（无障碍名「已保存」），
+    /// 面板里不出「已保存」文字；再改一处，按钮回到可按的「保存」。
+    #[test]
+    pub(crate) fn single_save_state_lives_on_the_button() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        use std::time::Duration;
+
+        let corpus = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../.nsh/tmp/zeo-player-test-music/sine.flac"
+        );
+        let src = std::path::Path::new(corpus);
+        if !src.is_file() {
+            return eprintln!("跳过：没有 {corpus}");
+        }
+        let dir = std::env::temp_dir().join(format!("zeo-single-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("s.flac");
+        std::fs::copy(src, &p).unwrap();
+        *SINGLE_SAVE_PATH.lock().unwrap() = p.to_string_lossy().into_owned();
+
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config =
+            EngineConfig::new(Root::of::<SingleSaveTest>().tokens(theme.into_tokens()));
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(500.0), px(900.0));
+        let mut app = Headless::start(config).expect("start");
+        app.wait_for("label:标题").unwrap();
+        assert_eq!(app.screen().enabled("label:保存"), Ok(false));
+
+        app.clear("label:标题").unwrap();
+        app.type_text("label:标题", "新标题").unwrap();
+        assert_eq!(app.screen().enabled("label:保存"), Ok(true));
+        app.press("label:保存").unwrap();
+        app.wait_for("label:已保存").unwrap();
+        assert!(!app.shows("text:已保存"));
+
+        app.type_text("label:标题", "2").unwrap();
+        app.wait_for_gone("label:已保存", Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(app.screen().enabled("label:保存"), Ok(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[component]
     pub(crate) fn LyricsRemountTest() -> impl IntoElement {
         zeo_ui_store::install(nsh_core::element::desktop::main_window());

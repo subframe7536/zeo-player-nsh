@@ -1,8 +1,8 @@
 //! 右侧面板：单选（m==1）全字段编辑 + 顶栏内联改名 + 「音频参数」
 //! 节（常开、值可复制）；多选（m≥2）批量修改（字段三态 + 统一封面），
 //! 写回走 `store::save_tags` / `save_tags_batch`。操作都收在固定顶栏
-//! （单选「保存」/ 批量「应用」），状态行是滚动区第一条；滚动区末位
-//! 不再放操作行。乱码修复 / 批量重命名不在面板里：工具栏图标钮开独立
+//! （单选「保存」/ 批量「应用」），进度、成功与报错都体现在这些按钮上，
+//! 不另设状态行；滚动区末位不再放操作行。乱码修复 / 批量重命名不在面板里：工具栏图标钮开独立
 //! 弹窗，各自预览、各自应用（`tools.rs` / `batch_rename.rs`）。
 
 pub(crate) use std::collections::{BTreeSet, HashMap};
@@ -32,7 +32,7 @@ pub(crate) use zeo_metadata::write::{self, CoverEdit, Edit, TagEdits, TagField};
 pub(crate) use zeo_types::config::TrackEntry;
 
 pub(crate) use zeo_ui_components::button::{
-    RADIUS_MD, Size, Variant, foreground, icon_button, shell, text_button, tipped,
+    RADIUS_MD, Size, Variant, foreground, icon_button, shell, text_button, tip, tipped,
 };
 
 pub(crate) use zeo_ui_components::checkbox::checkbox;

@@ -222,8 +222,9 @@ fn metadata_header_rename_mode_validates() {
     app.press("label:重命名").unwrap();
     app.wait_for("label:文件名").unwrap();
     app.type_text("label:文件名", "a/b").unwrap();
-    app.wait_for("text:仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）")
-        .unwrap();
+    // 报错落在 ✓ 前的红色提示图标上（原因在悬停提示里），不出状态行文字。
+    app.wait_for("label:重命名失败").unwrap();
+    assert!(!app.shows("text:仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）"));
     assert_eq!(app.screen().enabled("label:完成重命名"), Ok(false));
     app.press("label:取消重命名").unwrap();
     app.wait_for_gone("label:文件名", Duration::from_secs(5))

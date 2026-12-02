@@ -148,40 +148,8 @@ pub(crate) fn single_panel(
                     .pb(px(16.0))
                     .gap(px(12.0))
                     .overflow_hidden()
-                    // 状态行是滚动区第一条：写回 / 改名报错（红）与
-                    // 「已保存」（淡色），空着不占位。
-                    .child(when(
-                        move || {
-                            draft.with(|d| d.error.is_some() || d.saved)
-                                || rename_state.err.with(|e| e.is_some())
-                        },
-                        move || {
-                            text(move || {
-                                let d = draft.get();
-                                if let Some(e) = &d.error {
-                                    e.clone()
-                                } else if let Some(e) = rename_state.err.get() {
-                                    e
-                                } else if d.saved {
-                                    "已保存".to_owned()
-                                } else {
-                                    String::new()
-                                }
-                            })
-                            .number_of_lines(1)
-                            .text_size(px(12.0))
-                            .line_height(px(12.0))
-                            .text_color(move || {
-                                if draft.with(|d| d.error.is_some())
-                                    || rename_state.err.with(|e| e.is_some())
-                                {
-                                    nsh_base::theme().destructive
-                                } else {
-                                    muted_fg()
-                                }
-                            })
-                        },
-                    ))
+                    // 不设状态行：保存 / 改名的进度、成功与报错都落在顶栏对应
+                    // 控件上（保存钮、改名 ✓ 旁的报错图标）。
                     .child(is_cue.then(|| {
                         text("CUE 分轨曲目：修改专辑级字段会同步更新同一 .cue 下的全部音轨，封面直接修改同名外部图片，部分字段只读。")
                             .text_size(px(12.0))
@@ -276,6 +244,20 @@ pub(crate) fn single_header(
                             .into_element(),
                     );
                 }
+                // 预检 / 执行报错：✓ 前的红色提示图标，悬停看原因（不另起状态行）。
+                parts.push(
+                    when(
+                        move || rename_state.err.with(|e| e.is_some()),
+                        move || {
+                            view()
+                                .flex_shrink_0()
+                                .label("重命名失败")
+                                .tooltip(tip(move || rename_state.err.get().unwrap_or_default()))
+                                .child(icon(Icon::Info, 14.0, || nsh_base::theme().destructive))
+                        },
+                    )
+                    .into_element(),
+                );
                 parts.push(
                     icon_button(|| Icon::Check, 12.0, "完成重命名", muted_fg, {
                         let commit = commit.clone();
@@ -334,18 +316,7 @@ pub(crate) fn single_header(
                             }),
                         )
                         .into_element(),
-                    text_button(Variant::Default, Size::Xs, None, "保存", {
-                        let alive = alive.clone();
-                        move || save_single(draft, rows, alive.clone())
-                    })
-                    .accessibility_label("保存")
-                    .disabled(move || {
-                        (draft.with(|d| d.values.is_empty()) && full.get().is_none())
-                            || draft.with(|d| {
-                                d.saving || !valid(&d.values) || build_edits(d).is_empty()
-                            })
-                    })
-                    .into_element(),
+                    save_button(draft, rows, full, alive.clone()),
                     icon_button(|| Icon::Close, 12.0, "关闭", muted_fg, {
                         let close = close.clone();
                         move || close()
@@ -361,6 +332,71 @@ pub(crate) fn single_header(
                 .children(parts)
                 .into_element()
         }))
+}
+
+/// 保存钮的外观状态（只随这几种切换重建按钮，不随每次输入重建）。
+#[derive(Clone, PartialEq)]
+enum SaveLook {
+    Idle,
+    Saving,
+    Saved,
+    Failed(String),
+}
+
+/// 顶栏「保存」钮：状态直接体现在按钮上——保存中显示「保存中…」、成功换 ✓
+/// （直到再次修改）、失败变红「保存失败」并在悬停提示里给原因（仍可按，重试）。
+fn save_button(
+    draft: Signal<SingleDraft>,
+    rows: Signal<HashMap<String, Arc<MetaRow>>>,
+    full: Signal<Option<FullRow>>,
+    alive: Arc<AtomicBool>,
+) -> AnyElement {
+    let look = computed(move || {
+        draft.with(|d| match &d.error {
+            _ if d.saving => SaveLook::Saving,
+            Some(e) => SaveLook::Failed(e.clone()),
+            // 封面 / 流派等改动不一定清 `saved`：还有待写的改动就不再显示 ✓。
+            None if d.saved && build_edits(d).is_empty() => SaveLook::Saved,
+            None => SaveLook::Idle,
+        })
+    });
+    let blocked = move || {
+        (draft.with(|d| d.values.is_empty()) && full.get().is_none())
+            || draft.with(|d| d.saving || !valid(&d.values) || build_edits(d).is_empty())
+    };
+    dynamic(move || {
+        let save = {
+            let alive = alive.clone();
+            move || save_single(draft, rows, alive.clone())
+        };
+        match look.get() {
+            SaveLook::Saving => text_button(Variant::Default, Size::Xs, None, "保存中…", || {})
+                .accessibility_label("保存")
+                .disabled(true)
+                .into_element(),
+            SaveLook::Saved => shell(Variant::Default, Size::Xs)
+                .accessibility_label("已保存")
+                .disabled(true)
+                .child(icon_dyn(
+                    || Icon::Check,
+                    Size::Xs.glyph(),
+                    move || foreground(Variant::Default),
+                ))
+                .into_element(),
+            SaveLook::Failed(error) => tipped(
+                text_button(Variant::Destructive, Size::Xs, None, "保存失败", save)
+                    .accessibility_label("保存")
+                    .disabled(blocked),
+                error,
+            )
+            .into_element(),
+            SaveLook::Idle => text_button(Variant::Default, Size::Xs, None, "保存", save)
+                .accessibility_label("保存")
+                .disabled(blocked)
+                .into_element(),
+        }
+    })
+    .into_element()
 }
 
 /// 单选表单本体（数据就绪后挂载，输入框非受控——`default_value` 只在

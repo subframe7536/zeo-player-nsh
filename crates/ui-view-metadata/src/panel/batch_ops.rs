@@ -112,7 +112,7 @@ pub(crate) fn apply_batch(
             .unwrap_or_default()
     });
     if items.is_empty() {
-        draft.update(|d| d.message = Some("没有要应用的修改".to_owned()));
+        // 按钮在没有改动时已禁用；这里只兜底，不出提示。
         return;
     }
     draft.update(|d| {
@@ -123,7 +123,7 @@ pub(crate) fn apply_batch(
         let errors = saved.errors;
         // 失败的路径仍保留在选中集里；写成功的行失效，加载器按新指纹重读。
         forget_rows(saved.written.iter(), rows);
-        // 全成功不复述「已更新」——顶栏按钮换 ✓ 三秒；有失败仍走状态行说清。
+        // 全成功不复述「已更新」——顶栏按钮换 ✓ 三秒；有失败顶栏按钮变红「重试应用」，悬停看清单。
         let ok = errors.is_empty();
         draft.update(|d| {
             d.applying = false;
