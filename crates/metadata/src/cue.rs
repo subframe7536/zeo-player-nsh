@@ -13,8 +13,58 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::{MetaInfo, ReplayGain, file_stamp};
 
-/// 对虚拟曲目写标签 / 改名时的报错。
-pub const READ_ONLY: &str = "CUE 分轨曲目只读：请直接编辑 .cue 文件";
+/// 对虚拟曲目重命名时的报错。
+pub const READ_ONLY: &str = "CUE 分轨曲目不支持重命名";
+
+/// CUE 分轨曲目对某个标签字段的可写作用域。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CueFieldScope {
+    /// 单曲级字段（只写当前 `TRACK` 块）。
+    Track,
+    /// 专辑级字段（写文件头，同步影响同一 `.cue` 下的全部音轨）。
+    Album,
+    /// CUE 格式不支持写回。
+    ReadOnly,
+}
+
+/// 判断字段在 CUE 分轨曲目中的可写作用域。
+pub fn field_scope(field: crate::write::TagField) -> CueFieldScope {
+    use crate::write::TagField;
+    match field {
+        TagField::Title
+        | TagField::Artist
+        | TagField::Composer
+        | TagField::TrackGain
+        | TagField::TrackPeak => CueFieldScope::Track,
+        TagField::Album
+        | TagField::AlbumArtist
+        | TagField::Genre
+        | TagField::Year
+        | TagField::Disc
+        | TagField::DiscTotal
+        | TagField::Comment
+        | TagField::AlbumGain
+        | TagField::AlbumPeak => CueFieldScope::Album,
+        TagField::Track
+        | TagField::TrackTotal
+        | TagField::Lyrics
+        | TagField::Conductor
+        | TagField::Lyricist
+        | TagField::Publisher
+        | TagField::Copyright
+        | TagField::Rating => CueFieldScope::ReadOnly,
+    }
+}
+
+/// 字段在 CUE 分轨曲目中是否可写。
+pub fn is_field_editable(field: crate::write::TagField) -> bool {
+    field_scope(field) != CueFieldScope::ReadOnly
+}
+
+/// 字段在 CUE 分轨曲目中是否属于专辑级（修改会影响同 `.cue` 全部音轨）。
+pub fn is_album_field(field: crate::write::TagField) -> bool {
+    field_scope(field) == CueFieldScope::Album
+}
 
 /// CUE 时间码每秒的帧数（`mm:ss:ff`）。
 const CUE_FPS: f64 = 75.0;
@@ -180,11 +230,21 @@ pub fn resolve(path: &Path) -> Option<Resolved> {
     })
 }
 
+type CueCache = Mutex<HashMap<PathBuf, (u64, Arc<CueSheet>)>>;
+
+fn cue_cache() -> &'static CueCache {
+    static CACHE: OnceLock<CueCache> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 写回 `.cue` 后立即失效内存解析缓存（避免同秒内同字节数改动命中旧缓存）。
+pub(crate) fn invalidate_cache(cue: &Path) {
+    cue_cache().lock().unwrap().remove(cue);
+}
+
 /// 读并解析 `.cue`（按文件指纹缓存：扫描时每条虚拟曲目都要查一次）。
 pub fn load(cue: &Path) -> Option<Arc<CueSheet>> {
-    type Cache = Mutex<HashMap<PathBuf, (u64, Arc<CueSheet>)>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = cue_cache();
     let stamp = file_stamp(&std::fs::metadata(cue).ok()?);
     if let Some((s, sheet)) = cache.lock().unwrap().get(cue)
         && *s == stamp
@@ -301,7 +361,7 @@ fn parse_time(s: &str) -> Option<f64> {
 }
 
 /// 一行切成词：双引号内为一个词（引号不闭合时取到行尾）。
-fn tokens(line: &str) -> Vec<String> {
+pub(crate) fn tokens(line: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
     while let Some(&c) = chars.peek() {
