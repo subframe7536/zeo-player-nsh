@@ -143,7 +143,8 @@ pub fn edit_info_dialog() -> AnyElement {
                             let _ = form_gen.get();
                             fields(draft).into_element()
                         }))
-                        .child(lyrics_block(draft, lyrics_gen)),
+                        .child(lyrics_block(draft, lyrics_gen))
+                        .child(comment_block(draft, form_gen)),
                 ),
         )
         .child(when(

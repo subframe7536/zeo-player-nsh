@@ -783,4 +783,77 @@ mod tests {
         // 标签历史入口在页面工具栏：单选面板里没有这颗按钮。
         assert!(!app.shows("标签历史…"));
     }
+
+    /// CUE 单曲与批量封面改动路由到同名外部侧车图片（`cover_file`），不写内嵌封面。
+    #[test]
+    pub(crate) fn cue_cover_edits_route_to_sidecar() {
+        let replace = CoverEdit::Replace {
+            data: vec![1, 2, 3],
+            mime: "image/png".to_owned(),
+        };
+        let single = SingleDraft {
+            path: "/music/album.cue#1".to_owned(),
+            original: HashMap::new(),
+            values: HashMap::new(),
+            cover: Some(replace.clone()),
+            cover_src: Some("/tmp/cover.png".to_owned()),
+            saving: false,
+            saved: false,
+            error: None,
+        };
+        let edits = build_edits(&single);
+        assert!(edits.cover.is_none());
+        assert_eq!(edits.cover_file, Some(replace.clone()));
+
+        let paths = vec![
+            "/music/album.cue#1".to_owned(),
+            "/music/normal.flac".to_owned(),
+        ];
+        let mode = CoverMode::Replace {
+            data: vec![1, 2, 3],
+            mime: "image/png".to_owned(),
+            src: "/tmp/cover.png".to_owned(),
+        };
+        let batch = batch_edits(
+            &paths,
+            &HashMap::new(),
+            &HashMap::new(),
+            false,
+            &mode,
+            |_, _| String::new(),
+        );
+        assert_eq!(batch.len(), 2);
+        assert!(batch[0].1.cover.is_none());
+        assert_eq!(batch[0].1.cover_file, Some(replace.clone()));
+        assert_eq!(batch[1].1.cover, Some(replace));
+        assert!(batch[1].1.cover_file.is_none());
+    }
+
+    /// 标签选择框输入带首尾空白（如 `"asd "`）时，下拉项仍可被 combobox 匹配，
+    /// 选中值为 trim 后文本，且已有标签带尾随空格同样保持匹配。
+    #[test]
+    pub(crate) fn genre_items_keep_trimmed_add_option_when_query_has_spaces() {
+        let known = vec!["Pop".to_owned(), "Rock".to_owned()];
+
+        let raw = "asd ";
+        let items = build_genre_items(raw, &known);
+        let add = items.first().expect("add item present");
+        assert_eq!(add.value.as_str(), "asd");
+        assert!(add.title.to_lowercase().contains(&raw.to_lowercase()));
+        assert!(add.title.starts_with("添加“"));
+
+        let raw_both = "  asd  ";
+        let items_both = build_genre_items(raw_both, &known);
+        assert_eq!(items_both[0].value.as_str(), "asd");
+        assert!(items_both[0].title.to_lowercase().contains(&raw_both.to_lowercase()));
+
+        let raw_known = "Pop ";
+        let items_known = build_genre_items(raw_known, &known);
+        assert!(items_known.iter().all(|i| !i.title.starts_with("添加“")));
+        let pop = items_known.iter().find(|i| i.value.as_str() == "Pop").unwrap();
+        assert!(pop.title.to_lowercase().contains(&raw_known.to_lowercase()));
+
+        let items_blank = build_genre_items("   ", &known);
+        assert!(items_blank.iter().all(|i| !i.title.starts_with("添加“")));
+    }
 }
