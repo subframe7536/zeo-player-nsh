@@ -37,9 +37,13 @@ pub(crate) fn has_any_edits(d: &TagDraft) -> bool {
 /// `lrc_target` 只走一条道——写 `.lrc` 时内嵌标签原样留着（另一栏的
 /// 草稿不生效）。
 pub(crate) fn build_edits(d: &TagDraft) -> TagEdits {
+    let is_cue = zeo_metadata::cue::is_virtual(Path::new(&d.path));
     let fields = TagField::ALL
         .iter()
         .filter_map(|f| {
+            if is_cue && !zeo_metadata::cue::is_field_editable(*f) {
+                return None;
+            }
             if d.lrc_target && *f == TagField::Lyrics {
                 return None;
             }
@@ -54,7 +58,7 @@ pub(crate) fn build_edits(d: &TagDraft) -> TagEdits {
             }
         })
         .collect();
-    let lrc = if !d.lrc_target {
+    let lrc = if is_cue || !d.lrc_target {
         None
     } else {
         let new = d.lrc_text.trim();
@@ -69,12 +73,12 @@ pub(crate) fn build_edits(d: &TagDraft) -> TagEdits {
     TagEdits {
         fields,
         // 只写选中的目标；另一头的草稿留着（切回去内容还在），不生效。
-        cover: if d.cover_target {
+        cover: if is_cue || d.cover_target {
             None
         } else {
             d.cover.clone()
         },
-        cover_file: if d.cover_target {
+        cover_file: if is_cue || d.cover_target {
             d.cover_file.clone()
         } else {
             None

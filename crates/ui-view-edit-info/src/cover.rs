@@ -12,8 +12,9 @@ pub(crate) fn file_card(draft: Signal<TagDraft>) -> View {
                 .unwrap_or(false)
         })
     });
+    let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
     let art_exists = untracked(|| draft.with(|d| d.art_exists));
-    let file_mode = move || draft.with(|d| d.cover_target);
+    let file_mode = move || is_cue || draft.with(|d| d.cover_target);
     // 文件名 / 目录 / 技术参数打开时读一次，不跟草稿走。
     let (name, dir, tech) = untracked(|| {
         draft.with(|d| {
@@ -130,6 +131,7 @@ pub(crate) fn file_card(draft: Signal<TagDraft>) -> View {
                         .items_center()
                         .h(px(18.0))
                         .gap(px(6.0))
+                        .child(is_cue.then(zeo_ui_components::tracks::cue_badge))
                         .child(
                             text(name)
                                 .flex_shrink(1.0)
@@ -203,16 +205,31 @@ pub(crate) fn file_card(draft: Signal<TagDraft>) -> View {
                                 }),
                         )
                         .child(view().flex_1())
-                        .child(target_row(
-                            draft,
-                            "封面保存位置",
-                            |d, v| d.cover_target = v,
-                            file_mode,
-                            "同名图片",
-                        )),
+                        .child(if is_cue {
+                            text("保存到：同名图片")
+                                .text_size(px(12.0))
+                                .line_height(px(12.0))
+                                .text_color(muted_fg())
+                                .into_element()
+                        } else {
+                            target_row(
+                                draft,
+                                "封面保存位置",
+                                |d, v| d.cover_target = v,
+                                file_mode,
+                                "同名图片",
+                            )
+                            .into_element()
+                        }),
                 )
                 .child(dynamic(move || {
-                    let message = if file_mode() {
+                    let message = if is_cue {
+                        if art_exists {
+                            "CUE 封面存为同名图片（作用于同一 .cue 下全部音轨）；删除封面会删掉该文件。"
+                        } else {
+                            "CUE 不支持内嵌封面；保存时新建同名图片（作用于同一 .cue 下全部音轨）。"
+                        }
+                    } else if file_mode() {
                         if art_exists {
                             "封面存为同名图片；删除封面会删掉这个文件。"
                         } else {

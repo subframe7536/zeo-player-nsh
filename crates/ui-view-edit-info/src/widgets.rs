@@ -135,15 +135,19 @@ pub(crate) fn fields(draft: Signal<TagDraft>) -> View {
 /// 单个标签字段的输入框（`text_input` 36 高纯文本样式；宽 / 聚焦由
 /// 调用处加）。`label` 同时是无障碍名。
 fn field_input(label: &'static str, field: TagField, draft: Signal<TagDraft>) -> Input {
-    let initial = untracked(|| {
-        draft
-            .with(|d| d.values.get(&field).cloned())
-            .unwrap_or_default()
+    let (initial, cue_ro) = untracked(|| {
+        draft.with(|d| {
+            let v = d.values.get(&field).cloned().unwrap_or_default();
+            let ro = zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                && !zeo_metadata::cue::is_field_editable(field);
+            (v, ro)
+        })
     });
     text_input(false)
         .label(label)
         .default_value(initial)
-        .readonly(move || draft.with(|d| d.saving))
+        .opacity(if cue_ro { 0.55 } else { 1.0 })
+        .readonly(move || cue_ro || draft.with(|d| d.saving))
         .on_change(move |t: &str| {
             draft.update(|d| {
                 d.values.insert(field, t.to_owned());
