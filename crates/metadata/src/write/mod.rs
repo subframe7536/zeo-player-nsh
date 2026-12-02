@@ -9,6 +9,7 @@
 
 mod apply;
 mod atomic;
+mod cue;
 mod read;
 mod sidecar;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub(crate) mod testutil;
 
 pub(crate) use apply::apply_tag_edits;
 pub use apply::write_tags;
+pub use cue::write_cue_batch;
 pub(crate) use atomic::*;
 pub use read::{read_fields, read_row};
 pub(crate) use sidecar::*;
@@ -204,6 +206,23 @@ impl TagEdits {
     /// 没有任何改动（批量编辑逐条跳过空改动用）。
     pub fn is_empty(&self) -> bool {
         !self.has_tag_changes() && self.cover_file.is_none() && self.lrc.is_none()
+    }
+
+    /// 过滤出 CUE 分轨曲目支持的改动（跳过只读字段、内嵌封面与 `.lrc` 侧车歌词，
+    /// 保留可写字段与同名侧车封面；用于混合批量保存）。
+    pub fn filter_for_cue(&self) -> TagEdits {
+        let fields = self
+            .fields
+            .iter()
+            .filter(|(f, e)| *e != Edit::Keep && crate::cue::is_field_editable(*f))
+            .cloned()
+            .collect();
+        TagEdits {
+            fields,
+            cover: None,
+            cover_file: self.cover_file.clone(),
+            lrc: None,
+        }
     }
 }
 
