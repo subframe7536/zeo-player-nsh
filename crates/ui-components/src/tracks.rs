@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nsh_core::prelude::*;
 
-use super::artists::artist_links;
+use super::artists::artist_links_spaced;
 use super::cover::{cover_initial, initial_letter};
 use zeo_icons::{Icon, icon_dyn};
 use zeo_types::config::TrackEntry;
@@ -198,6 +198,7 @@ pub fn track_columns(cols: Columns) -> View {
         .mx(px(20.0))
         .border_b_1()
         .border_b_color(border())
+        .test_id("track-head")
         .child((cols.number || cols.index).then(|| {
             when(fits_number, move || {
                 view().w(px(W_NUMBER)).items_center().child(label("#"))
@@ -207,10 +208,21 @@ pub fn track_columns(cols: Columns) -> View {
             cols.cover
                 .then(|| when(covers_on, move || view().w(px(W_COVER)))),
         )
-        .child(view().flex_1().min_w(px(60.0)).child(label("标题")))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(60.0))
+                .style_when(move || cols.album && fits_album(), title_cap)
+                .test_id("track-head-title")
+                .child(label("标题")),
+        )
         .child(cols.album.then(|| {
             when(fits_album, move || {
-                view().w(px(W_ALBUM)).child(label("专辑"))
+                view()
+                    .flex_1()
+                    .min_w(px(W_ALBUM))
+                    .test_id("track-head-album")
+                    .child(label("专辑"))
             })
         }))
         .child(cols.format.then(|| {
@@ -230,6 +242,15 @@ pub fn track_columns(cols: Columns) -> View {
 
 /// 曲目行高。
 pub const ROW: f32 = 56.0;
+
+/// 曲名 / 艺术家两行的行高（比字号高，两行之间留出呼吸感）。
+const TITLE_LINE: f32 = 20.0;
+const ARTIST_LINE: f32 = 18.0;
+
+/// 有专辑列时标题列最多占一半宽，余下的给专辑列（`flex_1` + 最小宽）。
+fn title_cap(st: nsh_core::element::StyleRefinement) -> nsh_core::element::StyleRefinement {
+    st.max_w(percentage(0.5))
+}
 
 /// 双击窗口（行内按压只选中曲目所在的行，双击才播放）。
 const DOUBLE_CLICK: Duration = Duration::from_millis(450);
@@ -436,12 +457,13 @@ fn track_row_selectable_inner(
             view()
                 .flex_1()
                 .min_w(px(0.0))
+                .style_when(move || cols.album && fits_album(), title_cap)
                 .gap(px(STACK_GAP))
                 .child(
                     text(field(|t| t.display_title().to_owned()))
                         .number_of_lines(1)
                         .text_size(px(14.0))
-                        .line_height(px(14.0))
+                        .line_height(px(TITLE_LINE))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(move || if current.get() { primary() } else { fg() })
                         .transition_colors()
@@ -477,7 +499,7 @@ fn track_row_selectable_inner(
                                 })
                             },
                         ))
-                        .child(artist_links(
+                        .child(artist_links_spaced(
                             move || {
                                 track.with(|t| {
                                     t.as_ref()
@@ -492,6 +514,7 @@ fn track_row_selectable_inner(
                                 })
                             },
                             12.0,
+                            ARTIST_LINE,
                         )),
                 ),
         )
@@ -500,7 +523,7 @@ fn track_row_selectable_inner(
             when(fits_album, move || {
                 let album_name = field(|t| t.display_album().to_owned());
                 let hov = signal(false);
-                view().w(px(W_ALBUM)).items_start().child(
+                view().flex_1().min_w(px(W_ALBUM)).items_start().child(
                     view()
                         .max_w(percentage(1.0))
                         .cursor(Cursor::Pointer)

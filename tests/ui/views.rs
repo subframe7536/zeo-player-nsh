@@ -185,6 +185,54 @@ fn narrow_windows_drop_album_and_size_columns() {
     assert!(has(&app, "时长"));
 }
 
+/// 宽窗口里标题列最多占列头一半宽，多出来的宽度给专辑列；收起专辑列后
+/// 标题列不受这个上限。
+#[test]
+fn title_column_caps_at_half_width() {
+    let mut app = start(1600.0, 800.0);
+    if !isolate() {
+        return eprintln!("跳过：没有 {CORPUS}");
+    }
+    goto_folders(&mut app);
+    app.wait_for_within("id:track-head-album", Duration::from_secs(20))
+        .unwrap();
+    let bounds = |app: &nsh_testing::Headless, sel: &str| {
+        app.screen()
+            .layout(sel)
+            .unwrap()
+            .unwrap_or_else(|| panic!("没有 {sel}"))
+            .bounds
+    };
+    let head = bounds(&app, "id:track-head");
+    let title = bounds(&app, "id:track-head-title");
+    let album = bounds(&app, "id:track-head-album");
+    // 列头左右各 12pt 内边距：标题最多占内容宽的一半。
+    let content = head.size.width.0 - 24.0;
+    assert!(
+        title.size.width.0 <= content * 0.5 + 0.5,
+        "标题列 {} > 内容宽 {content} 的一半",
+        title.size.width.0
+    );
+    assert!(
+        album.size.width.0 > 220.0,
+        "专辑列应吃掉多余宽度：{}",
+        album.size.width.0
+    );
+
+    // 收窄到专辑列收起：标题列不再封顶。
+    app.set_viewport(size(px(700.0), px(800.0))).unwrap();
+    app.wait_for_gone("id:track-head-album", Duration::from_secs(5))
+        .unwrap();
+    let head = bounds(&app, "id:track-head");
+    let title = bounds(&app, "id:track-head-title");
+    assert!(
+        title.size.width.0 > (head.size.width.0 - 24.0) * 0.5,
+        "专辑列收起后标题列应占满余宽：{} / {}",
+        title.size.width.0,
+        head.size.width.0
+    );
+}
+
 /// 序号列（`#`）：音乐库与艺术家详情显示列表位置，专辑详情显示标签
 /// 曲目号；文件夹页的曲目表没有这一列。
 #[test]
