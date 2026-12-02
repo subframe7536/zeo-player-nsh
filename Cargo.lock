@@ -6516,6 +6516,7 @@ dependencies = [
  "nsh-base",
  "nsh-core",
  "zeo-icons",
+ "zeo-metadata",
  "zeo-types",
  "zeo-ui-store",
 ]
