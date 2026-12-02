@@ -305,8 +305,7 @@ fn metadata_column_selector_opens() {
         .unwrap();
 }
 
-/// 工具栏「显示列」旁的历史钮：未恰好选中一首时禁用，选中一首后点开
-/// 标签历史弹窗，「完成」关闭。
+/// 工具栏「显示列」旁的历史钮：未选中时即可点开查看全部历史，「完成」关闭。
 #[test]
 fn metadata_history_button_opens_dialog() {
     let mut app = start(1400.0, 800.0);
@@ -315,15 +314,12 @@ fn metadata_history_button_opens_dialog() {
     }
     app.press("元数据").unwrap();
     app.wait_for("label:标签历史").unwrap();
-    app.wait_for("text:sine.flac").unwrap();
-    app.press("text:sine.flac").unwrap();
-    app.wait_for("label:标题").unwrap();
     app.press("label:标签历史").unwrap();
-    app.wait_for("text:保留最近 30 次写回的旧值（含封面）。还原只作用于这首曲目，并同样记入历史。")
+    app.wait_for("text:保留最近 30 次写回的旧值（含封面）。展开批次可查看字段旧值并多选曲目按子集还原，还原同样记入历史。")
         .unwrap();
     app.press("完成").unwrap();
     app.wait_for_gone(
-        "text:保留最近 30 次写回的旧值（含封面）。还原只作用于这首曲目，并同样记入历史。",
+        "text:保留最近 30 次写回的旧值（含封面）。展开批次可查看字段旧值并多选曲目按子集还原，还原同样记入历史。",
         Duration::from_secs(5),
     )
     .unwrap();

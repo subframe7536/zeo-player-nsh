@@ -719,7 +719,7 @@ mod tests {
             move || open.get(),
             move || {
                 history_dialog(
-                    "mock.flac".to_owned(),
+                    vec!["mock.flac".to_owned()],
                     signal(HashMap::new()),
                     open,
                     signal(0u32),
@@ -739,16 +739,109 @@ mod tests {
         let mut config =
             EngineConfig::new(Root::of::<HistoryDialogTest>().tokens(theme.into_tokens()));
         config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
-        config.viewport = size(px(600.0), px(600.0));
+        config.viewport = size(px(720.0), px(600.0));
         let mut app = Headless::start(config).expect("start");
-        app.wait_for("text:这首曲目还没有标签历史。保存写回前会自动记下旧值。")
+        app.wait_for("text:还没有标签历史。保存写回前会自动记下旧值。")
             .unwrap();
         app.press("完成").unwrap();
         app.wait_for_gone(
-            "text:这首曲目还没有标签历史。保存写回前会自动记下旧值。",
+            "text:还没有标签历史。保存写回前会自动记下旧值。",
             std::time::Duration::from_secs(5),
         )
         .unwrap();
+    }
+
+    #[component]
+    pub(crate) fn HistoryRichDialogTest() -> impl IntoElement {
+        zeo_ui_store::install(nsh_core::element::desktop::main_window());
+        let open = signal(true);
+        let batches = vec![
+            store::TagBatchDetail {
+                id: 2,
+                created_at: 1_700_000_100,
+                summary: "批量修改：艺术家".to_owned(),
+                snapshots: vec![
+                    store::TagSnapshotSummary {
+                        path: "/m/a.flac".to_owned(),
+                        fields: vec![("Artist".to_owned(), "旧歌手甲".to_owned())],
+                        cover_touched: false,
+                        had_cover: false,
+                    },
+                    store::TagSnapshotSummary {
+                        path: "/m/b.flac".to_owned(),
+                        fields: vec![("Artist".to_owned(), "".to_owned())],
+                        cover_touched: true,
+                        had_cover: true,
+                    },
+                ],
+            },
+            store::TagBatchDetail {
+                id: 1,
+                created_at: 1_700_000_000,
+                summary: "编辑元数据：标题".to_owned(),
+                snapshots: vec![store::TagSnapshotSummary {
+                    path: "/m/other.flac".to_owned(),
+                    fields: vec![("Title".to_owned(), "隐藏旧标题".to_owned())],
+                    cover_touched: false,
+                    had_cover: false,
+                }],
+            },
+        ];
+        view().child(when(
+            move || open.get(),
+            move || {
+                let batches = batches.clone();
+                history_dialog_with(
+                    vec!["/m/a.flac".to_owned()],
+                    signal(HashMap::new()),
+                    open,
+                    signal(0u32),
+                    Rc::new(move || batches.clone()),
+                )
+            },
+        ))
+    }
+
+    /// 标签历史弹窗：默认按「当前选中」过滤，可切到「全部历史」、按旧值/文件名搜索、
+    /// 展开查看字段旧值并多选批次内曲目。
+    #[test]
+    pub(crate) fn history_dialog_supports_all_search_and_multi_select() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        use std::time::Duration;
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config = EngineConfig::new(
+            Root::of::<HistoryRichDialogTest>().tokens(theme.into_tokens()),
+        );
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(760.0), px(720.0));
+        let mut app = Headless::start(config).expect("start");
+        // 当前选中只有 a.flac：只看到批次 2，看不到只含 other.flac 的批次 1。
+        app.wait_for("text:批量修改：艺术家").unwrap();
+        assert!(!app.shows("编辑元数据：标题"));
+
+        // 展开批次 2：看到逐曲文件名与字段旧值，且默认勾选命中的 1 首（a.flac）。
+        app.press("label:展开批次 2").unwrap();
+        app.wait_for("text:歌手：旧歌手甲").unwrap();
+        app.wait_for("text:歌手：（空） · 封面：有旧封面").unwrap();
+        app.wait_for("text:已选 1 / 2 首").unwrap();
+
+        // 勾选同批次的第二首 b.flac：还原按钮随之更新为「还原 2 首」。
+        app.press("label:选择 b.flac").unwrap();
+        app.wait_for("text:已选 2 / 2 首").unwrap();
+        app.wait_for("text:还原 2 首").unwrap();
+
+        // 切到「全部历史」：批次 1 出现。
+        app.press("label:全部历史").unwrap();
+        app.wait_for("text:编辑元数据：标题").unwrap();
+
+        // 搜索旧值关键词：只保留命中的批次 1。
+        app.type_text("label:搜索标签历史", "隐藏旧标题").unwrap();
+        app.wait_for_gone("text:批量修改：艺术家", Duration::from_secs(3))
+            .unwrap();
+        app.wait_for("text:编辑元数据：标题").unwrap();
     }
 
     #[test]

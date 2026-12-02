@@ -52,7 +52,7 @@ pub fn page() -> View {
     }));
     let col_widths = signal(HashMap::<String, f32>::new());
     // 工具栏批量工具（自动匹配 / 乱码修复 / 批量重命名，选中至少一首可用）与标签历史
-    // （只选中恰好一首时可用）的弹窗开关；`reload` 是历史还原写盘后让右侧
+    // （随时可打开，支持当前选中与全部历史）的弹窗开关；`reload` 是历史还原写盘后让右侧
     // 单选面板重建的计数。
     let match_open = signal(false);
     let encoding_open = signal(false);
@@ -124,10 +124,7 @@ pub fn page() -> View {
 
     let count = computed(move || s.tracks.with(|t| t.len()));
     let has_selection = computed(move || selected.with(|s| !s.is_empty()));
-    let single_path = computed(move || {
-        selected.with(|s| (s.len() == 1).then(|| s.iter().next().unwrap().clone()))
-    });
-    let can_history = computed(move || single_path.with(|p| p.is_some()));
+    // 标签历史支持 0 选 / 单选 / 多选随时打开，可切换查看「当前选中」或「全部历史」。
     // 空曲库切换单独成 memo：若直接读 `s.tracks`，每次索引刷新 /
     // `move_path` 都整页重建（表格滚动位、面板草稿、筛选框全丢）。
     let empty = computed(move || s.tracks.with(|t| t.is_empty()));
@@ -213,7 +210,7 @@ pub fn page() -> View {
                         .child(panel::encoding_button(encoding_open, has_selection))
                         .child(panel::rename_button(rename_open, has_selection))
                         .child(panel::convert_button(convert_open, has_selection))
-                        .child(panel::history_button(history_open, can_history))
+                        .child(panel::history_button(history_open))
                         .child(view().flex_1().min_w(px(0.0)).window_drag(true))
                         .child({
                             // 「全选」不放表头格：工具栏的 nsh_base 复选框
@@ -383,10 +380,11 @@ pub fn page() -> View {
             },
         ))
         .child(when(
-            move || history_open.get() && single_path.with(|p| p.is_some()),
+            move || history_open.get(),
             move || {
-                let path = single_path.get_untracked().unwrap_or_default();
-                panel::history_dialog(path, rows, history_open, history_reload)
+                let selected_paths: Vec<String> =
+                    selected.with_untracked(|s| s.iter().cloned().collect());
+                panel::history_dialog(selected_paths, rows, history_open, history_reload)
             },
         ))
 }
