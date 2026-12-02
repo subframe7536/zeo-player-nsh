@@ -345,6 +345,13 @@ pub(crate) fn match_card(
         .border_color(border())
         .bg(muted().opacity(0.4))
         .child(
+            text("在线搜索")
+                .text_size(px(13.0))
+                .line_height(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(muted_fg()),
+        )
+        .child(
             view()
                 .flex_row()
                 .items_center()
@@ -371,7 +378,7 @@ pub(crate) fn match_card(
                         Variant::Default,
                         Size::Sm,
                         Some(Icon::Smart),
-                        "在线匹配",
+                        "匹配",
                         run_on_click,
                     )
                     .disabled(move || {

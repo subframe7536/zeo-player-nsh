@@ -121,6 +121,7 @@ pub(crate) fn single_panel(
         });
     }
 
+    let is_cue = zeo_metadata::cue::is_virtual(Path::new(&path));
     let file_label = Path::new(&path)
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -181,6 +182,12 @@ pub(crate) fn single_panel(
                             })
                         },
                     ))
+                    .child(is_cue.then(|| {
+                        text("CUE 分轨曲目：修改专辑级字段会同步更新同一 .cue 下的全部音轨，封面直接修改同名外部图片，部分字段只读。")
+                            .text_size(px(12.0))
+                            .line_height(px(16.0))
+                            .text_color(muted_fg())
+                    }))
                     .child(single_form(path.clone(), draft, rows, full)),
             ),
         )
@@ -207,6 +214,7 @@ pub(crate) fn single_header(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
+    let is_cue = zeo_metadata::cue::is_virtual(Path::new(path));
     let ext = Path::new(path)
         .extension()
         .map(|e| e.to_string_lossy().into_owned());
@@ -299,6 +307,7 @@ pub(crate) fn single_header(
                         .flex_row()
                         .items_center()
                         .gap(px(6.0))
+                        .child(is_cue.then(zeo_ui_components::tracks::cue_badge))
                         .child(
                             text(file_label.clone())
                                 .flex_1()
@@ -319,7 +328,8 @@ pub(crate) fn single_header(
                                 }
                             })
                             .disabled(move || {
-                                (draft.with(|d| d.values.is_empty()) && full.get().is_none())
+                                is_cue
+                                    || (draft.with(|d| d.values.is_empty()) && full.get().is_none())
                                     || rename_state.busy.get()
                             }),
                         )
@@ -465,11 +475,12 @@ fn import_lyrics_row(draft: Signal<SingleDraft>, remount: Signal<u32>) -> View {
             }
         });
     };
+    let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
     wrap_row(
         "",
         vec![
             text_button(Variant::Outline, Size::Sm, None, "从文件导入歌词…", pick)
-                .disabled(move || draft.with(|d| d.saving))
+                .disabled(move || is_cue || draft.with(|d| d.saving))
                 .into_element(),
         ],
     )

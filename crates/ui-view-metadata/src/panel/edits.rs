@@ -2,10 +2,14 @@ use super::*;
 
 /// 草稿 → `TagEdits`（与 edit_info 同规：没动的字段省略，改空的 Clear）。
 pub(crate) fn build_edits(d: &SingleDraft) -> TagEdits {
+    let is_cue = zeo_metadata::cue::is_virtual(Path::new(&d.path));
     TagEdits {
         fields: TagField::ALL
             .iter()
             .filter_map(|f| {
+                if is_cue && !zeo_metadata::cue::is_field_editable(*f) {
+                    return None;
+                }
                 let old = d.original.get(f).map(String::as_str).unwrap_or_default();
                 let new = d.values.get(f).map(|s| s.trim()).unwrap_or_default();
                 if new == old {
@@ -17,8 +21,8 @@ pub(crate) fn build_edits(d: &SingleDraft) -> TagEdits {
                 }
             })
             .collect(),
-        cover: d.cover.clone(),
-        cover_file: None,
+        cover: if is_cue { None } else { d.cover.clone() },
+        cover_file: if is_cue { d.cover.clone() } else { None },
         lrc: None,
     }
 }
@@ -65,17 +69,21 @@ pub(crate) fn save_single(
     });
     store::save_tags(path.clone(), edits, move |result| match result {
         Ok(()) => {
-            full_cache().lock().unwrap().retain(|(p, _)| p != &path);
+            let mut affected = vec![path.clone()];
+            if let Some((cue_path, _)) = zeo_metadata::cue::split(Path::new(&path)) {
+                let (siblings, _) = zeo_metadata::cue::expand(&cue_path);
+                affected.extend(siblings);
+            }
+            forget_rows(affected.iter(), rows);
             if !alive.load(Ordering::Relaxed) {
                 return;
             }
-            rows.update(|r| {
-                r.remove(&path);
-            });
             draft.update(|d| {
                 d.saving = false;
                 d.saved = true;
                 d.original = d.values.clone();
+                d.cover = None;
+                d.cover_src = None;
             });
         }
         Err(error) => {

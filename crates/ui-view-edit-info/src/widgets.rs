@@ -125,25 +125,49 @@ pub(crate) fn fields(draft: Signal<TagDraft>) -> View {
                     pair(draft, "碟号", TagField::Disc, "碟总数", TagField::DiscTotal),
                 )),
         )
-        .child(row(labeled(
-            "注释",
-            dirty(TagField::Comment),
-            field_input("注释", TagField::Comment, draft).w_full(),
-        )))
+}
+
+/// 注释多行输入块（放在歌词文本框下方；`form_gen` 变化时重建以同步重置/回填值）。
+pub(crate) fn comment_block(draft: Signal<TagDraft>, form_gen: Signal<u32>) -> View {
+    labeled(
+        "注释",
+        move || draft.with(|d| field_dirty(d, TagField::Comment)),
+        dynamic(move || {
+            let generation = form_gen.get();
+            let initial = untracked(|| {
+                draft.with(|d| d.values.get(&TagField::Comment).cloned().unwrap_or_default())
+            });
+            text_area(TextAreaHeight::Fixed(100.0))
+                .key(format!("comment-{generation}"))
+                .label("注释")
+                .default_value(initial)
+                .readonly(move || draft.with(|d| d.saving))
+                .on_change(move |t: &str| {
+                    draft.update(|d| {
+                        d.values.insert(TagField::Comment, t.to_owned());
+                    })
+                })
+                .into_element()
+        }),
+    )
 }
 
 /// 单个标签字段的输入框（`text_input` 36 高纯文本样式；宽 / 聚焦由
 /// 调用处加）。`label` 同时是无障碍名。
 fn field_input(label: &'static str, field: TagField, draft: Signal<TagDraft>) -> Input {
-    let initial = untracked(|| {
-        draft
-            .with(|d| d.values.get(&field).cloned())
-            .unwrap_or_default()
+    let (initial, cue_ro) = untracked(|| {
+        draft.with(|d| {
+            let v = d.values.get(&field).cloned().unwrap_or_default();
+            let ro = zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                && !zeo_metadata::cue::is_field_editable(field);
+            (v, ro)
+        })
     });
     text_input(false)
         .label(label)
         .default_value(initial)
-        .readonly(move || draft.with(|d| d.saving))
+        .opacity(if cue_ro { 0.55 } else { 1.0 })
+        .readonly(move || cue_ro || draft.with(|d| d.saving))
         .on_change(move |t: &str| {
             draft.update(|d| {
                 d.values.insert(field, t.to_owned());

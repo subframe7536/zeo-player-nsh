@@ -4,6 +4,23 @@ use super::*;
 /// 侧车文件或内嵌标签，默认跟已有文件走），下面一行提示 + 多行输入；
 /// 两种目标各自的草稿互不影响（切回去内容还在），保存时只写选中的那处。
 pub(crate) fn lyrics_block(draft: Signal<TagDraft>, remount: Signal<u32>) -> View {
+    let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
+    if is_cue {
+        return view()
+            .gap(px(6.0))
+            .child(
+                text("歌词")
+                    .text_size(px(13.0))
+                    .line_height(px(13.0))
+                    .text_color(muted_fg()),
+            )
+            .child(
+                text("CUE 分轨曲目不支持编辑歌词。")
+                    .text_size(px(12.0))
+                    .line_height(px(16.0))
+                    .text_color(faint()),
+            );
+    }
     let lrc_exists = untracked(|| draft.with(|d| d.lrc_exists));
     let file_mode = move || draft.with(|d| d.lrc_target);
     view()

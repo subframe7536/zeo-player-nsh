@@ -106,8 +106,16 @@ pub(crate) fn batch_panel(
                 .collect()
         })
     });
+    let cue_count = paths
+        .iter()
+        .filter(|p| zeo_metadata::cue::is_virtual(Path::new(p)))
+        .count();
+    let all_cue = cue_count == m;
     let mut fields = view().gap(px(10.0));
     for field in TRI_FIELDS {
+        if all_cue && !zeo_metadata::cue::is_field_editable(*field) {
+            continue;
+        }
         fields = fields.child(tri_row(
             *field,
             paths.clone(),
@@ -133,6 +141,17 @@ pub(crate) fn batch_panel(
                     .text_color(muted_fg())
             },
         ))
+        .child((cue_count > 0).then(|| {
+            let tip = if all_cue {
+                "所选均为 CUE 分轨：专辑级字段将同步更新同 .cue 全部音轨，封面直接修改同名外部图片，不支持的字段已隐藏。".to_owned()
+            } else {
+                format!("所选包含 {cue_count} 首 CUE 分轨：应用时会自动跳过 CUE 不支持的字段，CUE 封面将直接修改同名外部图片。")
+            };
+            text(tip)
+                .text_size(px(12.0))
+                .line_height(px(16.0))
+                .text_color(muted_fg())
+        }))
         .child(section("字段", vec![fields]))
         // 封面只有一行，行首标签就是标题，不再另起节标题。
         .child(cover_mode_row(draft))
@@ -151,13 +170,24 @@ pub(crate) fn batch_panel(
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg())
                     .into_element(),
-                text(format!("已选 {m} 首"))
+                view()
                     .flex_1()
                     .min_w(px(0.0))
-                    .number_of_lines(1)
-                    .text_size(px(12.0))
-                    .line_height(px(12.0))
-                    .text_color(muted_fg())
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        text(if cue_count > 0 && !all_cue {
+                            format!("已选 {m} 首（含 {cue_count} CUE）")
+                        } else {
+                            format!("已选 {m} 首")
+                        })
+                        .number_of_lines(1)
+                        .text_size(px(12.0))
+                        .line_height(px(12.0))
+                        .text_color(muted_fg()),
+                    )
+                    .child((cue_count > 0).then(zeo_ui_components::tracks::cue_badge))
                     .into_element(),
                 dynamic(move || {
                     // 应用成功：文字换 ✓ 三秒再还原（`applied` 是计数器，

@@ -138,22 +138,77 @@ pub fn fix_mojibake(text: &str) -> Option<String> {
 /// 外部文本文件（歌词）的字节 → 文本：认 UTF-8 / UTF-16 BOM；无 BOM 先试
 /// 严格 UTF-8，不是就按 GB18030（GBK 超集，国内 LRC 最常见）；还不行用
 /// 宽松 UTF-8 兜底。
-pub fn decode_text_file(bytes: &[u8]) -> String {
+/// 文本文件探测到的源编码（用于按源编码无损写回，如 `.cue`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextEncoding {
+    Utf8,
+    Utf8Bom,
+    Utf16Le,
+    Utf16Be,
+    Gb18030,
+}
+
+/// 解码文本文件并返回探测到的源编码。
+pub fn decode_text_file_with_encoding(bytes: &[u8]) -> (String, TextEncoding) {
     if let Some((encoding, bom)) = Encoding::for_bom(bytes) {
-        return encoding
+        let enc = if encoding == encoding_rs::UTF_8 {
+            TextEncoding::Utf8Bom
+        } else if encoding == encoding_rs::UTF_16LE {
+            TextEncoding::Utf16Le
+        } else {
+            TextEncoding::Utf16Be
+        };
+        let text = encoding
             .decode_without_bom_handling(&bytes[bom..])
             .0
             .into_owned();
+        return (text, enc);
     }
     if let Some(text) =
         encoding_rs::UTF_8.decode_without_bom_handling_and_without_replacement(bytes)
     {
-        return text.into_owned();
+        return (text.into_owned(), TextEncoding::Utf8);
     }
-    encoding_rs::GB18030
-        .decode_without_bom_handling_and_without_replacement(bytes)
-        .map(|text| text.into_owned())
-        .unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned())
+    if let Some(text) =
+        encoding_rs::GB18030.decode_without_bom_handling_and_without_replacement(bytes)
+    {
+        return (text.into_owned(), TextEncoding::Gb18030);
+    }
+    (String::from_utf8_lossy(bytes).into_owned(), TextEncoding::Utf8)
+}
+
+/// 按指定源编码重新编码文本（保留原 BOM 字节）。
+pub fn encode_text_file(text: &str, encoding: TextEncoding) -> Vec<u8> {
+    match encoding {
+        TextEncoding::Utf8 => text.as_bytes().to_vec(),
+        TextEncoding::Utf8Bom => {
+            let mut out = Vec::with_capacity(3 + text.len());
+            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+            out.extend_from_slice(text.as_bytes());
+            out
+        }
+        TextEncoding::Utf16Le => {
+            let mut out = Vec::with_capacity(2 + text.len() * 2);
+            out.extend_from_slice(&[0xFF, 0xFE]);
+            for u in text.encode_utf16() {
+                out.extend_from_slice(&u.to_le_bytes());
+            }
+            out
+        }
+        TextEncoding::Utf16Be => {
+            let mut out = Vec::with_capacity(2 + text.len() * 2);
+            out.extend_from_slice(&[0xFE, 0xFF]);
+            for u in text.encode_utf16() {
+                out.extend_from_slice(&u.to_be_bytes());
+            }
+            out
+        }
+        TextEncoding::Gb18030 => encoding_rs::GB18030.encode(text).0.into_owned(),
+    }
+}
+
+pub fn decode_text_file(bytes: &[u8]) -> String {
+    decode_text_file_with_encoding(bytes).0
 }
 
 // --- 歌词导出格式化 -----------------------------------------------------------

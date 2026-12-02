@@ -28,8 +28,7 @@ pub(crate) fn genre_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
         });
     };
     let items = move || {
-        let q = query.get();
-        let q = q.trim();
+        let raw = query.get();
         let mut known: Vec<String> = Vec::new();
         s.tracks.with(|tracks| {
             for g in tracks.iter().flat_map(|t| &t.genres) {
@@ -39,19 +38,7 @@ pub(crate) fn genre_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
             }
         });
         known.sort();
-        let mut items = Vec::with_capacity(known.len() + 1);
-        if !q.is_empty() && !known.iter().any(|g| g.eq_ignore_ascii_case(q)) {
-            items.push(nsh_base::SelectItem::new(
-                q.to_owned(),
-                format!("添加“{q}”"),
-            ));
-        }
-        items.extend(
-            known
-                .into_iter()
-                .map(|g| nsh_base::SelectItem::new(g.clone(), g)),
-        );
-        items
+        build_genre_items(&raw, &known)
     };
     let chips = move || {
         view()
@@ -223,11 +210,46 @@ pub(crate) fn genre_item(draft: Signal<SingleDraft>, entry: &nsh_base::SelectEnt
                 )),
         )
         .child(
-            text(entry.title.to_string())
+            text(genre_entry_label(entry))
                 .text_size(px(13.0))
                 .line_height(px(13.0))
                 .text_color(fg()),
         )
+}
+
+/// 构造流派下拉项：当输入带首尾空白（如 `"asd "`）时，`nsh-base` 列表按原始查询串
+/// 做子串过滤，因此在匹配项的 `title` 中附上原始查询串使其保留在下拉列表中；
+/// `value` 保持 trim 后的文本，渲染时由 [`genre_entry_label`] 还原干净文案。
+pub(crate) fn build_genre_items(raw_query: &str, known: &[String]) -> Vec<nsh_base::SelectItem> {
+    let q = raw_query.trim();
+    let has_outer_ws = raw_query != q;
+    let q_lower = q.to_lowercase();
+    let mut items = Vec::with_capacity(known.len() + 1);
+    if !q.is_empty() && !known.iter().any(|g| g.eq_ignore_ascii_case(q)) {
+        let title = if has_outer_ws {
+            format!("添加“{q}” {raw_query}")
+        } else {
+            format!("添加“{q}”")
+        };
+        items.push(nsh_base::SelectItem::new(q.to_owned(), title));
+    }
+    items.extend(known.iter().map(|g| {
+        let title = if has_outer_ws && !q.is_empty() && g.to_lowercase().contains(&q_lower) {
+            format!("{g} {raw_query}")
+        } else {
+            g.clone()
+        };
+        nsh_base::SelectItem::new(g.clone(), title)
+    }));
+    items
+}
+
+pub(crate) fn genre_entry_label(entry: &nsh_base::SelectEntry) -> String {
+    if entry.title.starts_with("添加“") {
+        format!("添加“{}”", entry.value)
+    } else {
+        entry.value.to_string()
+    }
 }
 
 /// 一个流派 chip：文字 + × 按钮。

@@ -103,7 +103,13 @@ pub(crate) fn loaded_cell_cow<'a>(
         }
     };
     match key {
-        "file_name" => Cow::Borrowed(track.file_name.as_str()),
+        "file_name" => {
+            if zeo_metadata::cue::is_virtual(std::path::Path::new(&track.path)) {
+                Cow::Owned(format!("[CUE] {}", track.file_name))
+            } else {
+                Cow::Borrowed(track.file_name.as_str())
+            }
+        }
         "title" => Cow::Borrowed(field_str(row, TagField::Title)),
         "artist" => Cow::Borrowed(field_str(row, TagField::Artist)),
         "album" => Cow::Borrowed(field_str(row, TagField::Album)),
@@ -157,7 +163,13 @@ pub(crate) fn entry_cell_cow<'a>(key: &str, t: &'a TrackEntry) -> Cow<'a, str> {
         None => Cow::Borrowed(""),
     };
     match key {
-        "file_name" => Cow::Borrowed(t.file_name.as_str()),
+        "file_name" => {
+            if zeo_metadata::cue::is_virtual(std::path::Path::new(&t.path)) {
+                Cow::Owned(format!("[CUE] {}", t.file_name))
+            } else {
+                Cow::Borrowed(t.file_name.as_str())
+            }
+        }
         "title" => Cow::Borrowed(t.title.as_str()),
         "artist" => Cow::Borrowed(t.artist.as_str()),
         "album" => Cow::Borrowed(t.album.as_str()),

@@ -87,7 +87,8 @@ pub fn edit_info_dialog() -> AnyElement {
         .as_deref()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default();
-    // 同名图片已有时封面默认写它（编辑的就是显示的那份）。
+    let is_cue = zeo_metadata::cue::is_virtual(Path::new(&path));
+    // 同名图片已有时封面默认写它（编辑的就是显示的那份）；CUE 锁定同名侧车图片。
     let art_exists = zeo_metadata::covers::find_sidecar(Path::new(&path)).is_some();
     let draft = signal(TagDraft {
         path,
@@ -96,13 +97,13 @@ pub fn edit_info_dialog() -> AnyElement {
         cover: None,
         cover_src: None,
         art_exists,
-        cover_target: art_exists,
+        cover_target: is_cue || art_exists,
         cover_file: None,
         cover_file_src: None,
-        lrc_exists: lrc_path.is_some(),
-        lrc_target: lrc_path.is_some(),
-        lrc_text: lrc_original.clone(),
-        lrc_original,
+        lrc_exists: !is_cue && lrc_path.is_some(),
+        lrc_target: !is_cue && lrc_path.is_some(),
+        lrc_text: if is_cue { String::new() } else { lrc_original.clone() },
+        lrc_original: if is_cue { String::new() } else { lrc_original },
         saving: false,
         error: None,
     });
@@ -131,12 +132,19 @@ pub fn edit_info_dialog() -> AnyElement {
                         .p(px(4.0))
                         .gap(px(20.0))
                         .child(file_card(draft))
+                        .child(is_cue.then(|| {
+                            text("CUE 分轨曲目：修改专辑级字段或同名封面将同步影响同一 .cue 下的全部音轨；音轨号与歌词只读。")
+                                .text_size(px(12.0))
+                                .line_height(px(16.0))
+                                .text_color(muted_fg())
+                        }))
                         .child(match_card(draft, form_gen, lyrics_gen))
                         .child(dynamic(move || {
                             let _ = form_gen.get();
                             fields(draft).into_element()
                         }))
-                        .child(lyrics_block(draft, lyrics_gen)),
+                        .child(lyrics_block(draft, lyrics_gen))
+                        .child(comment_block(draft, form_gen)),
                 ),
         )
         .child(when(

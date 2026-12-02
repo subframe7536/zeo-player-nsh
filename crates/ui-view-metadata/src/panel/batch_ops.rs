@@ -54,7 +54,7 @@ pub(crate) fn cover_mode_row(draft: Signal<BatchDraft>) -> View {
                         CoverMode::Replace { src, .. } => {
                             format!("替换为 {}", zeo_ui_views_base::last_segment(src))
                         }
-                        _ => "移除内嵌封面".to_owned(),
+                        _ => "移除封面".to_owned(),
                     };
                     view()
                         .flex_1()
@@ -257,6 +257,7 @@ pub(crate) fn batch_edits(
                     }
                 }
             }
+            let is_cue = zeo_metadata::cue::is_virtual(Path::new(path));
             let cover = match cover {
                 CoverMode::Keep => None,
                 CoverMode::Replace { data, mime, .. } => Some(CoverEdit::Replace {
@@ -267,8 +268,8 @@ pub(crate) fn batch_edits(
             };
             let edits = TagEdits {
                 fields,
-                cover,
-                cover_file: None,
+                cover: if is_cue { None } else { cover.clone() },
+                cover_file: if is_cue { cover } else { None },
                 lrc: None,
             };
             (!edits.is_empty()).then(|| (path.clone(), edits))
