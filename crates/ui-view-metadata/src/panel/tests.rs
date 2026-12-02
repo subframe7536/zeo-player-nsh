@@ -718,11 +718,12 @@ mod tests {
         view().child(when(
             move || open.get(),
             move || {
-                history_dialog(
+                history_dialog_with(
                     vec!["mock.flac".to_owned()],
                     signal(HashMap::new()),
                     open,
                     signal(0u32),
+                    Rc::new(Vec::new),
                 )
             },
         ))
