@@ -9,4 +9,5 @@ nsh-core.workspace = true
 nsh-base.workspace = true
 zeo-types.workspace = true
 zeo-icons.workspace = true
+zeo-metadata.workspace = true
 zeo-ui-store.workspace = true

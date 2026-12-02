@@ -112,6 +112,27 @@ pub fn format_cell(value: impl Fn() -> String + Copy + 'static) -> View {
     ))
 }
 
+/// CUE 分轨小徽章：与 [`quality_badge`] 同款 14pt 描边小标，
+/// 用于在曲目列表、元数据编辑面板与弹窗中明确标出 CUE 虚拟曲目。
+pub fn cue_badge() -> View {
+    view()
+        .h(px(14.0))
+        .px(px(4.0))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded(px(3.0))
+        .border_1()
+        .border_color(muted_fg())
+        .child(
+            text("CUE")
+                .text_size(px(9.0))
+                .line_height(px(9.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .letter_spacing(px(0.3))
+                .text_color(muted_fg()),
+        )
+}
+
 /// 音质小徽章：歌手名前的彩色描边小标（HQ 绿 / SQ 蓝 / Hi-Res 黄，
 /// 见 [`quality_color`]），9pt 粗体、无底色；放不下时不收缩。
 pub fn quality_badge(tag: &'static str) -> View {
@@ -432,6 +453,16 @@ fn track_row_selectable_inner(
                         .items_center()
                         .gap(px(6.0))
                         .min_w(px(0.0))
+                        .child(when(
+                            move || {
+                                track.with(|t| {
+                                    t.as_ref().is_some_and(|t| {
+                                        zeo_metadata::cue::is_virtual(std::path::Path::new(&t.path))
+                                    })
+                                })
+                            },
+                            cue_badge,
+                        ))
                         .child(when(
                             move || {
                                 track
