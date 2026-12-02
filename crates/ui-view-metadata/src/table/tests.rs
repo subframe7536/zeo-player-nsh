@@ -69,4 +69,60 @@ mod tests {
         let final_expand = (cur_w + delta_expand).max(min_w);
         assert_eq!(final_expand, 230.0);
     }
+
+    fn mock_entry(path: &str) -> TrackEntry {
+        TrackEntry(Arc::new(zeo_types::config::TrackShared {
+            provider: zeo_types::config::ProviderId::Local,
+            path: path.to_owned(),
+            file_name: path.to_owned(),
+            album_artist: String::new(),
+            genres: Vec::new(),
+            artists: Vec::new(),
+            size_bytes: 1,
+            modified: 0,
+            stamp: 1,
+            meta: Arc::new(zeo_metadata::MetaInfo::default()),
+        }))
+    }
+
+    /// 多选后无修饰点击其中一行：只保留该行选中并取消其他行；
+    /// 仅单选时再次无修饰点击该行：取消选中；修饰键点击保持逐行切换。
+    #[test]
+    pub(crate) fn row_press_multi_select_narrows_to_clicked_row() {
+        let list = vec![mock_entry("a.flac"), mock_entry("b.flac"), mock_entry("c.flac")];
+        let mut selected = BTreeSet::new();
+        let mut anchor = None;
+
+        // 点第 0 行：单选 a
+        apply_row_press(&list, 0, false, false, &mut selected, &mut anchor);
+        assert_eq!(selected, BTreeSet::from(["a.flac".to_owned()]));
+        assert_eq!(anchor.as_deref(), Some("a.flac"));
+
+        // Shift 点第 2 行：多选 a, b, c
+        apply_row_press(&list, 2, true, false, &mut selected, &mut anchor);
+        assert_eq!(
+            selected,
+            BTreeSet::from(["a.flac".to_owned(), "b.flac".to_owned(), "c.flac".to_owned()])
+        );
+
+        // 多选态无修饰点击其中已选中的第 1 行 b：只选中 b，取消 a 和 c
+        apply_row_press(&list, 1, false, false, &mut selected, &mut anchor);
+        assert_eq!(selected, BTreeSet::from(["b.flac".to_owned()]));
+        assert_eq!(anchor.as_deref(), Some("b.flac"));
+
+        // 仅单选 b 时再次无修饰点击 b：取消选中
+        apply_row_press(&list, 1, false, false, &mut selected, &mut anchor);
+        assert!(selected.is_empty());
+        assert_eq!(anchor, None);
+
+        // 修饰键（Ctrl/Cmd）多选与取消单个
+        apply_row_press(&list, 0, false, true, &mut selected, &mut anchor);
+        apply_row_press(&list, 2, false, true, &mut selected, &mut anchor);
+        assert_eq!(
+            selected,
+            BTreeSet::from(["a.flac".to_owned(), "c.flac".to_owned()])
+        );
+        apply_row_press(&list, 0, false, true, &mut selected, &mut anchor);
+        assert_eq!(selected, BTreeSet::from(["c.flac".to_owned()]));
+    }
 }
