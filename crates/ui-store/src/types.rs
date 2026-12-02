@@ -102,6 +102,8 @@ pub struct Store {
     pub playback_time: Signal<f64>,
     /// 「列表中显示封面」独立派生信号（避免所有封面槽位订阅整个 `library`）。
     pub covers_on: Memo<bool>,
+    /// 本次运行期间是否开启过「在列表中显示封面」（关闭后提示重启生效用）。
+    pub covers_ever_on: Signal<bool>,
     /// 「我喜欢」曲目路径集合（O(1) 查找且与普通歌单变更隔离）。
     pub liked_set: Signal<Same<std::collections::HashSet<String>>>,
     /// 播放 / 暂停的用户意图：点击立刻记下目标态，播放键马上形变，
