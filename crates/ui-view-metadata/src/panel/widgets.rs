@@ -114,12 +114,19 @@ pub(crate) fn field_row(
                     })
                     .unwrap_or_default()
             });
+            let cue_ro = untracked(|| {
+                draft.with(|d| {
+                    zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                        && !zeo_metadata::cue::is_field_editable(field)
+                })
+            });
             text_input(true)
                 .flex_1()
                 .min_w(px(0.0))
                 .label(label)
                 .default_value(initial)
-                .readonly(move || draft.with(|d| d.saving))
+                .opacity(if cue_ro { 0.55 } else { 1.0 })
+                .readonly(move || cue_ro || draft.with(|d| d.saving))
                 .on_change(move |t: &str| {
                     draft.update(|d| {
                         d.values.insert(field, t.to_owned());

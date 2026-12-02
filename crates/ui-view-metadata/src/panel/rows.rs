@@ -87,11 +87,18 @@ pub(crate) fn number_input(
             .or_else(|| full.with(|f| f.as_ref().and_then(|(m, _, _)| m.get(&field).cloned())))
             .unwrap_or_default()
     });
+    let cue_ro = untracked(|| {
+        draft.with(|d| {
+            zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                && !zeo_metadata::cue::is_field_editable(field)
+        })
+    });
     text_input(true)
         .w(px(width))
         .label(label)
         .default_value(initial)
-        .readonly(move || draft.with(|d| d.saving))
+        .opacity(if cue_ro { 0.55 } else { 1.0 })
+        .readonly(move || cue_ro || draft.with(|d| d.saving))
         .on_change(move |t: &str| {
             draft.update(|d| {
                 d.values.insert(field, t.to_owned());
@@ -127,6 +134,23 @@ pub(crate) fn rating_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow
                             )
                             .into_element()
                     }))
+                    .into_element();
+            }
+            let cue_ro = untracked(|| {
+                draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path)))
+            });
+            if cue_ro {
+                return view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .opacity(0.55)
+                    .child(
+                        text("CUE 不支持评分")
+                            .text_size(px(12.0))
+                            .line_height(px(12.0))
+                            .text_color(faint()),
+                    )
                     .into_element();
             }
             let star = |n: u32| {
@@ -257,7 +281,23 @@ fn multi_input(
     .min_w(px(0.0))
     .label(label)
     .default_value(initial)
-    .readonly(move || draft.with(|d| d.saving))
+    .opacity(if untracked(|| {
+        draft.with(|d| {
+            zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                && !zeo_metadata::cue::is_field_editable(field)
+        })
+    }) {
+        0.55
+    } else {
+        1.0
+    })
+    .readonly(move || {
+        draft.with(|d| {
+            d.saving
+                || (zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                    && !zeo_metadata::cue::is_field_editable(field))
+        })
+    })
     .on_change(move |t: &str| {
         draft.update(|d| {
             d.values.insert(field, t.to_owned());
@@ -311,8 +351,11 @@ pub(crate) fn cover_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
             }
         });
     };
+    let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
     let busy_or_loading = move || {
-        (draft.with(|d| d.values.is_empty()) && full.get().is_none()) || draft.with(|d| d.saving)
+        is_cue
+            || (draft.with(|d| d.values.is_empty()) && full.get().is_none())
+            || draft.with(|d| d.saving)
     };
     view()
         .flex_row()
@@ -342,6 +385,12 @@ pub(crate) fn cover_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
                         },
                     )
                     .disabled(busy_or_loading),
-                ),
+                )
+                .child(is_cue.then(|| {
+                    text("CUE 不支持内嵌封面")
+                        .text_size(px(11.0))
+                        .line_height(px(13.0))
+                        .text_color(faint())
+                })),
         )
 }
