@@ -34,7 +34,7 @@ pub(crate) const SECTIONS: &[Section] = &[
     Section {
         pane: Pane::Library,
         title: "曲库",
-        keys: "扫描更新 重建曲库 索引 监视 文件夹变化 自动 统计 曲目 专辑 歌手 总时长 缓存",
+        keys: "扫描更新 重建曲库 索引 监视 文件夹变化 自动 统计 曲目 专辑 艺术家 歌手 总时长 缓存",
         build: library::library_section,
     },
     Section {

@@ -269,7 +269,7 @@ fn track(conn: &Connection, path: &str, artist: &str) {
 }
 
 /// 播放统计：计数与排序；曲库里没有的历史路径算进总数、不进排行。
-/// 歌手榜与「最近」含零播放的（补在末位），「最常播放」仍只听过的。
+/// 艺术家榜与「最近」含零播放的（补在末位），「最常播放」仍只听过的。
 #[test]
 fn play_stats_counts_and_orders() {
     let conn = Connection::open_in_memory().unwrap();
@@ -304,7 +304,7 @@ fn play_stats_counts_and_orders() {
             ("d".to_owned(), 0)
         ]
     );
-    // 歌手播放明细按标签原文分组（不截断）：X = a×3 + b×1、最近 6；
+    // 艺术家播放明细按标签原文分组（不截断）：X = a×3 + b×1、最近 6；
     // Y = c×2、最近 5；零播放的 Z 计 0、最近 0 排末位。
     assert_eq!(
         s.artist_plays,
@@ -467,7 +467,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     };
     let b = add_tag_batch_on(
         &mut conn,
-        "歌手",
+        "艺术家",
         100,
         &[
             snap("a.flac", None),
@@ -482,7 +482,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     let batches = tag_batches_on(&conn).unwrap();
     assert_eq!(batches.len(), 1);
     assert_eq!(batches[0].id, b);
-    assert_eq!(batches[0].summary, "歌手");
+    assert_eq!(batches[0].summary, "艺术家");
     assert_eq!(batches[0].paths.len(), 3);
 
     let details = tag_batch_details_on(&conn).unwrap();

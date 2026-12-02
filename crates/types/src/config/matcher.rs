@@ -63,7 +63,7 @@ impl MatchSource {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchStrictness {
-    /// 标准模式：综合校验标题、歌手与时长，避免误匹配。
+    /// 标准模式：综合校验标题、艺术家与时长，避免误匹配。
     #[default]
     Standard,
     /// 宽松模式：允许标题精确命中且时长未严重偏离时采纳。

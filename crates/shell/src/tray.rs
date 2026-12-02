@@ -103,7 +103,7 @@ pub struct TrayState {
     pub has_track: bool,
 }
 
-/// 「曲名 — 歌手」（无歌手只留曲名）：菜单行与悬停提示共用。
+/// 「曲名 — 艺术家」（无艺术家只留曲名）：菜单行与悬停提示共用。
 fn track_label(s: &TrayState) -> String {
     if s.artist.is_empty() {
         s.title.clone()
@@ -112,7 +112,7 @@ fn track_label(s: &TrayState) -> String {
     }
 }
 
-/// 悬停提示：有曲目是「曲名 — 歌手」，没有就回到应用名。
+/// 悬停提示：有曲目是「曲名 — 艺术家」，没有就回到应用名。
 fn tray_tooltip(s: &TrayState) -> String {
     if s.has_track {
         track_label(s)
@@ -121,8 +121,8 @@ fn tray_tooltip(s: &TrayState) -> String {
     }
 }
 
-/// 图标旁的标题：有曲目时是曲名（菜单栏宽度有限，不带歌手——提示与
-/// 菜单仍是「曲名 — 歌手」全串），默认色随菜单栏文字色；没曲目不留
+/// 图标旁的标题：有曲目时是曲名（菜单栏宽度有限，不带艺术家——提示与
+/// 菜单仍是「曲名 — 艺术家」全串），默认色随菜单栏文字色；没曲目不留
 /// 文字。Windows 通知区不显示标题，上游忽略。
 fn tray_title(s: &TrayState) -> Vec<TrayTitleRun> {
     if s.has_track {
@@ -169,14 +169,14 @@ mod tests {
 
     #[test]
     fn tray_tooltip_shows_label_or_app_name() {
-        assert_eq!(tray_tooltip(&track("歌名", "歌手")), "歌名 — 歌手");
+        assert_eq!(tray_tooltip(&track("歌名", "艺术家")), "歌名 — 艺术家");
         assert_eq!(tray_tooltip(&track("歌名", "")), "歌名");
         assert_eq!(tray_tooltip(&TrayState::default()), "Zeo Player");
     }
 
     #[test]
     fn tray_title_shows_track_name_only() {
-        let runs = tray_title(&track("歌名", "歌手"));
+        let runs = tray_title(&track("歌名", "艺术家"));
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].text, "歌名");
         assert_eq!(runs[0].color, None);

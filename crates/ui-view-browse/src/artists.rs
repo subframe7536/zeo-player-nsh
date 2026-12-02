@@ -3,7 +3,7 @@ use super::*;
 #[component]
 pub fn Artists() -> impl IntoElement {
     let s = store();
-    // 选中的歌手存在 store 上：首页「热门艺术家」可以深链进详情。
+    // 选中的艺术家存在 store 上：首页「热门艺术家」可以深链进详情。
     let selected = s.artist_sel;
     let groups = computed(move || {
         let tracks = s.tracks.get();

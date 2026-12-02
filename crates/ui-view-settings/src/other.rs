@@ -292,7 +292,7 @@ pub(crate) fn artist_separators_section() -> View {
     let s = store();
     separators_section(
         "艺术家分隔符",
-        "一首歌有多位歌手时（如「歌手 A / 歌手 B」），按选中的符号拆成各自的艺术家。",
+        "一首歌有多位艺术家时（如「艺术家 A / 艺术家 B」），按选中的符号拆成各自的艺术家。",
         "艺术家分隔符",
         move || s.library.with(|l| l.config.artist_separators.clone()),
         zeo_ui_store::set_artist_separators,

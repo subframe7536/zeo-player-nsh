@@ -39,7 +39,7 @@ pub struct MatchCandidate {
 }
 
 impl MatchCandidate {
-    /// 按指定分隔符拼接歌手列表（默认 `; `，与 ZeoPlayer 艺术家分隔习惯一致）。
+    /// 按指定分隔符拼接艺术家列表（默认 `; `，与 ZeoPlayer 艺术家分隔习惯一致）。
     pub fn joined_artists(&self, sep: &str) -> String {
         self.artists
             .iter()

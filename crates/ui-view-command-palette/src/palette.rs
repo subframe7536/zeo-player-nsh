@@ -253,7 +253,7 @@ pub(crate) fn palette_content(close: impl Fn() + Copy + 'static) -> CommandEleme
                 .text_color(muted_fg()),
         )
         .child(
-            text("尝试搜索曲目标题、歌手、专辑、页面或操作")
+            text("尝试搜索曲目标题、艺术家、专辑、页面或操作")
                 .text_size(px(11.0))
                 .line_height(px(11.0))
                 .text_color(faint()),
@@ -316,7 +316,7 @@ pub(crate) fn palette_content(close: impl Fn() + Copy + 'static) -> CommandEleme
     command()
         .auto_focus(true)
         .placeholder(Some(SharedString::from(
-            "搜索音乐、歌手、专辑、页面与操作...",
+            "搜索音乐、艺术家、专辑、页面与操作...",
         )))
         .accessibility_label(Some(SharedString::from("命令面板")))
         .search_prefix(

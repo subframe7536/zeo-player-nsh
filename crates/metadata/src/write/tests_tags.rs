@@ -27,9 +27,9 @@ fn tag_write_roundtrip() {
         let path = scratch(&source);
         let set = edits(&[
             (TagField::Title, "新标题"),
-            (TagField::Artist, "歌手甲"),
+            (TagField::Artist, "艺术家甲"),
             (TagField::Album, "专辑乙"),
-            (TagField::AlbumArtist, "专辑歌手丙"),
+            (TagField::AlbumArtist, "专辑艺术家丙"),
             (TagField::Genre, "Rock"),
             (TagField::Year, "2024"),
             (TagField::Track, "3"),
@@ -44,9 +44,9 @@ fn tag_write_roundtrip() {
         let meta =
             crate::read_meta(&path).unwrap_or_else(|e| panic!("{name} 写后读元数据失败: {e}"));
         assert_eq!(meta.title, "新标题", "{name}");
-        assert_eq!(meta.artist, "歌手甲", "{name}");
+        assert_eq!(meta.artist, "艺术家甲", "{name}");
         assert_eq!(meta.album, "专辑乙", "{name}");
-        assert_eq!(meta.album_artist, "专辑歌手丙", "{name}");
+        assert_eq!(meta.album_artist, "专辑艺术家丙", "{name}");
         assert_eq!(meta.genres, ["Rock"], "{name}");
         assert_eq!(meta.year, Some(2024), "{name}");
         assert_eq!(meta.track, Some(3), "{name}");

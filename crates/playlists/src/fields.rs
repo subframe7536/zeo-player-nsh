@@ -62,9 +62,9 @@ impl Field {
     pub fn label(self) -> &'static str {
         match self {
             Field::Title => "标题",
-            Field::Artist => "歌手",
+            Field::Artist => "艺术家",
             Field::Album => "专辑",
-            Field::AlbumArtist => "专辑歌手",
+            Field::AlbumArtist => "专辑艺术家",
             Field::Tag => "标签",
             Field::Year => "年份",
             Field::Format => "格式",
@@ -214,7 +214,7 @@ impl Op {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
-    /// 曲库顺序（歌手、专辑、碟号、音轨号）。
+    /// 曲库顺序（艺术家、专辑、碟号、音轨号）。
     #[default]
     Library,
     Title,
@@ -246,7 +246,7 @@ impl Sort {
         match self {
             Sort::Library => "曲库顺序",
             Sort::Title => "标题",
-            Sort::Artist => "歌手",
+            Sort::Artist => "艺术家",
             Sort::Album => "专辑",
             Sort::YearDesc => "年份（新到旧）",
             Sort::ModifiedDesc => "最近修改",

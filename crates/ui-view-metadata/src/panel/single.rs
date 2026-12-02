@@ -415,9 +415,9 @@ pub(crate) fn single_form(
             "基本信息",
             vec![
                 field_row("标题", TagField::Title, draft, full),
-                field_row("歌手", TagField::Artist, draft, full),
+                field_row("艺术家", TagField::Artist, draft, full),
                 field_row("专辑", TagField::Album, draft, full),
-                field_row("专辑歌手", TagField::AlbumArtist, draft, full),
+                field_row("专辑艺术家", TagField::AlbumArtist, draft, full),
                 genre_row(draft, full),
                 narrow_row("年份", TagField::Year, draft, full, 64.0),
                 pair_row(

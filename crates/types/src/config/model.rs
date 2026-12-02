@@ -23,11 +23,11 @@ pub struct TrackShared {
     pub provider: ProviderId,
     pub path: String,
     pub file_name: String,
-    /// 专辑歌手（标签缺省回退曲目歌手；拆组与排序用）。
+    /// 专辑艺术家（标签缺省回退曲目艺术家；拆组与排序用）。
     pub album_artist: String,
     /// 按流派分隔符拆好的流派列表（`split_genres`，设置改了会重算）。
     pub genres: Vec<String>,
-    /// 按艺术家分隔符拆好的歌手列表（`split_artists`，设置改了会重算）。
+    /// 按艺术家分隔符拆好的艺术家列表（`split_artists`，设置改了会重算）。
     pub artists: Vec<String>,
     pub size_bytes: u64,
     pub modified: u64,
@@ -50,7 +50,7 @@ impl TrackShared {
         }
     }
 
-    /// 显示用歌手：若标签无歌手，回落 "Unknown Artist"。
+    /// 显示用艺术家：若标签无艺术家，回落 "Unknown Artist"。
     pub fn display_artist(&self) -> &str {
         if !self.meta.artist.is_empty() {
             &self.meta.artist

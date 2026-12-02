@@ -166,13 +166,13 @@ pub struct Store {
     /// 「跟随封面」时封面的原始主色调（色相圈、饱和度）——界面底色向它
     /// 轻调（`theme::bg` 等）；预设色 / 黑白时 `None`。
     pub tint: Signal<Option<(f32, f32)>>,
-    /// 「歌手」页当前点开的歌手（分组 key，即歌手标签原文）；首页
+    /// 「艺术家」页当前点开的艺术家（分组 key，即艺术家标签原文）；首页
     /// 「热门艺术家」深链进详情也写它。
     pub artist_sel: Signal<Option<String>>,
     /// 「专辑」页当前点开的专辑（分组 key，见 [`crate::album_key`]）；
     /// 曲目行的专辑名链接深链进详情写它。
     pub album_sel: Signal<Option<String>>,
-    /// 艺术家分隔符（`config.artist_separators` 的 memo）：拆歌手名的
+    /// 艺术家分隔符（`config.artist_separators` 的 memo）：拆艺术家名的
     /// 各处（链接、热门艺术家、深链回落）读它而不是整个 `library`，
     /// memo 相等性让无关配置写不往下传。
     pub artist_seps: Memo<Vec<String>>,

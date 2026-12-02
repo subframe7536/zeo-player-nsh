@@ -1,6 +1,6 @@
 use super::*;
 
-/// `artist_plays`（歌手标签原文、播放次数、最近播放时间）按艺术家分隔符
+/// `artist_plays`（艺术家标签原文、播放次数、最近播放时间）按艺术家分隔符
 /// 拆开合并：同名累计次数、取最近时间，按次数降序、时间降序、名字升序
 /// 取前 `n` 个名。
 pub(crate) fn rank_artists(
@@ -30,7 +30,7 @@ pub(crate) fn rank_artists(
 }
 
 /// 热门艺术家：`artist_plays` 拆分合并后播放多的前 8，卡上是居中头像 +
-/// 名 +「N 首」（含该歌手的曲目数）；固定宽卡排成网格、放不下折行；
+/// 名 +「N 首」（含该艺术家的曲目数）；固定宽卡排成网格、放不下折行；
 /// 点卡进「艺术家」详情。
 pub(crate) fn hot_artists(stats: Signal<zeo_db::PlayStats>) -> AnyElement {
     let s = store();
@@ -45,7 +45,7 @@ pub(crate) fn hot_artists(stats: Signal<zeo_db::PlayStats>) -> AnyElement {
         let tracks = s.tracks.get();
         let grid = card_grid("home-artists-grid").children(names.into_iter().map(|name| {
             let mine = |t: &&TrackEntry| t.artists.contains(&name);
-            // 头像取含该歌手且有封面的第一首曲目（没有则首字占位）。
+            // 头像取含该艺术家且有封面的第一首曲目（没有则首字占位）。
             let cover_path = stored(
                 tracks
                     .iter()

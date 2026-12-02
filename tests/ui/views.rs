@@ -105,7 +105,7 @@ fn edit_info_dialog_opens_with_current_tags() {
     app.wait_for("text:编辑元数据").unwrap();
     for (label, expect) in [
         ("标题", "测试歌曲"),
-        ("艺术家", "测试歌手 A; 测试歌手 B"),
+        ("艺术家", "测试艺术家 A; 测试艺术家 B"),
         ("专辑", "测试专辑"),
         ("音轨号", "1"),
     ] {
@@ -202,13 +202,13 @@ fn number_column_shows_position_or_track_number() {
     assert!(!has(&app, "#"), "{:?}", texts(&app));
     // 艺术家详情：有 `#` 列头（行内是列表位置，同音乐库）。
     app.press("label:艺术家").unwrap();
-    // 歌手名同时是行内 / 播放条的链接钮，限定在艺术家网格里点卡片。
-    app.wait_for("id:artist-grid >> role:button[测试歌手 A]")
+    // 艺术家名同时是行内 / 播放条的链接钮，限定在艺术家网格里点卡片。
+    app.wait_for("id:artist-grid >> role:button[测试艺术家 A]")
         .unwrap();
-    app.press("id:artist-grid >> role:button[测试歌手 A]")
+    app.press("id:artist-grid >> role:button[测试艺术家 A]")
         .unwrap();
     app.wait_for("label:返回").unwrap();
-    assert!(has(&app, "#"), "歌手详情: {:?}", texts(&app));
+    assert!(has(&app, "#"), "艺术家详情: {:?}", texts(&app));
     app.press("label:返回").unwrap();
     // 专辑详情：有 `#` 列头（行内是标签曲目号；sine.flac 若正是共享播放
     // 器的当前曲目，格子里是播放图标而不是「1」，不断言数字本身）。
@@ -424,10 +424,10 @@ fn playlists_manual_and_smart() {
         app.press("role:option[Indie]").unwrap();
         app.wait_for("匹配 1 首").unwrap();
         app.press("label:字段").unwrap();
-        app.press("role:option[歌手]").unwrap();
+        app.press("role:option[艺术家]").unwrap();
         app.clear("label:值").unwrap();
     }
-    app.type_text("label:值", "不存在的歌手-zz").unwrap();
+    app.type_text("label:值", "不存在的艺术家-zz").unwrap();
     app.wait_for("匹配 0 首").unwrap();
     app.press("label:创建").unwrap();
     app.wait_for("没有符合条件的曲目").unwrap();
@@ -445,7 +445,7 @@ fn playlists_manual_and_smart() {
 /// 音乐库：列表位置 `#` 列 + 大小列；序号格常是可按的播放钮（悬停显
 /// 播放 / 暂停图标，单击直接播、不占行的双击窗口）；专辑名链接进专
 /// 辑详情；正在播放的曲目滚出视野时右下角浮出「定位到当前播放」，
-/// 点它滚回当前行（语料里「测试歌曲」按歌手排序排最后，窗口收矮后
+/// 点它滚回当前行（语料里「测试歌曲」按艺术家排序排最后，窗口收矮后
 /// 顶部视野里没有它，走的是真路径）。
 #[test]
 fn library_row_play_album_link_and_locate() {

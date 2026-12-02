@@ -13,7 +13,7 @@ mod tests {
             "第一行"
         );
         assert_eq!(
-            lyrics_preview("[ti:标题]\n[ar:歌手]\n[00:01.00]正文"),
+            lyrics_preview("[ti:标题]\n[ar:艺术家]\n[00:01.00]正文"),
             "正文"
         );
         assert_eq!(lyrics_preview("\n  \n纯文本行"), "纯文本行");

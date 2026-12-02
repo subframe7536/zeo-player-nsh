@@ -137,11 +137,11 @@ fn folders_page_shows_tree_and_files() {
     app.wait_for("text:匹配 1 首").unwrap();
     assert!(!texts(&app).contains(&"short".to_string()));
 
-    // 单规则删除按钮：不删除行，重置到默认状态（字段变回歌手，值清空，匹配数恢复为 2）
+    // 单规则删除按钮：不删除行，重置到默认状态（字段变回艺术家，值清空，匹配数恢复为 2）
     app.press("label:删除条件").unwrap();
     app.wait_for("text:short").unwrap();
     app.wait_for("text:匹配 2 首").unwrap();
-    app.wait_for("text:歌手").unwrap();
+    app.wait_for("text:艺术家").unwrap();
 
     app.type_text("label:值", "nonexistent").unwrap();
     app.wait_for("text:没有符合条件的曲目").unwrap();

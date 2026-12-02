@@ -1,7 +1,7 @@
 //! 查询词构建、文件名回退解析、文本归一化（含轻量简繁统一）与多维候选打分。
 //!
 //! 打分规则融合了 SPlayer-Next `tagMatch.ts`（时长强校验 + `duration_far` 沉底）
-//! 与 music-tag-web `utils.py`（简繁归并 + 歌手不符惩罚 + 严格/宽松阈值）。
+//! 与 music-tag-web `utils.py`（简繁归并 + 艺术家不符惩罚 + 严格/宽松阈值）。
 
 use std::path::Path;
 
@@ -354,7 +354,7 @@ pub fn rank_candidates(
             } else if artist_any_hit {
                 score += 2;
             } else if !ctx_artist.is_empty() && !cand_artist_joined.is_empty() {
-                // 本地有明确歌手但候选完全不命中：扣分以防同名翻唱误匹配。
+                // 本地有明确艺术家但候选完全不命中：扣分以防同名翻唱误匹配。
                 score -= 2;
             }
 

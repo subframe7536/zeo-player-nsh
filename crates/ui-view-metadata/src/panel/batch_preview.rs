@@ -61,7 +61,7 @@ pub(crate) fn current_value(
 }
 
 /// 文件名模板能看到的字段：视图行 / 索引条目的当前值（模板里的
-/// `{artist}` 取的是此刻的歌手）。
+/// `{artist}` 取的是此刻的艺术家）。
 pub(crate) fn effective_fields(
     t: &TrackEntry,
     rows: &HashMap<String, Arc<MetaRow>>,

@@ -361,7 +361,7 @@ pub(crate) fn match_card(
                         .flex_1()
                         .min_w(px(0.0))
                         .label("在线匹配关键词")
-                        .placeholder("输入歌名 / 歌手关键词")
+                        .placeholder("输入歌名 / 艺术家关键词")
                         .default_value(untracked(|| keyword.get()))
                         .readonly(move || searching.get() || draft.with(|d| d.saving))
                         .on_change(move |t: &str| keyword.set(t.to_owned()))

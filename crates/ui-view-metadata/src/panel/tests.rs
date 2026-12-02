@@ -12,7 +12,7 @@ mod tests {
         modes.insert(TagField::Artist, Tri::Set);
         modes.insert(TagField::Album, Tri::Clear);
         let mut values = HashMap::new();
-        values.insert(TagField::Artist, "歌手".to_owned());
+        values.insert(TagField::Artist, "艺术家".to_owned());
         let items = batch_edits(&paths, &modes, &values, false, &CoverMode::Keep, |_, _| {
             String::new()
         });
@@ -25,7 +25,7 @@ mod tests {
         };
         assert_eq!(
             get(&items[0].1, TagField::Artist),
-            Some(Edit::Set("歌手".to_owned()))
+            Some(Edit::Set("艺术家".to_owned()))
         );
         assert_eq!(get(&items[0].1, TagField::Album), Some(Edit::Clear));
         // 全 Keep 的跳过。
@@ -57,7 +57,9 @@ mod tests {
         );
         assert!(empty.is_empty());
 
-        draft.values.insert(TagField::Artist, "已有歌手".to_owned());
+        draft
+            .values
+            .insert(TagField::Artist, "已有艺术家".to_owned());
         assert!(draft.has_changes());
         let items = batch_edits(
             &paths,
@@ -74,7 +76,7 @@ mod tests {
             .iter()
             .find(|(k, _)| *k == TagField::Artist)
             .map(|(_, v)| v.clone());
-        assert_eq!(artist, Some(Edit::Set("已有歌手".to_owned())));
+        assert_eq!(artist, Some(Edit::Set("已有艺术家".to_owned())));
     }
 
     /// 已有值收集：去重、跳过空串与纯空白、保持所选顺序，且优先取已加载的 `rows`。
@@ -89,27 +91,27 @@ mod tests {
         let entries = HashMap::from([
             (
                 "/m/1.flac".to_owned(),
-                entry("/m/1.flac", "t1", "歌手甲", 1),
+                entry("/m/1.flac", "t1", "艺术家甲", 1),
             ),
             ("/m/2.flac".to_owned(), entry("/m/2.flac", "t2", "  ", 2)),
             (
                 "/m/3.flac".to_owned(),
-                entry("/m/3.flac", "t3", "歌手乙", 3),
+                entry("/m/3.flac", "t3", "艺术家乙", 3),
             ),
             (
                 "/m/4.flac".to_owned(),
-                entry("/m/4.flac", "t4", "歌手甲", 4),
+                entry("/m/4.flac", "t4", "艺术家甲", 4),
             ),
         ]);
         let mut rows = HashMap::new();
         assert_eq!(
             existing_values_of(&paths, &entries, &rows, TagField::Artist),
-            vec!["歌手甲".to_owned(), "歌手乙".to_owned()]
+            vec!["艺术家甲".to_owned(), "艺术家乙".to_owned()]
         );
         rows.insert(
             "/m/2.flac".to_owned(),
             Arc::new(MetaRow {
-                fields: HashMap::from([(TagField::Artist, "歌手丙".to_owned())]),
+                fields: HashMap::from([(TagField::Artist, "艺术家丙".to_owned())]),
                 has_lyrics: false,
                 tag_type: Some("FLAC"),
                 stamp: 1,
@@ -118,9 +120,9 @@ mod tests {
         assert_eq!(
             existing_values_of(&paths, &entries, &rows, TagField::Artist),
             vec![
-                "歌手甲".to_owned(),
-                "歌手丙".to_owned(),
-                "歌手乙".to_owned()
+                "艺术家甲".to_owned(),
+                "艺术家丙".to_owned(),
+                "艺术家乙".to_owned()
             ]
         );
     }
@@ -241,7 +243,7 @@ mod tests {
         assert_eq!(get(&items, TagField::Comment), Some(Edit::Clear));
 
         let lines = encoding_preview(&sample, &HashMap::new(), &HashMap::new());
-        assert_eq!(lines[0].text, format!("歌手：{garbled} → 周杰伦"));
+        assert_eq!(lines[0].text, format!("艺术家：{garbled} → 周杰伦"));
     }
 
     /// 重命名预览：模板按当前标签值渲染；坏模板标红；空模板无预览。
@@ -335,8 +337,8 @@ mod tests {
         zeo_ui_store::install(nsh_core::element::desktop::main_window());
         let paths = Rc::new(vec!["/m/a.flac".to_owned(), "/m/b.flac".to_owned()]);
         let shown = vec![
-            entry("/m/a.flac", "t1", "歌手甲", 1),
-            entry("/m/b.flac", "t2", "歌手乙", 2),
+            entry("/m/a.flac", "t1", "艺术家甲", 1),
+            entry("/m/b.flac", "t2", "艺术家乙", 2),
         ];
         let displayed = computed(move || Rc::new(shown.clone()));
         let rows = signal(HashMap::new());
@@ -363,15 +365,15 @@ mod tests {
         app.wait_for("text:批量修改").unwrap();
         assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(false));
 
-        app.press("label:歌手").unwrap();
+        app.press("label:艺术家").unwrap();
         app.press("role:option[用已有值]").unwrap();
-        app.wait_for("label:歌手已有值").unwrap();
-        app.wait_for("text:歌手甲").unwrap();
+        app.wait_for("label:艺术家已有值").unwrap();
+        app.wait_for("text:艺术家甲").unwrap();
         assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(true));
 
-        app.press("label:歌手已有值").unwrap();
-        app.press("role:option[歌手乙]").unwrap();
-        app.wait_for("text:歌手乙").unwrap();
+        app.press("label:艺术家已有值").unwrap();
+        app.press("role:option[艺术家乙]").unwrap();
+        app.wait_for("text:艺术家乙").unwrap();
     }
 
     /// 「全部设为」一次切换所有字段的模式；标题也在批量字段里。
@@ -393,9 +395,9 @@ mod tests {
 
         app.press("label:全部设为").unwrap();
         app.press("role:option[用已有值]").unwrap();
-        // 每个字段都切到「用已有值」：标题与歌手各自换成已有值下拉。
+        // 每个字段都切到「用已有值」：标题与艺术家各自换成已有值下拉。
         app.wait_for("label:标题已有值").unwrap();
-        app.wait_for("label:歌手已有值").unwrap();
+        app.wait_for("label:艺术家已有值").unwrap();
         assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(true));
 
         app.press("label:全部设为").unwrap();
@@ -875,7 +877,7 @@ mod tests {
                 snapshots: vec![
                     store::TagSnapshotSummary {
                         path: "/m/a.flac".to_owned(),
-                        fields: vec![("Artist".to_owned(), "旧歌手甲".to_owned())],
+                        fields: vec![("Artist".to_owned(), "旧艺术家甲".to_owned())],
                         cover_touched: false,
                         had_cover: false,
                     },
@@ -935,8 +937,9 @@ mod tests {
 
         // 展开批次 2：看到逐曲文件名与字段旧值，且默认勾选命中的 1 首（a.flac）。
         app.press("label:展开批次 2").unwrap();
-        app.wait_for("text:歌手：旧歌手甲").unwrap();
-        app.wait_for("text:歌手：（空） · 封面：有旧封面").unwrap();
+        app.wait_for("text:艺术家：旧艺术家甲").unwrap();
+        app.wait_for("text:艺术家：（空） · 封面：有旧封面")
+            .unwrap();
         app.wait_for("text:已选 1 / 2 首").unwrap();
 
         // 勾选同批次的第二首 b.flac：还原按钮随之更新为「还原 2 首」。

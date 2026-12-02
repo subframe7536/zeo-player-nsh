@@ -1,4 +1,4 @@
-//! 歌手名链接：曲目行副标题、播放条副标题与全屏播放页共用的可点歌手名——
+//! 艺术家名链接：曲目行副标题、播放条副标题与全屏播放页共用的可点艺术家名——
 //! 点名字进「艺术家」详情，" / " 分隔符不可点。
 
 use nsh_core::prelude::*;
@@ -6,7 +6,7 @@ use nsh_core::prelude::*;
 use zeo_ui_store::open_artist;
 use zeo_ui_store::theme::*;
 
-/// 歌手链接行（主题色版）：单行、`flex_row`、`min_w(0)`、超出裁剪；
+/// 艺术家链接行（主题色版）：单行、`flex_row`、`min_w(0)`、超出裁剪；
 /// 名字 muted、悬停提亮、按下进艺术家页。空列表画 "Unknown Artist"。
 pub fn artist_links(artists: impl Fn() -> Vec<String> + 'static, size: f32) -> AnyElement {
     artist_links_colored(artists, size, muted_fg, fg)

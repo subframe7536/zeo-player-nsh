@@ -90,7 +90,7 @@ pub fn page() -> View {
         selected.update(|set| set.retain(|p| live.contains(p.as_str())));
     });
 
-    // 当前显示序：筛选（文件名 / 标题 / 歌手 / 专辑 / 标签，不分大小写）+ app
+    // 当前显示序：筛选（文件名 / 标题 / 艺术家 / 专辑 / 标签，不分大小写）+ app
     // 侧排序（无排序 = 曲库序）。未排序时不读 `rows`，避免后台分批写入
     // 频繁导致全表重算与重建。
     let displayed = computed(move || {

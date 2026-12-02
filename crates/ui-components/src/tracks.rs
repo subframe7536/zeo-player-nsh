@@ -133,7 +133,7 @@ pub fn cue_badge() -> View {
         )
 }
 
-/// 音质小徽章：歌手名前的彩色描边小标（HQ 绿 / SQ 蓝 / Hi-Res 黄，
+/// 音质小徽章：艺术家名前的彩色描边小标（HQ 绿 / SQ 蓝 / Hi-Res 黄，
 /// 见 [`quality_color`]），9pt 粗体、无底色；放不下时不收缩。
 pub fn quality_badge(tag: &'static str) -> View {
     let color = quality_color(tag);
@@ -235,7 +235,7 @@ pub const ROW: f32 = 56.0;
 const DOUBLE_CLICK: Duration = Duration::from_millis(450);
 
 /// 一行曲目：序号（`cols.number` 显示标签曲目号、`cols.index` 显示列表
-/// 位置；当前曲目为音波，悬停变播放 / 暂停钮）、封面、曲名 + 歌手、
+/// 位置；当前曲目为音波，悬停变播放 / 暂停钮）、封面、曲名 + 艺术家、
 /// 专辑（可点进专辑页）、时长、喜欢按钮。双击播放（`on_play`）；
 /// `track` 随单元格复用而变化。
 pub fn track_row(

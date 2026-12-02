@@ -48,13 +48,13 @@ fn track_row_double_click_like_and_menu() {
     app.press("role:button[测试歌曲] >> role:button[取消喜欢]")
         .unwrap();
 
-    // 艺术家链接：行内歌手名单独可点，进艺术家详情而不触发行选中/播放。
-    app.press("role:button[测试歌曲] >> role:button[测试歌手 A]")
+    // 艺术家链接：行内艺术家名单独可点，进艺术家详情而不触发行选中/播放。
+    app.press("role:button[测试歌曲] >> role:button[测试艺术家 A]")
         .unwrap();
     app.wait_for("label:返回").unwrap();
     assert!(
         app.screen().selected("role:link[艺术家]").unwrap_or(false),
-        "点歌手链接应落在艺术家页: {:?}",
+        "点艺术家链接应落在艺术家页: {:?}",
         texts(&app)
     );
 }
@@ -143,12 +143,12 @@ fn home_counts_a_play() {
     assert!(has(&app, "热门艺术家"), "{:?}", texts(&app));
     assert!(has(&app, "测试歌曲"), "{:?}", texts(&app));
 
-    // 「热门艺术家」深链：点歌手卡直接落进「歌手」详情（复用 Artists）。
-    // 多歌手已按分隔符拆开（「测试歌手 A; 测试歌手 B」→ A、B 两张卡），
-    // 歌手名同时是行内 / 播放条的链接钮，限定在卡片网格里点。
+    // 「热门艺术家」深链：点艺术家卡直接落进「艺术家」详情（复用 Artists）。
+    // 多艺术家已按分隔符拆开（「测试艺术家 A; 测试艺术家 B」→ A、B 两张卡），
+    // 艺术家名同时是行内 / 播放条的链接钮，限定在卡片网格里点。
     // 首页长页面下滚一段，避开底部浮动播放条。
     let _ = app.scroll("text:热门艺术家", px(480.0));
-    app.press("id:home-artists-grid >> role:button[测试歌手 A]")
+    app.press("id:home-artists-grid >> role:button[测试艺术家 A]")
         .unwrap();
     app.wait_for("label:返回").unwrap();
     // 回网格并把选中复位，别留给后面的侧栏用例。
@@ -166,7 +166,7 @@ fn home_counts_a_play() {
 }
 
 /// 「最近播放」「热门艺术家」是响应式网格：没有翻页钮，网格不撑出窗口，
-/// 卡宽（封面边长）随窗口宽度换列数而变。（语料只有几首歌、一两个歌手，
+/// 卡宽（封面边长）随窗口宽度换列数而变。（语料只有几首歌、一两个艺术家，
 /// 折行本身不一定触发，所以断言列宽与边界，不数行。）
 #[test]
 fn home_recent_grid_is_responsive() {

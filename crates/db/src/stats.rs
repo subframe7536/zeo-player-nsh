@@ -247,7 +247,7 @@ pub struct PlayStats {
     /// （路径，次数）按次数降序，只统计曲库里还在的曲目；零播放的
     /// 按入库时间排在末位（0 次也上榜）。
     pub top_tracks: Vec<(String, u64)>,
-    /// （歌手标签原文，播放次数，最近播放时间）按标签原文排序：`artist`
+    /// （艺术家标签原文，播放次数，最近播放时间）按标签原文排序：`artist`
     /// 是标签原文，可能是 `A; B` 这样的组合——按原文分组，不拆分；
     /// `last` 是组内最大 `played_at`，零播放为 0。首页「热门艺术家」
     /// 自己按分隔符拆开再合并排名。
@@ -352,7 +352,7 @@ pub(crate) fn play_stats_on(
          ORDER BY c DESC, MAX(p.played_at) DESC, COALESCE(a.added_at, 0) DESC, t.path \
          LIMIT ?1",
     )?;
-    // 歌手播放明细不截断（首页拆分合并后自己取前 N）：全量按原文排序。
+    // 艺术家播放明细不截断（首页拆分合并后自己取前 N）：全量按原文排序。
     let artist_plays = conn
         .prepare(
             "SELECT t.artist, COUNT(p.id), COALESCE(MAX(p.played_at), 0) \

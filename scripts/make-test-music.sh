@@ -16,7 +16,7 @@ quiet="sine=frequency=220:sample_rate=48000,volume=0.2"
 ffmpeg -loglevel error -y -f lavfi -i "color=c=0xd0342c:size=64x64" -frames:v 1 "$dir/.cover.png"
 # 10 秒：给「跟随封面」的播放测试留够窗口。
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 10 -ac 2 \
-  -metadata title="测试歌曲" -metadata artist="测试歌手 A; 测试歌手 B" -metadata album="测试专辑" \
+  -metadata title="测试歌曲" -metadata artist="测试艺术家 A; 测试艺术家 B" -metadata album="测试专辑" \
   -metadata genre="Rock; Indie; Dream Pop" -metadata track=1 "$dir/sine.flac"
 ffmpeg -loglevel error -y -i "$dir/sine.flac" -i "$dir/.cover.png" \
   -map 0:a -map 1:v -c copy -disposition:v:0 attached_pic "$dir/.sine.flac"

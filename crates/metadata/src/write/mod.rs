@@ -99,9 +99,9 @@ impl TagField {
     pub fn label(self) -> &'static str {
         match self {
             TagField::Title => "标题",
-            TagField::Artist => "歌手",
+            TagField::Artist => "艺术家",
             TagField::Album => "专辑",
-            TagField::AlbumArtist => "专辑歌手",
+            TagField::AlbumArtist => "专辑艺术家",
             TagField::Genre => "流派",
             TagField::Year => "年份",
             TagField::Track => "音轨号",

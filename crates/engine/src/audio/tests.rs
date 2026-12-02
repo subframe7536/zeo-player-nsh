@@ -377,7 +377,7 @@ fn replaygain_factor_never_clips() {
     assert!(factor <= 4.0);
 }
 
-/// 智能洗牌：同 seed 同输入必同输出；结果是全排列；同一歌手的曲目
+/// 智能洗牌：同 seed 同输入必同输出；结果是全排列；同一艺术家的曲目
 /// 不再连成大段（对照均匀摊开的环上落点）。
 #[test]
 fn spread_order_is_deterministic_and_spreads_artists() {
@@ -391,7 +391,7 @@ fn spread_order_is_deterministic_and_spreads_artists() {
     let mut sorted = order.clone();
     sorted.sort();
     assert_eq!(sorted, (0..30).collect::<Vec<_>>(), "必须是全排列");
-    // 相邻同歌手的最长连段：纯随机 30 首 3 歌手常见连段 ≥4；摊开应 ≤2。
+    // 相邻同艺术家的最长连段：纯随机 30 首 3 艺术家常见连段 ≥4；摊开应 ≤2。
     let mut run = 1;
     let mut worst = 1;
     for w in order.windows(2) {
@@ -402,17 +402,17 @@ fn spread_order_is_deterministic_and_spreads_artists() {
         };
         worst = worst.max(run);
     }
-    assert!(worst <= 2, "同歌手最长连段 {worst} > 2");
+    assert!(worst <= 2, "同艺术家最长连段 {worst} > 2");
     // 换 seed 应得不同顺序（极小概率相同就再换一个）。
     let other = spread_order(30, |i| artists[i], |_| 0.0, 7);
     assert_ne!(order, other, "不同 seed 顺序应不同");
 }
 
-/// 组内按 `rand × (score+1)` 加权：同一歌手的高分曲目更常占组内
+/// 组内按 `rand × (score+1)` 加权：同一艺术家的高分曲目更常占组内
 /// 前位（多 seed 汇总，避免单次偶然）。
 #[test]
 fn spread_order_weights_high_score_first_within_group() {
-    // 一个歌手 4 首：index 0 得分 100，其余 0。
+    // 一个艺术家 4 首：index 0 得分 100，其余 0。
     let artists = vec!["S"; 4];
     let mut first = 0usize;
     for seed in 0..64u64 {

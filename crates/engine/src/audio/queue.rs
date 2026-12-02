@@ -9,9 +9,9 @@ pub(crate) fn ordered_queue(base: &Arc<Vec<String>>, mode: LoopMode) -> Arc<Vec<
     }
 }
 
-/// 随机队列（参考 audio0 的 `createSmartShuffle`）：同一歌手的曲目按
-/// 黄金比例近似均匀摊开——连续撞上一个歌手的概率大降；组内纯随机
-/// （权重先按 audio0 的默认固定为 3，不按播放次数加权）。歌手从曲库
+/// 随机队列（参考 audio0 的 `createSmartShuffle`）：同一艺术家的曲目按
+/// 黄金比例近似均匀摊开——连续撞上一个艺术家的概率大降；组内纯随机
+/// （权重先按 audio0 的默认固定为 3，不按播放次数加权）。艺术家从曲库
 /// 索引一次取好（不在索引里的归空组，不读文件标签）。
 pub(crate) fn shuffled(base: &[String]) -> Vec<String> {
     let tracks = zeo_library::config::library_store().tracks();
@@ -55,7 +55,7 @@ pub(crate) fn string_hash(s: &str) -> f64 {
     (h as i64).unsigned_abs() as f64 / 2147483648.0
 }
 
-/// 把 `0..n` 重排成「同组摊开」的顺序：每组（歌手）按
+/// 把 `0..n` 重排成「同组摊开」的顺序：每组（艺术家）按
 /// `散列(组名)×黄金比例` 定环上偏移，组内第 j 个落在
 /// `偏移 + j/组大小 + 抖动`（模 1），全体按落点排序即得队列——同一
 /// 组自然近似均匀摊开（audio0 `createSmartShuffle`）。组内顺序按

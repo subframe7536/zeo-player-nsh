@@ -30,7 +30,7 @@ pub const PAGE_X: f32 = 32.0;
 pub const PAGE_TITLE: f32 = 28.0;
 /// 页头到正文的间距。
 pub const PAGE_HEADER_PB: f32 = 20.0;
-/// 标题与副标题（歌手 / 说明）之间的竖向间距。
+/// 标题与副标题（艺术家 / 说明）之间的竖向间距。
 pub const STACK_GAP: f32 = 4.0;
 /// 浮动播放条的最大宽度：窗口更宽时栏体居中、两侧留白。
 pub const BAR_MAX_W: f32 = 880.0;

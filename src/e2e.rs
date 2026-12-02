@@ -70,7 +70,7 @@ fn end_to_end_playback() {
         .find(|t| t.path.ends_with("sine.flac"))
         .expect("sine.flac");
     assert_eq!(flac.title, "测试歌曲");
-    assert_eq!(flac.artist, "测试歌手 A; 测试歌手 B");
+    assert_eq!(flac.artist, "测试艺术家 A; 测试艺术家 B");
     assert_eq!(flac.album, "测试专辑");
     assert_eq!(
         flac.genres,

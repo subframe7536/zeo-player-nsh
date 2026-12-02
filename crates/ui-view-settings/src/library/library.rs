@@ -54,7 +54,7 @@ pub(crate) fn library_section() -> View {
                             .to_string()
                     })
                 },
-                "位歌手",
+                "位艺术家",
             ))
             .child(stat(
                 move || format_total(s.tracks.with(|t| total_duration(t))),

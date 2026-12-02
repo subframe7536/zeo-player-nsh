@@ -315,7 +315,7 @@ fn track_entry(path: String, entry: &CacheEntry, config: &LibraryConfig) -> Trac
     }))
 }
 
-/// 索引顺序：歌手、专辑、碟号、音轨号、标题。
+/// 索引顺序：艺术家、专辑、碟号、音轨号、标题。
 pub(crate) fn sort_tracks(entries: &mut [TrackEntry]) {
     entries.sort_by(|a, b| {
         a.display_artist()

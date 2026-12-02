@@ -39,7 +39,7 @@ pub(crate) fn card_shell(label: String) -> ButtonElement {
         .active(|st| st.opacity(0.75))
 }
 
-/// 推荐卡：封面 + 曲名 + 歌手；按下以这一批为队列从本卡开始播。
+/// 推荐卡：封面 + 曲名 + 艺术家；按下以这一批为队列从本卡开始播。
 pub(crate) fn card(t: &TrackEntry, index: usize, five: Rc<Vec<TrackEntry>>) -> ButtonElement {
     // `src` / `letter` 进 `when` 的响应闭包：要 `Copy`，用 `stored` 持有。
     let path = stored(t.path.clone());
@@ -89,7 +89,7 @@ pub(crate) fn featured_card(featured: Signal<Rc<Vec<TrackEntry>>>) -> AnyElement
         let queue = list.clone();
         let reroll =
             move || featured.set(Rc::new(pick(&store().tracks.get_untracked(), FEATURED_N)));
-        // 列表行：序号 + 曲名 + 右对齐歌手；点行即以本批为队列从该行播。
+        // 列表行：序号 + 曲名 + 右对齐艺术家；点行即以本批为队列从该行播。
         // 列直接当卡片的 flex 子项，属性直达——`when` 的 Region 夹在
         // 中间时内层 flex 属性够不到、行撑不满会留下右缘空档。整列
         // ≤ 卡宽 40%、垂直居中、贴右缘：`ml(auto)` 吃掉 `max_w` 封顶后
@@ -136,8 +136,8 @@ pub(crate) fn featured_card(featured: Signal<Rc<Vec<TrackEntry>>>) -> AnyElement
                             .text_color(fg()),
                     )
                     .child(
-                        // 歌手先省略：封顶 240、收缩权重×2、允许
-                        // 缩到 0——标题只在歌手让完位后才被截。
+                        // 艺术家先省略：封顶 240、收缩权重×2、允许
+                        // 缩到 0——标题只在艺术家让完位后才被截。
                         text(row_track.display_artist().to_owned())
                             .min_w(px(0.0))
                             .max_w(px(240.0))
