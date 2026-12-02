@@ -485,6 +485,20 @@ fn tag_history_roundtrip_retention_and_follow() {
     assert_eq!(batches[0].summary, "歌手");
     assert_eq!(batches[0].paths.len(), 3);
 
+    let details = tag_batch_details_on(&conn).unwrap();
+    assert_eq!(details.len(), 1);
+    assert_eq!(details[0].snapshots.len(), 3);
+    assert!(!details[0].snapshots[0].cover_touched);
+    assert!(!details[0].snapshots[0].had_cover);
+    assert!(details[0].snapshots[1].cover_touched);
+    assert!(!details[0].snapshots[1].had_cover);
+    assert!(details[0].snapshots[2].cover_touched);
+    assert!(details[0].snapshots[2].had_cover);
+    assert_eq!(
+        details[0].snapshots[0].fields,
+        vec![("Artist".to_owned(), "old a.flac".to_owned())]
+    );
+
     let only: HashSet<String> = ["a.flac", "c.flac"].iter().map(|s| s.to_string()).collect();
     let snaps = tag_snapshots_on(&conn, b, &only).unwrap();
     assert_eq!(snaps.len(), 2);
