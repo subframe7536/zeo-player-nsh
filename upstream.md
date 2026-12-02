@@ -30,4 +30,5 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## 第三方依赖
 
+- **lofty 经通用 `Tag` 读写 APE 标签（.ape / .wv / .mpc）时丢图片（非 NSH，lofty 0.25.5）。** 读：`ApeTag::split_tag` 把 `Cover Art (…)` 二进制条目留在格式专属余项里，`Tag::pictures()` 恒空；写：`TaggedFile::save_to_path` 走 `tagitems_into_ape`，只写映射得上的文本条目——新封面写不进去，文件里原有的封面与其它专属条目还会被抹掉。应用在 `zeo_metadata` 里绕开：读用 `read::tag_pictures`（转回 `ApeTag` 按 `APE_PICTURE_TYPES` 取），写完通用保存后再用 `ApeTag::from(tag)`（并回余项）+ `ApeTag::save_to_path` 重写一遍 APE 标签（`write/atomic.rs` 的 `save_ape_tag`）。上游让通用写入走 `merge_tag`（带图片与余项）、读取时把图片条目转进 `pictures` 后可删。
 - **playwire 的 Windows SMTC 缩略图只收远程 URI，不收本地文件（非 NSH，playwire 2.1.0 复核未变）。** `SmtcBackend::apply_metadata` 走 `RandomAccessStreamReference::CreateFromUri`，WinRT 只收 http(s) / ms-appx / ms-appdata——`file://` 进去缩略图恒空；若 `CreateFromUri` 对 `file:` 抛错，`apply_metadata` 还会在 `Update()` 之前退出、标题 / 艺术家也不提交。应用在媒体线程绕开它（`crates/engine/src/media.rs` 的 `smtc_thumbnail`）：`GetForWindow(hwnd)` 拿同一 SMTC 单例的 `DisplayUpdater`，`StorageFile` + `CreateFromFile` 直投缓存封面并替它 `Update()`（顺带把没提交的元数据落盘）。上游若给出本地文件 / 流式缩略图入口（`CreateFromFile` 或 `CreateFromStream`），撤掉这块。

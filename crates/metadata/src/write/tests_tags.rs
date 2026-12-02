@@ -17,6 +17,7 @@ fn tag_write_roundtrip() {
         "vorbis.ogg",
         "opus.opus",
         "lossless.wv",
+        "lossless.ape",
         "pcm.aiff",
     ] {
         let Some(source) = corpus(name) else {
@@ -62,6 +63,49 @@ fn tag_write_roundtrip() {
             temp_files(path.parent().unwrap()).is_empty(),
             "{name} 留下 .zeo-tmp"
         );
+    }
+}
+
+/// APE 标签（.wv / .ape）的封面：替换能写进去并读回；只改文字时原封面保留
+/// （lofty 经通用 `TaggedFile` 写 APE 会丢图片，见 `save_ape_tag`）；删除后读不到。
+#[test]
+fn ape_tag_cover_roundtrip() {
+    let jpeg = include_bytes!("../../../../resources/icon.png").to_vec();
+    for name in ["lossless.wv", "lossless.ape"] {
+        let Some(source) = corpus(name) else {
+            eprintln!("跳过 {name}：没有测试语料");
+            continue;
+        };
+        let path = scratch(&source);
+        let cover = TagEdits {
+            cover: Some(CoverEdit::Replace {
+                data: jpeg.clone(),
+                mime: "image/png".to_owned(),
+            }),
+            ..Default::default()
+        };
+        write_tags(&path, &cover).unwrap_or_else(|e| panic!("{name} 写封面失败: {e}"));
+        let (data, mime) =
+            crate::read_artwork(&path).unwrap_or_else(|| panic!("{name} 封面没写进去"));
+        assert_eq!(data, jpeg, "{name}");
+        assert_eq!(mime.as_deref(), Some("image/png"), "{name}");
+        assert!(crate::read_meta(&path).unwrap().has_art, "{name}");
+
+        write_tags(&path, &edits(&[(TagField::Title, "只改标题")])).unwrap();
+        assert_eq!(crate::read_meta(&path).unwrap().title, "只改标题", "{name}");
+        assert_eq!(
+            crate::read_artwork(&path).map(|(d, _)| d),
+            Some(jpeg.clone()),
+            "{name} 只改文字时封面丢了"
+        );
+
+        let remove = TagEdits {
+            cover: Some(CoverEdit::Remove),
+            ..Default::default()
+        };
+        write_tags(&path, &remove).unwrap();
+        assert!(crate::read_artwork(&path).is_none(), "{name} 封面没删掉");
+        assert!(decoded_frames(&path) > 0, "{name} 写完解不出声音");
     }
 }
 

@@ -22,6 +22,34 @@ pub fn parse_peak(text: &str) -> Option<f32> {
     (value.is_finite() && value > 0.0).then_some(value)
 }
 
+/// 标签里的图片。APE 标签（.ape / .wv / .mpc）的封面是 `Cover Art (…)` 二进制
+/// 条目：lofty 转通用 `Tag` 时把它们留在格式专属的余项里、`pictures()` 恒空，
+/// 这里转回 `ApeTag` 按键取出。
+pub(crate) fn tag_pictures(tag: &Tag) -> Vec<lofty::picture::Picture> {
+    if tag.tag_type() != lofty::tag::TagType::Ape {
+        return tag.pictures().to_vec();
+    }
+    let mut out = tag.pictures().to_vec();
+    out.extend(ape_pictures(&lofty::ape::ApeTag::from(tag.clone())));
+    out
+}
+
+/// `ApeTag` 里按 `APE_PICTURE_TYPES` 键存的图片（正面封面优先）。
+pub(crate) fn ape_pictures(ape: &lofty::ape::ApeTag) -> Vec<lofty::picture::Picture> {
+    let mut pictures: Vec<_> = lofty::ape::APE_PICTURE_TYPES
+        .iter()
+        .filter_map(|key| {
+            let lofty::tag::ItemValue::Binary(bytes) = ape.get(key)?.value() else {
+                return None;
+            };
+            lofty::picture::Picture::from_ape_bytes(key, bytes).ok()
+        })
+        .collect();
+    // 稳定排序：正面封面排第一，其余保持键序。
+    pictures.sort_by_key(|p| p.pic_type() != lofty::picture::PictureType::CoverFront);
+    pictures
+}
+
 /// 先查主标签再查其余标签，取第一个能解析的值。
 pub(crate) fn rg_from_tagged(tagged: &lofty::file::TaggedFile) -> ReplayGain {
     let find = |key: ItemKey, parse: fn(&str) -> Option<f32>| {
@@ -233,7 +261,7 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         info.comment = first(tag, ItemKey::Comment);
         info.rating = tag.ratings().next().map(|p| p.rating() as u32);
         info.lyrics = first(tag, ItemKey::Lyrics).or_else(|| first(tag, ItemKey::UnsyncLyrics));
-        info.has_art = !tag.pictures().is_empty();
+        info.has_art = !tag_pictures(tag).is_empty();
     }
 
     Ok(info)
@@ -250,10 +278,10 @@ pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
         .read()
         .ok()?;
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
-    let picture = tag
-        .pictures()
-        .first()
-        .or_else(|| tagged.tags().iter().flat_map(|t| t.pictures()).next())?;
+    let picture = tag_pictures(tag)
+        .into_iter()
+        .next()
+        .or_else(|| tagged.tags().iter().flat_map(tag_pictures).next())?;
     Some((
         picture.data().to_vec(),
         picture.mime_type().map(|m| m.as_str().to_owned()),

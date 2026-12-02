@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 use super::apply_tag_edits;
 use super::{Edit, TagEdits, TagField};
 use crate::{parse_gain, parse_peak};
+use lofty::ape::{APE_PICTURE_TYPES, ApeItem, ApeTag};
 use lofty::config::{ParseOptions, WriteOptions};
-use lofty::file::AudioFile;
+use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
+use lofty::tag::{ItemValue, Tag, TagExt, TagType};
 
 /// 数字字段在复制文件之前校验：音轨 / 碟号必须是正整数，年份是
 /// `u16` 范围内的整数；非法值直接报错，不碰文件。
@@ -88,6 +90,32 @@ pub(crate) fn owner_writable(mut permissions: fs::Permissions) -> fs::Permission
 
 /// 复制 → 在副本上改标签并保存 → 恢复权限 → rename 覆盖。中间任何一步
 /// 返回 `Err`，临时文件由调用方删掉。
+/// 按 `ApeTag` 重写 APE 标签（.ape / .wv / .mpc）。lofty 经通用 `TaggedFile`
+/// 保存 APE 标签时只写映射得上的文本条目（`tagitems_into_ape`）：新封面写不进去，
+/// 文件里原有的 `Cover Art (…)` 图片与其它专属条目也会被丢掉。`ApeTag::from`
+/// 会并回读取时留下的专属余项（含原封面），并把通用标签里的图片转成二进制条目。
+/// `cover_changed`：这次改了封面——先清掉全部图片键，再按通用标签里的图片
+/// （`apply_cover` 的结果，删除即为空）重新写入。
+fn save_ape_tag(tmp: &Path, tag: &Tag, cover_changed: bool) -> Result<(), String> {
+    let mut ape = ApeTag::from(tag.clone());
+    if cover_changed {
+        for key in APE_PICTURE_TYPES {
+            ape.remove(key);
+        }
+        for picture in tag.pictures() {
+            let pic_type = picture.pic_type();
+            let Some(key) = pic_type.as_ape_key() else {
+                continue;
+            };
+            let item = ApeItem::new(key.to_owned(), ItemValue::Binary(picture.as_ape_bytes()))
+                .map_err(|e| format!("写入封面失败: {e}"))?;
+            ape.insert(item);
+        }
+    }
+    ape.save_to_path(tmp, WriteOptions::default())
+        .map_err(|e| format!("写入标签失败: {e}"))
+}
+
 pub(crate) fn write_temp(target: &Path, tmp: &Path, edits: &TagEdits) -> Result<(), String> {
     fs::copy(target, tmp).map_err(|e| format!("复制到临时文件失败: {e}"))?;
     // fs::copy 带上源的只读属性；先让临时文件可写，写完把权限恢复成原样。
@@ -113,6 +141,9 @@ pub(crate) fn write_temp(target: &Path, tmp: &Path, edits: &TagEdits) -> Result<
     tagged
         .save_to_path(tmp, WriteOptions::default())
         .map_err(|e| format!("写入标签失败: {e}"))?;
+    if let Some(tag) = tagged.tag(TagType::Ape) {
+        save_ape_tag(tmp, tag, edits.cover.is_some())?;
+    }
     fs::set_permissions(tmp, permissions).map_err(|e| format!("恢复权限失败: {e}"))?;
     fs::rename(tmp, target).map_err(|e| format!("替换原文件失败: {e}"))
 }

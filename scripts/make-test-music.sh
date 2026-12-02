@@ -51,6 +51,14 @@ ffmpeg -loglevel error -y -f lavfi -i "$quiet" -t 2 -ac 2 -c:a libopus -b:a 128k
 ffmpeg -loglevel error -y -f lavfi -i "$quiet" -t 2 -ac 2 -c:a libopus -b:a 128k -f ogg -metadata title="格式 ogg opus" "$fmt_dir/opus_in_ogg.ogg"
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a wavpack -metadata title="格式 wv" "$fmt_dir/lossless.wv"
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a pcm_s16be -metadata title="格式 pcm" "$fmt_dir/pcm.aiff"
+# APE：ffmpeg 没有编码器，有 Monkey's Audio 的 `mac`（brew install mac）才生成；
+# 缺了它，用到 lossless.ape 的测试自行跳过。
+if command -v mac >/dev/null 2>&1; then
+  ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 -c:a pcm_s16le "$fmt_dir/.ape-src.wav"
+  mac "$fmt_dir/.ape-src.wav" "$fmt_dir/lossless.ape" -c2000 >/dev/null
+  mac "$fmt_dir/lossless.ape" -t "Title=格式 ape" >/dev/null 2>&1 || true
+  rm -f "$fmt_dir/.ape-src.wav"
+fi
 # 带 ReplayGain 标签的 FLAC：read_meta / read_replaygain / 增益测试用。
 ffmpeg -loglevel error -y -f lavfi -i "$tone" -t 2 -ac 2 \
   -metadata title="格式 rg" \

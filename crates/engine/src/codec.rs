@@ -4,7 +4,8 @@
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
@@ -46,18 +47,45 @@ struct SymphoniaSource {
     scratch: Vec<f32>,
 }
 
+/// APE 解码在独立线程里提前一帧做。APE 只能整帧解码，一帧动辄几十万
+/// 样本（「超高」压缩约 27 秒）、解一帧要几十毫秒到一秒多——放在引擎线程
+/// 的 `next_block` 里同步解，会让 2 秒的输出缓冲见底、断续爆音，命令也跟着
+/// 卡住。现在解码线程比播放超前一帧，`next_block` 只取现成的样本；只有刚
+/// 打开 / seek 后的第一帧要等（那时缓冲本来就是空的）。
 struct ApeSource {
-    decoder: ape_decoder::ApeDecoder<BufReader<File>>,
-    next_frame: u32,
-    total_frames: u32,
     sample_rate: u32,
     channels: usize,
-    bits_per_sample: u16,
-    is_floating_point: bool,
-    is_signed_8bit: bool,
+    ctl: Arc<ApeCtl>,
+    frames: Receiver<ApeMsg>,
+    /// 当前代数：seek 递增，旧代的帧到了直接丢。
+    generation: u64,
     frame_buf: Vec<f32>,
     frame_pos: usize,
     pending_skip_samples: usize,
+}
+
+/// 解码线程最多领先消费端的帧数（已解好、还没被取走的）。
+const APE_LOOKAHEAD: usize = 1;
+
+struct ApeCtl {
+    state: Mutex<ApeState>,
+    wake: Condvar,
+}
+
+#[derive(Default)]
+struct ApeState {
+    generation: u64,
+    /// 当前代已解好、未取走的帧数。
+    ahead: usize,
+    /// 待执行的 seek：目标样本 + 回执。
+    seek: Option<(u64, Sender<Result<ape_decoder::SeekResult, String>>)>,
+    quit: bool,
+}
+
+enum ApeMsg {
+    Frame(u64, Vec<f32>),
+    End(u64),
+    Error(u64, String),
 }
 
 enum Backend {
@@ -124,16 +152,23 @@ impl Source {
         let info = decoder.info().clone();
         let sample_rate = info.sample_rate.max(1);
         let channels = usize::from(info.channels).max(1);
+        let ctl = Arc::new(ApeCtl {
+            state: Mutex::new(ApeState::default()),
+            wake: Condvar::new(),
+        });
+        let (tx, frames) = channel();
+        let worker_ctl = ctl.clone();
+        std::thread::Builder::new()
+            .name("zeo-ape-decode".to_owned())
+            .spawn(move || ape_worker(decoder, info, worker_ctl, tx))
+            .map_err(|e| format!("APE 解码线程启动失败: {e}"))?;
         Ok(Source {
             backend: Backend::Ape(Box::new(ApeSource {
-                decoder,
-                next_frame: 0,
-                total_frames: info.total_frames,
                 sample_rate,
                 channels,
-                bits_per_sample: info.bits_per_sample,
-                is_floating_point: info.is_floating_point,
-                is_signed_8bit: info.is_signed_8bit,
+                ctl,
+                frames,
+                generation: 0,
                 frame_buf: Vec::new(),
                 frame_pos: 0,
                 pending_skip_samples: 0,
@@ -326,42 +361,146 @@ impl ApeSource {
                 self.frame_pos = end;
                 return Ok(Some(&self.frame_buf[start..end]));
             }
-            if self.next_frame >= self.total_frames {
-                return Ok(None);
+            let msg = self
+                .frames
+                .recv()
+                .map_err(|_| "APE 解码线程已退出".to_owned())?;
+            let generation = match &msg {
+                ApeMsg::Frame(g, _) | ApeMsg::End(g) | ApeMsg::Error(g, _) => *g,
+            };
+            if generation != self.generation {
+                continue; // seek 之前解好的旧帧
             }
-            let pcm = self
-                .decoder
-                .decode_frame(self.next_frame)
-                .map_err(|e| format!("APE 解码错误: {e}"))?;
-            self.next_frame += 1;
-            pcm_bytes_to_f32(
-                &pcm,
-                self.bits_per_sample,
-                self.is_floating_point,
-                self.is_signed_8bit,
-                &mut self.frame_buf,
-            )?;
-            let skip = self
-                .pending_skip_samples
-                .saturating_mul(self.channels)
-                .min(self.frame_buf.len());
-            self.pending_skip_samples = 0;
-            self.frame_pos = skip;
+            match msg {
+                ApeMsg::Frame(_, pcm) => {
+                    {
+                        let mut st = self.ctl.state.lock().unwrap();
+                        if st.generation == generation {
+                            st.ahead = st.ahead.saturating_sub(1);
+                        }
+                    }
+                    self.ctl.wake.notify_all();
+                    // 用过的缓冲换给下一帧，旧的随消息丢掉。
+                    self.frame_buf = pcm;
+                    let skip = self
+                        .pending_skip_samples
+                        .saturating_mul(self.channels)
+                        .min(self.frame_buf.len());
+                    self.pending_skip_samples = 0;
+                    self.frame_pos = skip;
+                }
+                ApeMsg::End(_) => return Ok(None),
+                ApeMsg::Error(_, e) => return Err(e),
+            }
         }
     }
 
     fn seek(&mut self, seconds: f64) -> Result<f64, String> {
         let clamped = seconds.clamp(0.0, 24.0 * 3600.0);
         let target_sample = (clamped * f64::from(self.sample_rate)).round() as u64;
-        let res = self
-            .decoder
-            .seek(target_sample)
-            .map_err(|e| format!("APE seek 失败: {e}"))?;
-        self.next_frame = res.frame_index;
+        let (reply, answer) = channel();
+        {
+            let mut st = self.ctl.state.lock().unwrap();
+            st.generation += 1;
+            st.ahead = 0;
+            st.seek = Some((target_sample, reply));
+            self.generation = st.generation;
+        }
+        self.ctl.wake.notify_all();
+        let res = answer
+            .recv()
+            .map_err(|_| "APE 解码线程已退出".to_owned())??;
         self.pending_skip_samples = res.skip_samples as usize;
         self.frame_buf.clear();
         self.frame_pos = 0;
         Ok(res.actual_sample as f64 / f64::from(self.sample_rate))
+    }
+}
+
+impl Drop for ApeSource {
+    /// 让解码线程退出（它正在解的那一帧解完就走，不在这里等）。
+    fn drop(&mut self) {
+        self.ctl.state.lock().unwrap().quit = true;
+        self.ctl.wake.notify_all();
+    }
+}
+
+/// APE 解码线程：从第 0 帧起往前解，领先 [`APE_LOOKAHEAD`] 帧就等；收到 seek
+/// 换代、从新落点接着解；解到尾发 `End` 后等下一次 seek 或退出。
+fn ape_worker(
+    mut decoder: ape_decoder::ApeDecoder<BufReader<File>>,
+    info: ape_decoder::ApeInfo,
+    ctl: Arc<ApeCtl>,
+    out: Sender<ApeMsg>,
+) {
+    let mut next_frame = 0u32;
+    let mut ended = false;
+    loop {
+        let generation;
+        {
+            let mut st = ctl.state.lock().unwrap();
+            loop {
+                if st.quit {
+                    return;
+                }
+                if let Some((target, reply)) = st.seek.take() {
+                    let res = decoder
+                        .seek(target)
+                        .map_err(|e| format!("APE seek 失败: {e}"));
+                    if let Ok(r) = &res {
+                        next_frame = r.frame_index;
+                    }
+                    ended = false;
+                    let _ = reply.send(res);
+                    continue;
+                }
+                if !ended && st.ahead < APE_LOOKAHEAD {
+                    break;
+                }
+                st = ctl.wake.wait(st).unwrap();
+            }
+            generation = st.generation;
+        }
+        // 解码不持锁：消费端随时能发 seek、取帧。
+        let msg = if next_frame >= info.total_frames {
+            ended = true;
+            ApeMsg::End(generation)
+        } else {
+            let decoded = decoder
+                .decode_frame(next_frame)
+                .map_err(|e| format!("APE 解码错误: {e}"))
+                .and_then(|pcm| {
+                    let mut buf = Vec::new();
+                    pcm_bytes_to_f32(
+                        &pcm,
+                        info.bits_per_sample,
+                        info.is_floating_point,
+                        info.is_signed_8bit,
+                        &mut buf,
+                    )
+                    .map(|()| buf)
+                });
+            next_frame += 1;
+            match decoded {
+                Ok(buf) => ApeMsg::Frame(generation, buf),
+                Err(e) => {
+                    ended = true;
+                    ApeMsg::Error(generation, e)
+                }
+            }
+        };
+        {
+            let mut st = ctl.state.lock().unwrap();
+            if st.generation != generation {
+                continue; // 解的时候 seek 过了：这帧作废
+            }
+            if matches!(msg, ApeMsg::Frame(..)) {
+                st.ahead += 1;
+            }
+        }
+        if out.send(msg).is_err() {
+            return; // 消费端没了
+        }
     }
 }
 
@@ -443,6 +582,45 @@ mod tests {
     }
 
     /// 每种新格式一个 2 秒样本（scripts/make-test-music.sh 的
+    /// APE（解码线程提前一帧）：整首解完、到尾后再 seek 回来、来回 seek 的样本
+    /// 与从头解的同一位置一致；中途丢掉 `Source` 不挂住。样本靠 `mac` 生成，
+    /// 没有就跳过。
+    #[test]
+    fn ape_background_decode_seeks_consistently() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(".nsh/tmp/zeo-player-test-formats/lossless.ape");
+        if !path.is_file() {
+            eprintln!("跳过：没有 {}（需要 brew install mac）", path.display());
+            return;
+        }
+        let mut src = Source::open(&path).expect("open");
+        let (rate, channels) = (src.sample_rate as usize, src.channels);
+        let mut all = Vec::new();
+        while let Some(block) = src.next_block().expect("next_block") {
+            all.extend_from_slice(block);
+        }
+        assert!(all.len() / channels >= rate * 3 / 2, "解码帧数不足");
+        // 到尾后、以及来回跳：落点开始的样本与整首解码的同一位置一致。
+        for seconds in [1.0, 0.25, 1.5, 0.0, 1.0] {
+            let at = src.seek(seconds).expect("seek");
+            let offset = (at * rate as f64).round() as usize * channels;
+            let block = src
+                .next_block()
+                .expect("next_block")
+                .expect("seek 后有数据");
+            assert_eq!(
+                block,
+                &all[offset..offset + block.len()],
+                "seek({seconds}) 落点 {at} 的样本不一致"
+            );
+        }
+        // 只取一块就丢：解码线程自己退出，这里不挂住。
+        let mut early = Source::open(&path).expect("open");
+        early.next_block().expect("next_block");
+        drop(early);
+    }
+
     /// zeo-player-test-formats）：能打开、总帧数够、seek(1.0) 落点准确、
     /// 标题与 quality 对、波形生成成功。
     #[test]
