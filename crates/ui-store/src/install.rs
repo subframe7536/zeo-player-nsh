@@ -61,6 +61,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
     let lyrics = signal(None::<Lyrics>);
     let lyrics_offset = signal(0_i64);
     let artist_seps = computed(move || library.with(|l| l.config.artist_separators.clone()));
+    let covers_ever_on = signal(library.with_untracked(|l| l.config.show_covers));
     let covers_on = computed(move || library.with(|l| l.config.show_covers));
     let initial_playlists = {
         let mut lists = zeo_playlists::load();
@@ -83,6 +84,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
         playback,
         playback_time,
         covers_on,
+        covers_ever_on,
         liked_set,
         intent: signal(None),
         track,

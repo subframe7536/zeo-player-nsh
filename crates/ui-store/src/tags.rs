@@ -259,11 +259,16 @@ pub struct BatchSaved {
 
 // --- 标签历史 ------------------------------------------------------------------
 
-pub use zeo_db::TagBatch;
+pub use zeo_db::{TagBatch, TagBatchDetail, TagSnapshotSummary};
 
 /// 最近的标签写回批次（新的在前；读数据库，别在热路径上调）。
 pub fn tag_history() -> Vec<TagBatch> {
     zeo_db::tag_batches()
+}
+
+/// 最近的标签写回批次及逐曲字段旧值明细（新的在前，不含封面二进制）。
+pub fn tag_history_details() -> Vec<TagBatchDetail> {
+    zeo_db::tag_batch_details()
 }
 
 /// 这批改动动到了哪些东西（历史列表的摘要）：字段中文名去重、按字段顺序，

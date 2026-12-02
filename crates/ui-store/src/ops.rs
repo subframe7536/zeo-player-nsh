@@ -208,11 +208,25 @@ pub fn set_prefer_local_covers(on: bool) {
     });
 }
 
-/// 列表是否显示封面（保存）：关掉后行 / 网格 / 队列只画占位图，
-/// 省掉所有列表封面的解码内存；打开即恢复（信号还在，值现成）。
+/// 列表是否显示封面（保存）：关掉后行 / 网格 / 队列移除封面槽位；
+/// 若本次运行曾开启过列表封面，关闭后需重启应用以完全生效并释放内存。
 pub fn set_show_covers(on: bool) {
+    if on {
+        store().covers_ever_on.set(true);
+    }
     update_config(|c| c.show_covers = on);
     std::thread::spawn(move || library_store().set_show_covers(on));
+}
+
+/// 关闭「在列表中显示封面」后是否需要重启生效（本次运行曾开启、当前已关闭）。
+pub fn covers_restart_needed() -> bool {
+    let s = store();
+    s.covers_ever_on.get() && !s.covers_on.get()
+}
+
+/// 重启应用（设置变更后点击「立即重启」生效）。
+pub fn restart_app() {
+    zeo_shell::restart();
 }
 
 /// macOS 菜单栏是否在托盘图标旁显示曲名（保存，立即生效）。

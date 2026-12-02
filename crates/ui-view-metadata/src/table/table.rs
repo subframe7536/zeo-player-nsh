@@ -379,39 +379,18 @@ pub(crate) fn table(
         )
         .on_row_press(move |p: &DataTablePress| {
             let list = displayed.get_untracked();
-            let Some(path) = list.get(p.row as usize).map(|t| t.path.clone()) else {
-                return;
-            };
-            if p.shift {
-                // Shift：锚点到本行的范围（当前显示序，替换整个集合）。
-                let from = anchor
-                    .get_untracked()
-                    .and_then(|a| list.iter().position(|t| t.path == a))
-                    .unwrap_or(p.row as usize);
-                let (lo, hi) = (from.min(p.row as usize), from.max(p.row as usize));
-                selected.set(list[lo..=hi].iter().map(|t| t.path.clone()).collect());
-            } else if p.platform || p.control {
-                // 平台修饰键（macOS ⌘ / Windows Ctrl）：切换单个。
-                selected.update(|set| {
-                    if !set.remove(&path) {
-                        set.insert(path.clone());
-                    }
-                });
-                anchor.set(Some(path));
-            } else if selected.with(|set| set.contains(&path)) {
-                // 无修饰按一个已选中的行：只取消它（多选里点掉单个），
-                // 是最后一条选中时单选面板随 `when` 一起收掉。
-                selected.update(|set| {
-                    set.remove(&path);
-                });
-                if anchor.with(|a| a.as_deref() == Some(path.as_str())) {
-                    // 锚点跟着已选集走，剩下的任意一条续当范围起点。
-                    anchor.set(selected.with(|set| set.last().cloned()));
-                }
-            } else {
-                selected.set(BTreeSet::from([path.clone()]));
-                anchor.set(Some(path));
-            }
+            let mut cur_anchor = anchor.get_untracked();
+            selected.update(|set| {
+                apply_row_press(
+                    &list,
+                    p.row as usize,
+                    p.shift,
+                    p.platform || p.control,
+                    set,
+                    &mut cur_anchor,
+                );
+            });
+            anchor.set(cur_anchor);
         })
         .on_sort_change(move |next: &Option<DataTableSort>| sort.set(next.clone()));
 
@@ -435,4 +414,42 @@ pub(crate) fn table(
                     .pointer_events(PointerEvents::None)
             },
         ))
+}
+
+/// 表格行点击选择状态机：
+/// - `shift`：从锚点到当前行的连续范围（替换选中集）；
+/// - `toggle`（⌘ / Ctrl）：切换当前行的选中态并更新锚点；
+/// - 无修饰点击唯一已选中行：取消选中并清空锚点；
+/// - 无修饰点击未选中行，或多选时点击其中任一行：改为仅选中该行并更新锚点。
+pub(crate) fn apply_row_press(
+    list: &[TrackEntry],
+    row: usize,
+    shift: bool,
+    toggle: bool,
+    selected: &mut BTreeSet<String>,
+    anchor: &mut Option<String>,
+) {
+    let Some(path) = list.get(row).map(|t| t.path.clone()) else {
+        return;
+    };
+    if shift {
+        let from = anchor
+            .as_deref()
+            .and_then(|a| list.iter().position(|t| t.path == a))
+            .unwrap_or(row);
+        let (lo, hi) = (from.min(row), from.max(row));
+        *selected = list[lo..=hi].iter().map(|t| t.path.clone()).collect();
+    } else if toggle {
+        if !selected.remove(&path) {
+            selected.insert(path.clone());
+        }
+        *anchor = Some(path);
+    } else if selected.len() == 1 && selected.contains(&path) {
+        selected.clear();
+        *anchor = None;
+    } else {
+        selected.clear();
+        selected.insert(path.clone());
+        *anchor = Some(path);
+    }
 }

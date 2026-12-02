@@ -34,7 +34,9 @@ fn list_rows_drop_the_cover_column_when_covers_are_off() {
     app.press("设置").unwrap();
     app.press("id:settings-nav >> role:button[封面]").unwrap();
     app.wait_for("role:switch[在列表中显示封面]").unwrap();
+    assert!(!app.shows("立即重启"));
     app.press("role:switch[在列表中显示封面]").unwrap();
+    app.wait_for("立即重启").unwrap();
     app.press("label:关闭设置").unwrap();
     app.wait_until("封面列应整列消失", Duration::from_secs(5), |s| {
         s.count(frame).unwrap_or(1) == 0
@@ -61,6 +63,7 @@ fn list_rows_drop_the_cover_column_when_covers_are_off() {
     app.press("设置").unwrap();
     app.press("id:settings-nav >> role:button[封面]").unwrap();
     app.press("role:switch[在列表中显示封面]").unwrap();
+    app.wait_for_gone("立即重启", Duration::from_secs(3)).unwrap();
     app.press("label:关闭设置").unwrap();
     app.wait_until("封面图应回来", Duration::from_secs(10), |s| {
         s.count(img).unwrap_or(0) == 1
