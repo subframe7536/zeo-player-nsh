@@ -189,6 +189,10 @@ pub fn save_tags_batch(
                     for (path, _, edits) in entries {
                         summarized.push(zeo_metadata::write::TagEdits {
                             fields: edits.fields,
+                            cover_file: edits
+                                .cover_file
+                                .as_ref()
+                                .map(|_| zeo_metadata::write::CoverEdit::Remove),
                             ..Default::default()
                         });
                         ok_paths.push(path);
@@ -271,7 +275,7 @@ pub fn edits_summary<'a>(
     let mut fields: Vec<TagField> = Vec::new();
     let mut cover = false;
     for e in edits {
-        cover |= e.cover.is_some();
+        cover |= e.cover.is_some() || e.cover_file.is_some();
         for (field, edit) in &e.fields {
             if *edit != Edit::Keep && !fields.contains(field) {
                 fields.push(*field);

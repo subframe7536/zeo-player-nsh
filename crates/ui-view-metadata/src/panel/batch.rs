@@ -143,9 +143,9 @@ pub(crate) fn batch_panel(
         ))
         .child((cue_count > 0).then(|| {
             let tip = if all_cue {
-                "所选均为 CUE 分轨：专辑级字段将同步更新同 .cue 全部音轨，不支持的字段与内嵌封面已隐藏/禁用。".to_owned()
+                "所选均为 CUE 分轨：专辑级字段将同步更新同 .cue 全部音轨，封面直接修改同名外部图片，不支持的字段已隐藏。".to_owned()
             } else {
-                format!("所选包含 {cue_count} 首 CUE 分轨：应用时会自动跳过 CUE 不支持的字段与内嵌封面。")
+                format!("所选包含 {cue_count} 首 CUE 分轨：应用时会自动跳过 CUE 不支持的字段，CUE 封面将直接修改同名外部图片。")
             };
             text(tip)
                 .text_size(px(12.0))
@@ -154,20 +154,7 @@ pub(crate) fn batch_panel(
         }))
         .child(section("字段", vec![fields]))
         // 封面只有一行，行首标签就是标题，不再另起节标题。
-        .child(if all_cue {
-            wrap_row(
-                "封面",
-                vec![
-                    text("CUE 分轨曲目不支持内嵌封面")
-                        .text_size(px(12.0))
-                        .line_height(px(12.0))
-                        .text_color(faint())
-                        .into_element(),
-                ],
-            )
-        } else {
-            cover_mode_row(draft)
-        })
+        .child(cover_mode_row(draft))
         .child(section(
             "文件",
             vec![wrap_row("导出", export_buttons(lyrics_open, cover_open))],

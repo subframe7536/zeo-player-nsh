@@ -208,8 +208,8 @@ impl TagEdits {
         !self.has_tag_changes() && self.cover_file.is_none() && self.lrc.is_none()
     }
 
-    /// 过滤出 CUE 分轨曲目支持的改动（跳过只读字段、内嵌封面与 `.lrc` 侧车歌词，
-    /// 保留可写字段与同名侧车封面；用于混合批量保存）。
+    /// 过滤出 CUE 分轨曲目支持的改动（跳过只读字段与 `.lrc` 侧车歌词，
+    /// 保留可写字段并将封面改动落到同名外部侧车图片；用于混合批量保存）。
     pub fn filter_for_cue(&self) -> TagEdits {
         let fields = self
             .fields
@@ -220,7 +220,7 @@ impl TagEdits {
         TagEdits {
             fields,
             cover: None,
-            cover_file: self.cover_file.clone(),
+            cover_file: self.cover_file.clone().or_else(|| self.cover.clone()),
             lrc: None,
         }
     }

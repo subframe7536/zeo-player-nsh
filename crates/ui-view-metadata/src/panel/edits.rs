@@ -22,7 +22,7 @@ pub(crate) fn build_edits(d: &SingleDraft) -> TagEdits {
             })
             .collect(),
         cover: if is_cue { None } else { d.cover.clone() },
-        cover_file: None,
+        cover_file: if is_cue { d.cover.clone() } else { None },
         lrc: None,
     }
 }
@@ -82,6 +82,8 @@ pub(crate) fn save_single(
                 d.saving = false;
                 d.saved = true;
                 d.original = d.values.clone();
+                d.cover = None;
+                d.cover_src = None;
             });
         }
         Err(error) => {

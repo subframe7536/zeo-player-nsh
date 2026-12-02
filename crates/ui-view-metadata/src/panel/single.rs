@@ -183,7 +183,7 @@ pub(crate) fn single_panel(
                         },
                     ))
                     .child(is_cue.then(|| {
-                        text("CUE 分轨曲目：修改专辑级字段会同步更新同一 .cue 下的全部音轨，部分字段与内嵌封面只读。")
+                        text("CUE 分轨曲目：修改专辑级字段会同步更新同一 .cue 下的全部音轨，封面直接修改同名外部图片，部分字段只读。")
                             .text_size(px(12.0))
                             .line_height(px(16.0))
                             .text_color(muted_fg())

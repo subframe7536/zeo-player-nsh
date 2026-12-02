@@ -353,8 +353,7 @@ pub(crate) fn cover_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
     };
     let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
     let busy_or_loading = move || {
-        is_cue
-            || (draft.with(|d| d.values.is_empty()) && full.get().is_none())
+        (draft.with(|d| d.values.is_empty()) && full.get().is_none())
             || draft.with(|d| d.saving)
     };
     view()
@@ -387,7 +386,7 @@ pub(crate) fn cover_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
                     .disabled(busy_or_loading),
                 )
                 .child(is_cue.then(|| {
-                    text("CUE 不支持内嵌封面")
+                    text("直接修改同名外部图片")
                         .text_size(px(11.0))
                         .line_height(px(13.0))
                         .text_color(faint())
