@@ -135,7 +135,12 @@ pub(crate) fn comment_block(draft: Signal<TagDraft>, form_gen: Signal<u32>) -> V
         dynamic(move || {
             let generation = form_gen.get();
             let initial = untracked(|| {
-                draft.with(|d| d.values.get(&TagField::Comment).cloned().unwrap_or_default())
+                draft.with(|d| {
+                    d.values
+                        .get(&TagField::Comment)
+                        .cloned()
+                        .unwrap_or_default()
+                })
             });
             text_area(TextAreaHeight::Fixed(100.0))
                 .key(format!("comment-{generation}"))

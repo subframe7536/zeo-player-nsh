@@ -10,7 +10,7 @@ use nsh_core::prelude::*;
 
 use zeo_engine::audio::LoopMode;
 use zeo_icons::{Icon, icon, icon_dyn};
-use zeo_ui_components::button::{RADIUS_MD, icon_button};
+use zeo_ui_components::button::{RADIUS_MD, icon_button, tip};
 use zeo_ui_components::cover::{cover_initial, initial_letter};
 use zeo_ui_store::theme::*;
 use zeo_ui_store::{cover_for, covers_on, format_time, player, store};
@@ -34,6 +34,7 @@ pub fn queue_button(open: Signal<bool>) -> AnyElement {
         .active(|st| st.opacity(0.8))
         .transition_colors()
         .duration(150.0)
+        .tooltip(tip("播放队列"))
         .child(icon_dyn(
             || Icon::Queue,
             16.0,

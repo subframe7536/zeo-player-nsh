@@ -162,27 +162,30 @@ pub fn text_button(
         )
 }
 
-/// 给按钮加提示（nsh-base `tooltip`，桌面上悬停 500 ms 后出现在上方）。
+/// 提示气泡（nsh-base `tooltip`，桌面上悬停 500 ms 后出现在上方）。
 /// 外观同 shadcn TooltipContent：`rounded-md bg-foreground px-3 py-1.5
-/// text-xs text-background`。nsh-base 0.3.0 的组件元素没有 `.tooltip`，
-/// 所以挂在外面包一层的 view 上。
-pub fn tipped(content: impl IntoElement, tip: impl IntoReactive<SharedString>) -> View {
+/// text-xs text-background`。普通 view 用 `.tooltip(tip(..))` 挂上。
+pub fn tip(tip: impl IntoReactive<SharedString>) -> nsh_base::TooltipElement {
     let t = nsh_base::theme();
     let (back, front) = (t.foreground, t.background);
-    view().flex_shrink_0().child(content).tooltip(
-        nsh_base::tooltip()
-            .offset(px(6.0))
-            .px(px(12.0))
-            .py(px(6.0))
-            .rounded(px(RADIUS_MD))
-            .bg(back)
-            .child(
-                text(tip)
-                    .text_size(px(12.0))
-                    .line_height(px(12.0))
-                    .text_color(front),
-            ),
-    )
+    nsh_base::tooltip()
+        .offset(px(6.0))
+        .px(px(12.0))
+        .py(px(6.0))
+        .rounded(px(RADIUS_MD))
+        .bg(back)
+        .child(
+            text(tip)
+                .text_size(px(12.0))
+                .line_height(px(12.0))
+                .text_color(front),
+        )
+}
+
+/// 给按钮（nsh-base 组件元素）加 [`tip`] 提示，直接挂在按钮自身
+/// （nsh 0.8.0 起组件元素有 `ComponentBuilder::tooltip`）。
+pub fn tipped<E: ComponentBuilder + Styled>(button: E, text: impl IntoReactive<SharedString>) -> E {
+    button.flex_shrink_0().tooltip(tip(text))
 }
 
 /// 全屏播放页（深色背景上的白色图标）的 ghost 按钮：悬停为白色 8%，

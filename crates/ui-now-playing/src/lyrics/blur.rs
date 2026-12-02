@@ -4,7 +4,7 @@
 //!   CPU 软光栅化与纹理上传，导致高刷滚动掉帧；NSH macOS 后端原生支持
 //!   `mask_linear` 与带遮罩的 `backdrop_blur`（`NshPlainBlur`，纯硬件
 //!   `CABackdropLayer` 高斯模糊、无材质染色），全程 CoreAnimation GPU 合成。
-//! - **Windows**：不画 `maskImage` 且 `backdropFilter` 局部重绘会留亮块
+//! - **Windows**：不画 `maskImage`，且 `backdropFilter` 局部重绘会留亮块
 //!   （见 `upstream.md`），但普通 view 原生支持 `filter: blur()`（Direct2D
 //!   `decor::draw_layered`）。因此 Windows 同样绕开 `shader_effect`，在滚动
 //!   时仅对视口内可见行按位置更新行级 `st.blur()` 与边缘 `.opacity()`，视口

@@ -102,7 +102,11 @@ pub fn edit_info_dialog() -> AnyElement {
         cover_file_src: None,
         lrc_exists: !is_cue && lrc_path.is_some(),
         lrc_target: !is_cue && lrc_path.is_some(),
-        lrc_text: if is_cue { String::new() } else { lrc_original.clone() },
+        lrc_text: if is_cue {
+            String::new()
+        } else {
+            lrc_original.clone()
+        },
         lrc_original: if is_cue { String::new() } else { lrc_original },
         saving: false,
         error: None,

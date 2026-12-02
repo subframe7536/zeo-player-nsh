@@ -46,13 +46,13 @@ pub fn write_cue_batch(cue_path: &Path, items: &[(u32, &TagEdits)]) -> Result<()
         }
     }
 
-    let target = fs::canonicalize(cue_path)
-        .map_err(|e| format!("无法访问 {}: {e}", cue_path.display()))?;
+    let target =
+        fs::canonicalize(cue_path).map_err(|e| format!("无法访问 {}: {e}", cue_path.display()))?;
 
     if has_field_changes {
         ensure_writable(&target)?;
-        let raw_bytes =
-            fs::read(&target).map_err(|e| format!("读取 CUE 文件失败 {}: {e}", target.display()))?;
+        let raw_bytes = fs::read(&target)
+            .map_err(|e| format!("读取 CUE 文件失败 {}: {e}", target.display()))?;
         let (text, encoding) = decode_text_file_with_encoding(&raw_bytes);
         let updated = apply_cue_text(&text, items)?;
         let out_bytes = encode_text_file(&updated, encoding);
@@ -380,7 +380,10 @@ mod tests {
     fn lossless_in_place_edit_preserves_unknown_lines_and_crlf() {
         let e1 = TagEdits {
             fields: vec![
-                (TagField::Title, Edit::Set("First \"Remix\"\nLive".to_owned())),
+                (
+                    TagField::Title,
+                    Edit::Set("First \"Remix\"\nLive".to_owned()),
+                ),
                 (TagField::Composer, Edit::Set("Bob".to_owned())),
                 (TagField::TrackGain, Edit::Set("-5.5".to_owned())),
                 (TagField::Album, Edit::Set("Greatest Hits".to_owned())),

@@ -462,11 +462,7 @@ fn history_row(
             move || {
                 let snaps = snaps.clone();
                 let all_paths_for_toggle = all_paths_for_toggle.clone();
-                let mut detail = view()
-                    .pl(px(22.0))
-                    .pr(px(4.0))
-                    .pt(px(2.0))
-                    .gap(px(6.0));
+                let mut detail = view().pl(px(22.0)).pr(px(4.0)).pt(px(2.0)).gap(px(6.0));
                 if snaps.len() > 1 {
                     let all_len = snaps.len();
                     let all_for_cb = all_paths_for_toggle.clone();
@@ -512,22 +508,20 @@ fn history_row(
                             .px(px(8.0))
                             .rounded(px(6.0))
                             .bg(muted())
-                            .child(
-                                view().pt(px(1.0)).child(checkbox(
-                                    move || checked.with(|s| s.contains(&path_for_check)),
-                                    || false,
-                                    format!("选择 {file_name}"),
-                                    move |next| {
-                                        checked.update(|s| {
-                                            if next {
-                                                s.insert(path_for_toggle.clone());
-                                            } else {
-                                                s.remove(&path_for_toggle);
-                                            }
-                                        });
-                                    },
-                                )),
-                            )
+                            .child(view().pt(px(1.0)).child(checkbox(
+                                move || checked.with(|s| s.contains(&path_for_check)),
+                                || false,
+                                format!("选择 {file_name}"),
+                                move |next| {
+                                    checked.update(|s| {
+                                        if next {
+                                            s.insert(path_for_toggle.clone());
+                                        } else {
+                                            s.remove(&path_for_toggle);
+                                        }
+                                    });
+                                },
+                            )))
                             .child(
                                 view()
                                     .flex_1()

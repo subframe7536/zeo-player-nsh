@@ -66,7 +66,7 @@ pub fn full_player(fade: AnimatedValue, on_close: Rc<dyn Fn()>) -> View {
     //
     // 模糊分平台挂两处：macOS 后端不画容器 view 的 `filter: blur()`，
     // 只在 image 元素上烘 `blur_radius`；Windows 反过来——`blur_radius`
-    // 的位图效果路径画不出铺满（见 upstream.md），而容器 view 的
+    // 的位图效果路径画不出铺满，而容器 view 的
     // 滤镜会走离屏合成（decor::draw_layered），能画。
     let layer = |path: Signal<Option<SharedString>>, alpha: &AnimatedValue| {
         view()

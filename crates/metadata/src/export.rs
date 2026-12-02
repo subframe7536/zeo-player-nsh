@@ -174,7 +174,10 @@ pub fn decode_text_file_with_encoding(bytes: &[u8]) -> (String, TextEncoding) {
     {
         return (text.into_owned(), TextEncoding::Gb18030);
     }
-    (String::from_utf8_lossy(bytes).into_owned(), TextEncoding::Utf8)
+    (
+        String::from_utf8_lossy(bytes).into_owned(),
+        TextEncoding::Utf8,
+    )
 }
 
 /// 按指定源编码重新编码文本（保留原 BOM 字节）。

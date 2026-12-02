@@ -21,8 +21,8 @@ pub(crate) mod testutil;
 
 pub(crate) use apply::apply_tag_edits;
 pub use apply::write_tags;
-pub use cue::write_cue_batch;
 pub(crate) use atomic::*;
+pub use cue::write_cue_batch;
 pub use read::{read_fields, read_row};
 pub(crate) use sidecar::*;
 

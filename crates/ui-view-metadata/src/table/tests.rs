@@ -89,7 +89,11 @@ mod tests {
     /// 仅单选时再次无修饰点击该行：取消选中；修饰键点击保持逐行切换。
     #[test]
     pub(crate) fn row_press_multi_select_narrows_to_clicked_row() {
-        let list = vec![mock_entry("a.flac"), mock_entry("b.flac"), mock_entry("c.flac")];
+        let list = vec![
+            mock_entry("a.flac"),
+            mock_entry("b.flac"),
+            mock_entry("c.flac"),
+        ];
         let mut selected = BTreeSet::new();
         let mut anchor = None;
 
@@ -102,7 +106,11 @@ mod tests {
         apply_row_press(&list, 2, true, false, &mut selected, &mut anchor);
         assert_eq!(
             selected,
-            BTreeSet::from(["a.flac".to_owned(), "b.flac".to_owned(), "c.flac".to_owned()])
+            BTreeSet::from([
+                "a.flac".to_owned(),
+                "b.flac".to_owned(),
+                "c.flac".to_owned()
+            ])
         );
 
         // 多选态无修饰点击其中已选中的第 1 行 b：只选中 b，取消 a 和 c

@@ -326,10 +326,14 @@ fn existing_value_select(
 ) -> AnyElement {
     let current = move || draft.with(|d| d.values.get(&field).cloned().unwrap_or_default());
     let has_existing = untracked(|| existing.with(|v| !v.is_empty()));
-    let placeholder = if has_existing { "选择已有值" } else { "无已有值" };
+    let placeholder = if has_existing {
+        "选择已有值"
+    } else {
+        "无已有值"
+    };
     let existing_label = format!("{label}已有值");
-    let trigger = select_trigger(current, || None, "已有值", 0.0, placeholder)
-        .label(existing_label.clone());
+    let trigger =
+        select_trigger(current, || None, "已有值", 0.0, placeholder).label(existing_label.clone());
     nsh_base::select()
         .flex_1()
         .min_w(px(0.0))

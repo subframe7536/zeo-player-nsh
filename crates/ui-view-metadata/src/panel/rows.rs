@@ -136,9 +136,8 @@ pub(crate) fn rating_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow
                     }))
                     .into_element();
             }
-            let cue_ro = untracked(|| {
-                draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path)))
-            });
+            let cue_ro =
+                untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
             if cue_ro {
                 return view()
                     .flex_row()
@@ -281,16 +280,18 @@ fn multi_input(
     .min_w(px(0.0))
     .label(label)
     .default_value(initial)
-    .opacity(if untracked(|| {
-        draft.with(|d| {
-            zeo_metadata::cue::is_virtual(Path::new(&d.path))
-                && !zeo_metadata::cue::is_field_editable(field)
-        })
-    }) {
-        0.55
-    } else {
-        1.0
-    })
+    .opacity(
+        if untracked(|| {
+            draft.with(|d| {
+                zeo_metadata::cue::is_virtual(Path::new(&d.path))
+                    && !zeo_metadata::cue::is_field_editable(field)
+            })
+        }) {
+            0.55
+        } else {
+            1.0
+        },
+    )
     .readonly(move || {
         draft.with(|d| {
             d.saving
@@ -353,8 +354,7 @@ pub(crate) fn cover_row(draft: Signal<SingleDraft>, full: Signal<Option<FullRow>
     };
     let is_cue = untracked(|| draft.with(|d| zeo_metadata::cue::is_virtual(Path::new(&d.path))));
     let busy_or_loading = move || {
-        (draft.with(|d| d.values.is_empty()) && full.get().is_none())
-            || draft.with(|d| d.saving)
+        (draft.with(|d| d.values.is_empty()) && full.get().is_none()) || draft.with(|d| d.saving)
     };
     view()
         .flex_row()

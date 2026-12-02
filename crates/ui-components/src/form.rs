@@ -190,7 +190,7 @@ pub fn modal(content: View, on_close: impl Fn() + Copy + 'static) -> AnyElement 
         "escape",
         KeyOptions {
             pass_through: true,
-            over_focused: true,
+            over_focused: nsh_core::keymap::OverFocused::Always,
             ..KeyOptions::default()
         },
         |_| {},

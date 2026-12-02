@@ -57,9 +57,7 @@ mod tests {
         );
         assert!(empty.is_empty());
 
-        draft
-            .values
-            .insert(TagField::Artist, "已有歌手".to_owned());
+        draft.values.insert(TagField::Artist, "已有歌手".to_owned());
         assert!(draft.has_changes());
         let items = batch_edits(
             &paths,
@@ -89,10 +87,19 @@ mod tests {
             "/m/4.flac".to_owned(),
         ];
         let entries = HashMap::from([
-            ("/m/1.flac".to_owned(), entry("/m/1.flac", "t1", "歌手甲", 1)),
+            (
+                "/m/1.flac".to_owned(),
+                entry("/m/1.flac", "t1", "歌手甲", 1),
+            ),
             ("/m/2.flac".to_owned(), entry("/m/2.flac", "t2", "  ", 2)),
-            ("/m/3.flac".to_owned(), entry("/m/3.flac", "t3", "歌手乙", 3)),
-            ("/m/4.flac".to_owned(), entry("/m/4.flac", "t4", "歌手甲", 4)),
+            (
+                "/m/3.flac".to_owned(),
+                entry("/m/3.flac", "t3", "歌手乙", 3),
+            ),
+            (
+                "/m/4.flac".to_owned(),
+                entry("/m/4.flac", "t4", "歌手甲", 4),
+            ),
         ]);
         let mut rows = HashMap::new();
         assert_eq!(
@@ -110,7 +117,11 @@ mod tests {
         );
         assert_eq!(
             existing_values_of(&paths, &entries, &rows, TagField::Artist),
-            vec!["歌手甲".to_owned(), "歌手丙".to_owned(), "歌手乙".to_owned()]
+            vec![
+                "歌手甲".to_owned(),
+                "歌手丙".to_owned(),
+                "歌手乙".to_owned()
+            ]
         );
     }
 
@@ -813,9 +824,8 @@ mod tests {
         use std::time::Duration;
         let theme =
             nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
-        let mut config = EngineConfig::new(
-            Root::of::<HistoryRichDialogTest>().tokens(theme.into_tokens()),
-        );
+        let mut config =
+            EngineConfig::new(Root::of::<HistoryRichDialogTest>().tokens(theme.into_tokens()));
         config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
         config.viewport = size(px(760.0), px(720.0));
         let mut app = Headless::start(config).expect("start");
@@ -939,12 +949,20 @@ mod tests {
         let raw_both = "  asd  ";
         let items_both = build_genre_items(raw_both, &known);
         assert_eq!(items_both[0].value.as_str(), "asd");
-        assert!(items_both[0].title.to_lowercase().contains(&raw_both.to_lowercase()));
+        assert!(
+            items_both[0]
+                .title
+                .to_lowercase()
+                .contains(&raw_both.to_lowercase())
+        );
 
         let raw_known = "Pop ";
         let items_known = build_genre_items(raw_known, &known);
         assert!(items_known.iter().all(|i| !i.title.starts_with("添加“")));
-        let pop = items_known.iter().find(|i| i.value.as_str() == "Pop").unwrap();
+        let pop = items_known
+            .iter()
+            .find(|i| i.value.as_str() == "Pop")
+            .unwrap();
         assert!(pop.title.to_lowercase().contains(&raw_known.to_lowercase()));
 
         let items_blank = build_genre_items("   ", &known);

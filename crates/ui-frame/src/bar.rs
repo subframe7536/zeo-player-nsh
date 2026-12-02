@@ -307,7 +307,7 @@ pub fn player_bar(on_expand: Rc<dyn Fn()>, queue_open: Signal<bool>) -> View {
             move || !fits_volume(),
             move || volume_popover(volume_open),
         ))
-        .child(tipped(super::queue::queue_button(queue_open), "播放队列"))
+        .child(super::queue::queue_button(queue_open))
         .child(tipped(
             icon_button(
                 || Icon::Expand,
