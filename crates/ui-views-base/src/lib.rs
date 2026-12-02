@@ -1,6 +1,7 @@
 //! 视图层共享件：曲目列表（虚拟化）、详情页头、空曲库态、路径工具、
 //! 搜索结果、菜单部件、右键曲目菜单。各视图 crate 从这里取。
 
+pub mod match_prefs;
 pub mod track_menu;
 
 pub(crate) use std::rc::Rc;

@@ -482,6 +482,60 @@ fn shortcut_capture_records_keys_through_key_down() {
     app.press_key("escape").unwrap();
 }
 
+/// 数据目录里 library.json 的 match_prefs（保存在后台线程，调用方轮询）。
+fn saved_match_prefs() -> Option<serde_json::Value> {
+    let file =
+        std::path::Path::new(&std::env::var("ZEO_PLAYER_DATA_DIR").unwrap()).join("library.json");
+    std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .map(|v| v["match_prefs"].clone())
+}
+
+/// 设置 →「其他」→「在线匹配」：勾掉数据源、打开「覆盖已有字段」即落盘
+/// （与元数据页批量匹配弹窗同一份配置）；结束时恢复出厂值。
+#[test]
+fn match_prefs_section_persists_changes() {
+    let mut app = start(1200.0, 800.0);
+    app.press("设置").unwrap();
+    app.press("id:settings-nav >> role:button[其他]").unwrap();
+    app.wait_for("text:在线匹配").unwrap();
+    let saved = |check: &dyn Fn(&serde_json::Value) -> bool| {
+        for _ in 0..40 {
+            if saved_match_prefs().is_some_and(|v| check(&v)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    };
+    let has_kuwo = |v: &serde_json::Value| {
+        v["batch_sources"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|s| s == "kuwo"))
+    };
+    app.press("label:KWM").unwrap();
+    assert!(
+        saved(&|v| !has_kuwo(v)),
+        "应去掉 KWM: {:?}",
+        saved_match_prefs()
+    );
+    app.press("label:覆盖已有字段").unwrap();
+    assert!(
+        saved(&|v| v["write_policy"] == "overwrite"),
+        "应改为覆盖: {:?}",
+        saved_match_prefs()
+    );
+    // 共享全局配置：恢复出厂值。
+    app.press("label:KWM").unwrap();
+    app.press("label:覆盖已有字段").unwrap();
+    assert!(
+        saved(&|v| has_kuwo(v) && v["write_policy"] == "fill_empty"),
+        "应恢复: {:?}",
+        saved_match_prefs()
+    );
+}
+
 /// 数据目录里 library.json 的 genre_separators（保存在后台线程，调用方轮询）。
 fn saved_genre_separators() -> Option<Vec<String>> {
     let file =

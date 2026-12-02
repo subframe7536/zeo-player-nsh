@@ -315,6 +315,38 @@ pub(crate) fn genre_separators_section() -> View {
 /// ffmpeg：元数据页「转换格式」的全部格式都由它转。
 /// 留空自动检测（PATH 与常见安装位置），也可手动指定可执行文件；下面一行
 /// 显示检测结果（后台跑 `ffmpeg -version`）。
+/// 在线匹配：元数据页「批量自动匹配」默认的数据源、策略与写入字段（与弹窗
+/// 共用控件和同一份配置，任一处改了另一处同步）。
+pub(crate) fn match_prefs_section() -> View {
+    use zeo_ui_views_base::match_prefs::{
+        match_sources, match_strategy, match_write_fields, persisted_match_prefs,
+    };
+    let prefs = persisted_match_prefs();
+    let row = |label: &'static str, control: View| {
+        view()
+            .flex_row()
+            .items_start()
+            .gap(px(12.0))
+            .child(
+                text(label)
+                    .w(px(64.0))
+                    .flex_shrink_0()
+                    .text_size(px(13.0))
+                    .line_height(px(16.0))
+                    .text_color(muted_fg()),
+            )
+            .child(control.flex_1().min_w(px(0.0)))
+    };
+    setting_section(
+        "在线匹配",
+        "元数据页「批量自动匹配」使用的数据源、匹配策略与写入字段。在匹配弹窗里改动也会记住。",
+        None,
+    )
+    .child(row("数据源", match_sources(prefs)))
+    .child(row("策略", match_strategy(prefs)))
+    .child(row("写入字段", match_write_fields(prefs)))
+}
+
 pub(crate) fn ffmpeg_section() -> View {
     let s = store();
     let current = move || {

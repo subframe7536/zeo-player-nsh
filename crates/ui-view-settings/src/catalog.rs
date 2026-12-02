@@ -147,6 +147,12 @@ pub(crate) const SECTIONS: &[Section] = &[
     },
     Section {
         pane: Pane::Other,
+        title: "在线匹配",
+        keys: "在线 匹配 自动匹配 批量 数据源 平台 智能聚合 严格 宽松 写入字段 覆盖 封面 歌词 lrc 同名 QM NCM KGM KWM MusicBrainz",
+        build: other::match_prefs_section,
+    },
+    Section {
+        pane: Pane::Other,
         title: "FFmpeg",
         keys: "ffmpeg 转换 格式 编码 mp3 aac alac opus vorbis ogg m4a 路径 可执行文件",
         build: other::ffmpeg_section,
