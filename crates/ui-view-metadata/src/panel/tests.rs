@@ -374,6 +374,37 @@ mod tests {
         app.wait_for("text:歌手乙").unwrap();
     }
 
+    /// 「全部设为」一次切换所有字段的模式；标题也在批量字段里。
+    #[test]
+    pub(crate) fn batch_panel_set_all_switches_every_field() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config =
+            EngineConfig::new(Root::of::<BatchExistingSelectTest>().tokens(theme.into_tokens()));
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(500.0), px(900.0));
+        let mut app = Headless::start(config).expect("start");
+        app.wait_for("text:批量修改").unwrap();
+        app.wait_for("label:标题输入").unwrap();
+        assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(false));
+
+        app.press("label:全部设为").unwrap();
+        app.press("role:option[用已有值]").unwrap();
+        // 每个字段都切到「用已有值」：标题与歌手各自换成已有值下拉。
+        app.wait_for("label:标题已有值").unwrap();
+        app.wait_for("label:歌手已有值").unwrap();
+        assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(true));
+
+        app.press("label:全部设为").unwrap();
+        app.press("role:option[保持原值]").unwrap();
+        app.wait_for_gone("label:标题已有值", std::time::Duration::from_secs(3))
+            .unwrap();
+        assert_eq!(app.screen().enabled("label:应用批量修改"), Ok(false));
+    }
+
     /// 工具栏批量工具测试组件：两颗入口钮 + 各自的页面级弹窗（与页面同款
     /// `when` 挂载），选中集固定两首。
     #[component]

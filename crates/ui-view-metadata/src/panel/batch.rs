@@ -26,8 +26,9 @@ pub(crate) enum CoverMode {
     Remove,
 }
 
-/// 三态字段（spec §四：艺术家、专辑、流派、年份、碟号、作曲、发行商等）。
+/// 三态字段（spec §四：标题、艺术家、专辑、流派、年份、碟号、作曲、发行商等）。
 pub(crate) const TRI_FIELDS: &[TagField] = &[
+    TagField::Title,
     TagField::Artist,
     TagField::Album,
     TagField::AlbumArtist,
@@ -111,11 +112,15 @@ pub(crate) fn batch_panel(
         .filter(|p| zeo_metadata::cue::is_virtual(Path::new(p)))
         .count();
     let all_cue = cue_count == m;
+    let shown_fields: Rc<Vec<TagField>> = Rc::new(
+        TRI_FIELDS
+            .iter()
+            .copied()
+            .filter(|f| !all_cue || zeo_metadata::cue::is_field_editable(*f))
+            .collect(),
+    );
     let mut fields = view().gap(px(10.0));
-    for field in TRI_FIELDS {
-        if all_cue && !zeo_metadata::cue::is_field_editable(*field) {
-            continue;
-        }
+    for field in shown_fields.iter() {
         fields = fields.child(tri_row(
             *field,
             paths.clone(),
@@ -152,7 +157,25 @@ pub(crate) fn batch_panel(
                 .line_height(px(16.0))
                 .text_color(muted_fg())
         }))
-        .child(section("字段", vec![fields]))
+        .child(
+            view()
+                .gap(px(10.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(section_title("字段").flex_1())
+                        .child(set_all_select(
+                            shown_fields,
+                            paths.clone(),
+                            selected_entries.clone(),
+                            rows,
+                            draft,
+                        )),
+                )
+                .child(fields),
+        )
         // 封面只有一行，行首标签就是标题，不再另起节标题。
         .child(cover_mode_row(draft))
         .child(section(
@@ -391,6 +414,72 @@ fn existing_value_select(
         .into_element()
 }
 
+/// 模式下拉的选项文字（与 [`Tri`] 一一对应）。
+const MODES: [(Tri, &str); 4] = [
+    (Tri::Keep, "保持原值"),
+    (Tri::Set, "统一设为"),
+    (Tri::Existing, "用已有值"),
+    (Tri::Clear, "清空"),
+];
+
+fn mode_label(mode: Tri) -> &'static str {
+    MODES
+        .iter()
+        .find(|(m, _)| *m == mode)
+        .map(|(_, l)| *l)
+        .unwrap_or("保持原值")
+}
+
+/// 把一个字段切到 `mode`。「用已有值」时：草稿里的值仍在候选里就留着，
+/// 否则取第一个候选（没有候选则清掉值，该字段不算改动）。
+fn set_mode(d: &mut BatchDraft, field: TagField, mode: Tri, candidates: &[String]) {
+    d.modes.insert(field, mode);
+    if mode != Tri::Existing {
+        return;
+    }
+    let keep_current = d
+        .values
+        .get(&field)
+        .is_some_and(|v| candidates.iter().any(|c| c == v));
+    if !keep_current {
+        match candidates.first() {
+            Some(first) => d.values.insert(field, first.clone()),
+            None => d.values.remove(&field),
+        };
+    }
+}
+
+/// 「字段」节标题右侧的「全部设为」下拉：把面板里显示的每个字段一次切到同一模式。
+fn set_all_select(
+    fields: Rc<Vec<TagField>>,
+    paths: Rc<Vec<String>>,
+    selected_entries: Rc<HashMap<String, TrackEntry>>,
+    rows: Signal<HashMap<String, Arc<MetaRow>>>,
+    draft: Signal<BatchDraft>,
+) -> AnyElement {
+    let options = MODES
+        .iter()
+        .map(|&(mode, label)| {
+            let (fields, paths, entries) =
+                (fields.clone(), paths.clone(), selected_entries.clone());
+            SelectOption::new(label, move || {
+                let map = rows.get_untracked();
+                draft.update(|d| {
+                    for &field in fields.iter() {
+                        let candidates = if mode == Tri::Existing {
+                            existing_values_of(&paths, &entries, &map, field)
+                        } else {
+                            Vec::new()
+                        };
+                        set_mode(d, field, mode, &candidates);
+                    }
+                })
+            })
+        })
+        .collect();
+    select(|| "全部设为".to_owned(), "全部设为", options, 112.0)
+}
+
 /// 字段行：标签 + 模式下拉（保持原值 / 统一设为 / 用已有值 / 清空）+ 右侧控件
 /// （「用已有值」为已有值下拉选择，其余为输入框——仅「统一设为」可写，占位显示共同值或「多个值」）。
 pub(crate) fn tri_row(
@@ -431,50 +520,17 @@ pub(crate) fn tri_row(
         label,
         vec![
             select(
-                move || {
-                    match mode() {
-                        Tri::Keep => "保持原值",
-                        Tri::Set => "统一设为",
-                        Tri::Existing => "用已有值",
-                        Tri::Clear => "清空",
-                    }
-                    .to_owned()
-                },
+                move || mode_label(mode()).to_owned(),
                 label,
-                vec![
-                    SelectOption::new("保持原值", move || {
-                        draft.update(|d| {
-                            d.modes.insert(field, Tri::Keep);
+                MODES
+                    .iter()
+                    .map(|&(m, l)| {
+                        SelectOption::new(l, move || {
+                            let candidates = existing.get_untracked();
+                            draft.update(|d| set_mode(d, field, m, &candidates))
                         })
-                    }),
-                    SelectOption::new("统一设为", move || {
-                        draft.update(|d| {
-                            d.modes.insert(field, Tri::Set);
-                        })
-                    }),
-                    SelectOption::new("用已有值", move || {
-                        let candidates = existing.get_untracked();
-                        draft.update(|d| {
-                            d.modes.insert(field, Tri::Existing);
-                            let keep_current = d
-                                .values
-                                .get(&field)
-                                .is_some_and(|v| candidates.iter().any(|c| c == v));
-                            if !keep_current {
-                                if let Some(first) = candidates.first() {
-                                    d.values.insert(field, first.clone());
-                                } else {
-                                    d.values.remove(&field);
-                                }
-                            }
-                        })
-                    }),
-                    SelectOption::new("清空", move || {
-                        draft.update(|d| {
-                            d.modes.insert(field, Tri::Clear);
-                        })
-                    }),
-                ],
+                    })
+                    .collect(),
                 112.0,
             )
             .into_element(),
