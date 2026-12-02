@@ -94,15 +94,18 @@ fn metadata_batch_rename_rejects_separators() {
     app.type_text("label:模板", "a/b").unwrap();
     app.wait_for("text:仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）")
         .unwrap();
-    assert_eq!(app.screen().enabled("label:重命名 6 首"), Ok(false));
-    // 点预设：整个替换，报错消失、应用钮恢复可按。
+    assert_eq!(app.screen().enabled("label:执行重命名"), Ok(false));
+    // 点预设：整个替换，报错消失、应用钮恢复可按（计数在后台算完才可按）。
     app.press("text:{artist} - {title}").unwrap();
     app.wait_for_gone(
         "text:仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）",
         Duration::from_secs(5),
     )
     .unwrap();
-    assert_eq!(app.screen().enabled("label:重命名 6 首"), Ok(true));
+    app.wait_until("应用钮可按", Duration::from_secs(5), |s| {
+        s.enabled("label:执行重命名") == Ok(true)
+    })
+    .unwrap();
     assert_eq!(
         app.screen().input_text("label:模板").unwrap(),
         Some("{artist} - {title}")

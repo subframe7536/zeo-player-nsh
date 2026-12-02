@@ -459,7 +459,7 @@ mod tests {
         app.press("label:批量重命名").unwrap();
         app.wait_for("text:{filename}").unwrap();
         // 空模板：应用钮不可按。
-        assert_eq!(app.screen().enabled("label:重命名 2 首"), Ok(false));
+        assert_eq!(app.screen().enabled("label:执行重命名"), Ok(false));
         app.press("text:{artist} - {title}").unwrap();
         assert_eq!(
             app.screen().input_text("label:模板").unwrap(),
@@ -470,7 +470,8 @@ mod tests {
             app.screen().input_text("label:模板").unwrap(),
             Some("{artist} - {title}{year}")
         );
-        assert_eq!(app.screen().enabled("label:重命名 2 首"), Ok(true));
+        app.wait_for("text:重命名 2 首").unwrap();
+        assert_eq!(app.screen().enabled("label:执行重命名"), Ok(true));
         app.press("label:关闭重命名模板").unwrap();
         app.wait_for_gone("label:模板", Duration::from_secs(5))
             .unwrap();
@@ -481,6 +482,56 @@ mod tests {
         app.press("取消").unwrap();
         app.wait_for_gone("text:修复 2 首", Duration::from_secs(5))
             .unwrap();
+    }
+
+    /// 批量重命名：所选里混着 CUE 分轨时，它不计入「重命名 N 首」、预览下
+    /// 说明跳过原因；渲染后全都不变时按钮禁用。
+    #[component]
+    pub(crate) fn RenameSkipsCueTest() -> impl IntoElement {
+        zeo_ui_store::install(nsh_core::element::desktop::main_window());
+        let shown = vec![
+            entry("a.flac", "t0", "a", 1),
+            entry("b.flac", "t1", "a", 2),
+            entry("album.cue#3", "t2", "a", 3),
+        ];
+        let displayed = computed(move || Rc::new(shown.clone()));
+        let rows = signal(HashMap::new());
+        let selected = signal(BTreeSet::from([
+            "a.flac".to_owned(),
+            "b.flac".to_owned(),
+            "album.cue#3".to_owned(),
+        ]));
+        let open = signal(true);
+        let (order, entries, sample) = tool_context(displayed, selected);
+        rename_dialog(order, entries, sample, rows, selected, open)
+    }
+
+    #[test]
+    pub(crate) fn rename_count_skips_cue_and_unchanged() {
+        use nsh_core::geometry::{px, size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+        let theme =
+            nsh_base::Theme::from_json(include_str!("../../../../theme.json")).expect("theme.json");
+        let mut config =
+            EngineConfig::new(Root::of::<RenameSkipsCueTest>().tokens(theme.into_tokens()));
+        config.ui_sets = vec![nsh_base::registry(), zeo_player::registry()];
+        config.viewport = size(px(600.0), px(900.0));
+        let mut app = Headless::start(config).expect("start");
+        app.wait_for("label:模板").unwrap();
+
+        app.type_text("label:模板", "{title}").unwrap();
+        // 三首里 CUE 分轨不支持改名：只算两首，预览下方说明跳过原因。
+        app.wait_for("text:重命名 2 首").unwrap();
+        app.wait_for("text:将跳过 1 首：CUE 分轨曲目不支持重命名 1 首")
+            .unwrap();
+        assert_eq!(app.screen().enabled("label:执行重命名"), Ok(true));
+
+        // 原文件名模板：普通文件渲染后不变、CUE 仍跳过——没有可改的，按钮禁用。
+        app.clear("label:模板").unwrap();
+        app.type_text("label:模板", "{filename}").unwrap();
+        app.wait_for("text:重命名 0 首").unwrap();
+        assert_eq!(app.screen().enabled("label:执行重命名"), Ok(false));
     }
 
     /// 「转换格式」测试组件：入口钮 + 页面同款弹窗挂载，选中两首。

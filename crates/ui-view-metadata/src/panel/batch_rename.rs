@@ -31,9 +31,10 @@ const PLACEHOLDERS: [(&str, &str); 15] = [
 ];
 
 /// 批量重命名弹窗（工具栏入口，作用于当前所选）：模板输入 + 预设 +
-/// 占位符速查 + 前几首的改名预览；「重命名 N 首」直接执行——全部文件名
-/// 先整批校验，有一条不可用就整个不改，先于任何写盘。失败留在弹窗状态行，
-/// 全部成功自动收弹窗（表格里的行随 `apply_moves` 换到新路径）。
+/// 占位符速查 + 前几首的改名预览；「重命名 N 首」直接执行。N 只算真要
+/// 改名的：CUE 分轨（不支持改名）、文件名不可用、重名的跳过（预览下方
+/// 一句说明原因），渲染后不变的也不算；一首都没有时按钮禁用。执行失败
+/// 留在弹窗状态行，全部成功自动收弹窗（表格里的行随 `apply_moves` 换到新路径）。
 pub(crate) fn rename_dialog(
     order: Rc<Vec<String>>,
     entries: Rc<HashMap<String, TrackEntry>>,
@@ -107,18 +108,48 @@ pub(crate) fn rename_dialog(
                 .collect::<Vec<_>>(),
         ),
     );
+    // 当前模板下的改名计划（后台线程算：要查目标文件是否已存在）。`None`
+    // = 正在算；模板改了旧结果作废（`generation`）。按钮上的数字只算真要
+    // 改名的，CUE 分轨 / 不可用 / 重名的跳过、不计入。
+    let plan = signal(Option::<Result<RenamePlan, String>>::None);
+    let generation = Rc::new(std::cell::Cell::new(0u64));
+    effect({
+        let (order, entries) = (order.clone(), entries.clone());
+        move || {
+            let template = tpl.get();
+            let current = generation.get() + 1;
+            generation.set(current);
+            let inputs = untracked(|| rows.with(|map| rename_inputs(&order, &entries, map)));
+            plan.set(None);
+            let generation = generation.clone();
+            spawn(async move {
+                let Ok(result) = blocking(move || plan_renames(&template, &inputs)).await else {
+                    return;
+                };
+                if generation.get() == current {
+                    plan.try_set(Some(result));
+                }
+            });
+        }
+    });
+    let renamable = computed(move || {
+        plan.with(|p| match p {
+            Some(Ok(p)) => Some(p.renames.len()),
+            _ => None,
+        })
+    });
     let apply = move || {
-        let map = rows.get_untracked();
-        let planned = match plan_renames(&tpl.get_untracked(), &order, &entries, &map) {
-            Ok(planned) => planned,
+        // 执行时按此刻的标签重算一遍（行可能刚加载完），仍是跳过有问题的。
+        let inputs = rows.with_untracked(|map| rename_inputs(&order, &entries, map));
+        let planned = match plan_renames(&tpl.get_untracked(), &inputs) {
+            Ok(plan) => plan.renames,
             Err(message) => {
                 note.set(Some(message));
                 return;
             }
         };
         if planned.is_empty() {
-            note.set(Some("没有文件需要改名".to_owned()));
-            return;
+            return; // 按钮此时已禁用，这里只兜底
         }
         applying.set(true);
         note.set(None);
@@ -180,7 +211,21 @@ pub(crate) fn rename_dialog(
                         m,
                         sample.len(),
                     )
-                })),
+                }))
+                .child(when(
+                    move || plan.with(|p| matches!(p, Some(Ok(p)) if !p.skipped.is_empty())),
+                    move || {
+                        text(move || {
+                            plan.with(|p| match p {
+                                Some(Ok(p)) => p.skipped_summary().unwrap_or_default(),
+                                _ => String::new(),
+                            })
+                        })
+                        .text_size(px(12.0))
+                        .line_height(px(16.0))
+                        .text_color(muted_fg())
+                    },
+                )),
         )
         .child(view().gap(px(8.0)).child(caption("预设")).child(presets))
         .child(
@@ -212,15 +257,25 @@ pub(crate) fn rename_dialog(
                     "清除模板",
                     move || tpl.set(String::new()),
                 ))
-                .child(
-                    text_button(Variant::Default, Size::Default, None, format!("重命名 {m} 首"), apply)
-                        // 空模板 / 模板报错 / 正在改都不让按（报错已在输入框下标红）。
+                .child(dynamic(move || {
+                    // 数字只算真要改名的；还在算时不写数字。
+                    let label = match renamable.get() {
+                        Some(n) => format!("重命名 {n} 首"),
+                        None => "重命名".to_owned(),
+                    };
+                    let apply = apply.clone();
+                    text_button(Variant::Default, Size::Default, None, label, move || apply())
+                        .accessibility_label("执行重命名")
+                        // 空模板 / 模板报错 / 没有可改名的 / 正在改都不让按
+                        // （报错已在输入框下标红）。
                         .disabled(move || {
                             tpl.with(|t| t.trim().is_empty())
                                 || error.get().is_some()
+                                || renamable.get().unwrap_or(0) == 0
                                 || applying.get()
-                        }),
-                ),
+                        })
+                        .into_element()
+                })),
         );
     modal(content, close)
 }

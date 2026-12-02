@@ -93,37 +93,73 @@ pub(crate) fn plan_with<'a>(
     rename::plan(&inputs, template)
 }
 
-/// 全部所选的改名计划（弹窗「重命名」用）：任何一条不可用就整批拒绝
-/// （Err 带条数与第一条原因），先于任何写盘；通过的只留真要改名的。
-pub(crate) fn plan_renames(
-    tpl: &str,
+/// 批量改名的计划：真要改名的，与跳过的（CUE 分轨不支持改名、文件名不可用、
+/// 与已有文件或批次内重名），各带原因。渲染后与原名相同的两边都不算。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct RenamePlan {
+    pub(crate) renames: Vec<rename::Planned>,
+    /// 跳过的：原因（同一原因只记条数，见 [`RenamePlan::skipped_summary`]）。
+    pub(crate) skipped: Vec<String>,
+}
+
+impl RenamePlan {
+    /// 跳过的条目按原因归并成一句：「CUE 分轨不支持改名 2 首；…」。
+    pub(crate) fn skipped_summary(&self) -> Option<String> {
+        if self.skipped.is_empty() {
+            return None;
+        }
+        let mut groups: Vec<(&str, usize)> = Vec::new();
+        for why in &self.skipped {
+            match groups.iter_mut().find(|(w, _)| *w == why.as_str()) {
+                Some((_, n)) => *n += 1,
+                None => groups.push((why.as_str(), 1)),
+            }
+        }
+        let parts: Vec<String> = groups
+            .iter()
+            .map(|(why, n)| format!("{why} {n} 首"))
+            .collect();
+        Some(format!(
+            "将跳过 {} 首：{}",
+            self.skipped.len(),
+            parts.join("；")
+        ))
+    }
+}
+
+/// 改名计划的输入（路径 + 渲染模板用的字段），在界面线程按所选顺序取好，
+/// 计划本身（含文件系统查重）可以挪到后台线程算。
+pub(crate) fn rename_inputs(
     order: &[String],
     entries: &HashMap<String, TrackEntry>,
     rows: &HashMap<String, Arc<MetaRow>>,
-) -> Result<Vec<rename::Planned>, String> {
+) -> Vec<(String, HashMap<TagField, String>)> {
+    order
+        .iter()
+        .filter_map(|p| entries.get(p))
+        .map(|t| (t.path.clone(), effective_fields(t, rows)))
+        .collect()
+}
+
+/// 全部所选的改名计划（弹窗「重命名」用）：只留真要改名的；不支持 / 有问题
+/// 的条目跳过（不再因为一条不行就整批拒绝）。模板本身解析失败才是 Err。
+pub(crate) fn plan_renames(
+    tpl: &str,
+    inputs: &[(String, HashMap<TagField, String>)],
+) -> Result<RenamePlan, String> {
     if tpl.trim().is_empty() {
-        return Ok(Vec::new());
+        return Ok(RenamePlan::default());
     }
     let template = rename::Template::parse(tpl)?;
-    let planned = plan_with(&template, order.iter().filter_map(|p| entries.get(p)), rows);
-    let bad: Vec<(&rename::Planned, &String)> = planned
-        .iter()
-        .filter_map(|p| match &p.status {
-            Status::Conflict(m) | Status::Invalid(m) => Some((p, m)),
-            _ => None,
-        })
-        .collect();
-    if let Some((first, why)) = bad.first() {
-        return Err(format!(
-            "{} 个文件名无法使用，未应用：{}（{why}）",
-            bad.len(),
-            file_name(&first.src)
-        ));
+    let mut plan = RenamePlan::default();
+    for p in rename::plan(inputs, &template) {
+        match &p.status {
+            Status::Ok => plan.renames.push(p),
+            Status::Unchanged => {}
+            Status::Conflict(why) | Status::Invalid(why) => plan.skipped.push(why.clone()),
+        }
     }
-    Ok(planned
-        .into_iter()
-        .filter(|p| p.status == Status::Ok)
-        .collect())
+    Ok(plan)
 }
 
 fn file_name(path: &str) -> String {
