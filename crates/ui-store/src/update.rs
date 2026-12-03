@@ -36,10 +36,13 @@ fn run_check(prompt: bool) {
     {
         return;
     }
+    let (mirror, proxy) = s
+        .library
+        .with(|l| (l.config.update_mirror.clone(), l.config.proxy.clone()));
     s.update.set(UpdateState::Checking);
     let post = poster();
     std::thread::spawn(move || {
-        let next = match zeo_updater::check() {
+        let next = match zeo_updater::check(mirror.as_deref(), &proxy) {
             Ok(Some(u)) => {
                 *FOUND.lock().unwrap() = Some(u.clone());
                 UpdateState::Available {
@@ -71,6 +74,7 @@ pub fn download_and_install() {
     let Some(found) = FOUND.lock().unwrap().clone() else {
         return;
     };
+    let proxy = s.library.with(|l| l.config.proxy.clone());
     let post = poster();
     let progress_post = post.clone();
     let version = found.version.clone();
@@ -79,7 +83,7 @@ pub fn download_and_install() {
         total: None,
     });
     std::thread::spawn(move || {
-        let next = zeo_updater::download(&found, move |received, total| {
+        let next = zeo_updater::download(&found, &proxy, move |received, total| {
             progress_post.post(move || s.update.set(UpdateState::Downloading { received, total }));
         })
         .and_then(|archive| {
@@ -119,4 +123,13 @@ pub fn auto_check_updates() {
 pub fn set_auto_check_updates(on: bool) {
     update_config(|c| c.auto_check_updates = on);
     std::thread::spawn(move || library_store().set_auto_check_updates(on));
+}
+
+/// 自定义更新镜像地址（空 = 官方 GitHub）。
+pub fn set_update_mirror(mirror: Option<String>) {
+    let mirror = mirror
+        .as_deref()
+        .and_then(zeo_types::net::normalize_update_mirror);
+    update_config(|c| c.update_mirror.clone_from(&mirror));
+    std::thread::spawn(move || library_store().set_update_mirror(mirror));
 }

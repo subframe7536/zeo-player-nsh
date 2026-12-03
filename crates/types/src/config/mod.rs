@@ -10,6 +10,7 @@ mod paths;
 mod settings;
 mod time;
 
+pub use crate::net::{ProxyConfig, ProxyMode};
 pub use matcher::*;
 pub use model::*;
 pub use paths::*;

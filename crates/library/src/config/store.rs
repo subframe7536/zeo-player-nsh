@@ -153,6 +153,21 @@ impl LibraryStore {
         self.update_config(|c| c.auto_check_updates = on);
     }
 
+    /// 自定义更新镜像地址（空串 / `None` = 官方 GitHub）。
+    pub fn set_update_mirror(&self, mirror: Option<String>) {
+        let mirror = mirror
+            .as_deref()
+            .and_then(zeo_types::net::normalize_update_mirror);
+        self.update_config(|c| c.update_mirror = mirror);
+    }
+
+    /// 网络代理设置（持久化并同步到运行期 prefs 镜像）。
+    pub fn set_proxy(&self, proxy: ProxyConfig) {
+        let proxy = proxy.normalized();
+        self.update_config(|c| c.proxy = proxy.clone());
+        zeo_types::prefs::sync_proxy_config(proxy);
+    }
+
     /// 欢迎指南已看过 / 已跳过（持久化）。
     pub fn set_welcome_done(&self, done: bool) {
         self.update_config(|c| c.welcome_done = done);
