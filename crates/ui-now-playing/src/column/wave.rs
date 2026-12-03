@@ -23,10 +23,82 @@ fn schedule_grow(grow: Signal<f32>, generation: Rc<Cell<u64>>, my: u64, start: I
     });
 }
 
+/// 波形 / 进度条区的固定高度。
+const H: f32 = 26.0;
+
+/// 全屏页的进度区：设置里开着「波形进度条」时是 [`wave_bars`]，关掉时
+/// 换成普通细轨进度条（同高，下面的控件不跳动）。下方：已播时间、音频
+/// 信息、总时长。
+pub(crate) fn waveform_seek() -> View {
+    let s = store();
+    let wave_on = computed(move || s.library.with(|l| l.config.waveform_progress));
+    let duration = move || s.playback.with(|p| p.duration);
+    let small = |t: Text| {
+        t.text_size(px(12.0))
+            .line_height(px(12.0))
+            .tabular_nums()
+            .text_color(white_a(0.75))
+    };
+    // 高度固定：波形 26 + 间距 10 + 时间行 16。
+    view()
+        .w_full()
+        .h(px(H + 26.0))
+        .gap(px(10.0))
+        .child(dynamic(move || {
+            if wave_on.get() {
+                untracked(wave_bars)
+            } else {
+                untracked(plain_bar)
+            }
+        }))
+        .child(
+            view()
+                .h(px(16.0))
+                .flex_row()
+                .items_center()
+                .child(small(text(move || format_time(shown_time()))).w(px(48.0)))
+                .child(
+                    text(move || {
+                        s.meta
+                            .with(|m| m.as_ref().map(|m| audio_line(m)).unwrap_or_default())
+                    })
+                    .flex_1()
+                    .text_center()
+                    .number_of_lines(1)
+                    .text_size(px(10.5))
+                    .line_height(px(10.5))
+                    .text_color(white_a(0.45)),
+                )
+                .child(
+                    small(text(move || format_time(duration())))
+                        .w(px(48.0))
+                        .text_right(),
+                ),
+        )
+}
+
+/// 关掉波形时的普通进度条：与音量条同款白色细轨，拖动预览、抬起 seek。
+fn plain_bar() -> View {
+    let s = store();
+    let duration = move || s.playback.with(|p| p.duration);
+    view().w_full().h(px(H)).justify_center().child(
+        slider(
+            SliderStyle::HORIZONTAL,
+            "播放进度",
+            progress_fraction,
+            white_a(0.2),
+            white_a(0.9),
+            white_a(1.0),
+            move |f| s.seek_preview.set(Some(f * duration())),
+            move |f| seek_to(f * duration()),
+        )
+        .w_full(),
+    )
+}
+
 /// 细波形进度：[`zeo_engine::waveform::BARS`] 根圆头竖条，已播亮、未播暗；
 /// 播放头所在的那根和进度条一样只亮到播放头为止。可点可拖，抬起 seek。
-/// 下方：已播时间、音频信息、总时长。
-pub(crate) fn waveform_seek() -> View {
+fn wave_bars() -> View {
     let s = store();
     let width = signal(0.0_f32);
     // 竖条从下限高度长到目标：进页与每次 `s.waveform` 变化（换曲、波形
@@ -45,7 +117,6 @@ pub(crate) fn waveform_seek() -> View {
         }
     });
     let duration = move || s.playback.with(|p| p.duration);
-    const H: f32 = 26.0;
     // 播放头横坐标（点）：画进 canvas 的是读它的槽位，原生侧逐帧取用——
     // 拖动时 `on_move` 直写它，已播部分当帧跟上指针，不用等 `seek_preview`
     // 通知 painter 重画再交回原生侧的往返（那会让亮条拖一拍）。平时由
@@ -116,54 +187,19 @@ pub(crate) fn waveform_seek() -> View {
         });
         p
     };
-    let small = |t: Text| {
-        t.text_size(px(12.0))
-            .line_height(px(12.0))
-            .tabular_nums()
-            .text_color(white_a(0.75))
-    };
-    // 高度固定：波形 26 + 间距 10 + 时间行 16。
-    view()
-        .w_full()
-        .h(px(H + 26.0))
-        .gap(px(10.0))
-        .child(scrub(
-            view()
-                .w_full()
-                .h(px(H))
-                .on_layout(move |frame: &Bounds<Points>| width.set(frame.size.width.0))
-                .child(canvas(painter).w_full().h(px(H))),
-            false,
-            "播放进度",
-            progress_fraction,
-            move |f| {
-                head.set(f as f32 * width.get_untracked());
-                s.seek_preview.set(Some(f * duration()));
-            },
-            move |f| seek_to(f * duration()),
-        ))
-        .child(
-            view()
-                .h(px(16.0))
-                .flex_row()
-                .items_center()
-                .child(small(text(move || format_time(shown_time()))).w(px(48.0)))
-                .child(
-                    text(move || {
-                        s.meta
-                            .with(|m| m.as_ref().map(|m| audio_line(m)).unwrap_or_default())
-                    })
-                    .flex_1()
-                    .text_center()
-                    .number_of_lines(1)
-                    .text_size(px(10.5))
-                    .line_height(px(10.5))
-                    .text_color(white_a(0.45)),
-                )
-                .child(
-                    small(text(move || format_time(duration())))
-                        .w(px(48.0))
-                        .text_right(),
-                ),
-        )
+    scrub(
+        view()
+            .w_full()
+            .h(px(H))
+            .on_layout(move |frame: &Bounds<Points>| width.set(frame.size.width.0))
+            .child(canvas(painter).w_full().h(px(H))),
+        false,
+        "播放进度",
+        progress_fraction,
+        move |f| {
+            head.set(f as f32 * width.get_untracked());
+            s.seek_preview.set(Some(f * duration()));
+        },
+        move |f| seek_to(f * duration()),
+    )
 }

@@ -384,12 +384,14 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
 
     // 换曲：读元数据、歌词、波形（后台线程）。
     let path = computed(move || s.track.with(|t| t.path.clone()));
+    let still = move |stamp: &str| untracked(|| path.with(|p| p.as_deref() == Some(stamp)));
+    // 波形进度条开关：关掉时不解码整首算波形（全屏页改用普通进度条）。
+    let wave_on = computed(move || s.library.with(|l| l.config.waveform_progress));
+    // 波形要解码整个文件，最贵：单独一条 effect + 后台链，不等元数据 /
+    // 歌词 / 偏移那条顺序链跑完；开关切换也只重算这一条。
     effect(move || {
         let current = path.get();
-        s.meta.set(None);
-        s.lyrics.set(None);
-        s.lyrics_offset.set(0);
-        let Some(stamp) = current else {
+        let Some(p) = current.filter(|_| wave_on.get()) else {
             s.waveform.set(None);
             return;
         };
@@ -398,26 +400,28 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
             floor;
             zeo_engine::waveform::BARS
         ]))));
-        let still = move |stamp: &str| untracked(|| path.with(|p| p.as_deref() == Some(stamp)));
-        let p = stamp;
-        // 波形要解码整个文件，最贵：单独一条后台链，不等元数据 /
-        // 歌词 / 偏移那条顺序链跑完。
-        spawn({
-            let p = p.clone();
-            async move {
-                let bars = blocking({
-                    let p = p.clone();
-                    move || zeo_engine::waveform::waveform(Path::new(&p))
-                })
-                .await;
-                if still(&p) {
-                    s.waveform.set(match bars {
-                        Ok(Ok(bars)) => Some(Same(bars)),
-                        _ => None,
-                    });
-                }
+        spawn(async move {
+            let bars = blocking({
+                let p = p.clone();
+                move || zeo_engine::waveform::waveform(Path::new(&p))
+            })
+            .await;
+            if still(&p) && untracked(|| wave_on.get()) {
+                s.waveform.set(match bars {
+                    Ok(Ok(bars)) => Some(Same(bars)),
+                    _ => None,
+                });
             }
         });
+    });
+    effect(move || {
+        let current = path.get();
+        s.meta.set(None);
+        s.lyrics.set(None);
+        s.lyrics_offset.set(0);
+        let Some(p) = current else {
+            return;
+        };
         spawn(async move {
             let meta = blocking({
                 let p = p.clone();
@@ -463,6 +467,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
         path.get();
         s.queue.get();
         let snap = player().state();
+        let wave = wave_on.get();
         let Ok(index) = usize::try_from(snap.track.queue_index) else {
             return;
         };
@@ -478,7 +483,11 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
             return;
         }
         // 复用单一后台预载槽位，快速切歌时覆盖旧队列，避免并发派生多个解码线程。
-        type PreloadSlot = (std::sync::Mutex<Option<Vec<String>>>, std::sync::Condvar);
+        // 槽位里是（预载路径, 是否算波形）。
+        type PreloadSlot = (
+            std::sync::Mutex<Option<(Vec<String>, bool)>>,
+            std::sync::Condvar,
+        );
         static PRELOAD: std::sync::OnceLock<PreloadSlot> = std::sync::OnceLock::new();
         let slot = PRELOAD.get_or_init(|| {
             let pair: PreloadSlot = (std::sync::Mutex::new(None), std::sync::Condvar::new());
@@ -487,7 +496,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
                 .spawn(|| {
                     let (m, cv) = PRELOAD.get().unwrap();
                     loop {
-                        let batch = {
+                        let (batch, wave) = {
                             let mut guard = m.lock().unwrap();
                             loop {
                                 if let Some(list) = guard.take() {
@@ -502,14 +511,16 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
                             }
                             zeo_metadata::covers::request_warm(&p);
                             Meta::lyrics(&p);
-                            let _ = zeo_engine::waveform::waveform(Path::new(&p));
+                            if wave {
+                                let _ = zeo_engine::waveform::waveform(Path::new(&p));
+                            }
                         }
                     }
                 })
                 .expect("spawn preload worker");
             pair
         });
-        *slot.0.lock().unwrap() = Some(next);
+        *slot.0.lock().unwrap() = Some((next, wave));
         slot.1.notify_one();
     });
 

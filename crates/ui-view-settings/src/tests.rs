@@ -16,14 +16,32 @@ pub(crate) fn file_urls_decode() {
 }
 
 #[test]
+pub(crate) fn settings_catalog_finds_waveform_toggle() {
+    use crate::{Pane, SECTIONS, pane_hits, section_hits};
+
+    assert!(pane_hits("波形", Pane::Appearance));
+    assert!(SECTIONS.iter().any(|s| s.pane == Pane::Appearance
+        && s.title == "波形进度条"
+        && section_hits("waveform", s)));
+}
+
+#[test]
 pub(crate) fn settings_catalog_finds_update_mirror_and_proxy() {
     use crate::{Pane, SECTIONS, pane_hits, section_hits};
 
     assert!(pane_hits("镜像", Pane::About));
     assert!(pane_hits("更新地址", Pane::About));
-    assert!(SECTIONS.iter().any(|s| s.pane == Pane::About && section_hits("mirror", s)));
+    assert!(
+        SECTIONS
+            .iter()
+            .any(|s| s.pane == Pane::About && section_hits("mirror", s))
+    );
 
     assert!(pane_hits("代理", Pane::Other));
     assert!(pane_hits("socks5", Pane::Other));
-    assert!(SECTIONS.iter().any(|s| s.pane == Pane::Other && s.title == "代理服务器" && section_hits("proxy", s)));
+    assert!(
+        SECTIONS
+            .iter()
+            .any(|s| s.pane == Pane::Other && s.title == "代理服务器" && section_hits("proxy", s))
+    );
 }

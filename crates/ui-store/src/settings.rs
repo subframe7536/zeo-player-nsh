@@ -58,6 +58,12 @@ pub fn set_lyrics_blur(on: bool) {
     std::thread::spawn(move || library_store().set_lyrics_blur(on));
 }
 
+/// 全屏播放页波形进度条开关（立即生效并保存；关闭后不再计算波形）。
+pub fn set_waveform_progress(on: bool) {
+    update_config(|c| c.waveform_progress = on);
+    std::thread::spawn(move || library_store().set_waveform_progress(on));
+}
+
 /// 全局歌词偏移（立即生效并保存；钳到 ±30000 毫秒）。
 pub fn set_global_lyrics_offset(ms: i64) {
     let ms = ms.clamp(-30000, 30000);

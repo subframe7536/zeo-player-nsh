@@ -18,6 +18,23 @@ pub(crate) fn appearance_section() -> View {
         Some(appearance_select()),
     )
 }
+/// 波形进度条：全屏播放页用波形显示播放进度；关掉后换成普通进度条，
+/// 也不再为当前 / 预载曲目解码整首算波形。
+pub(crate) fn waveform_section() -> View {
+    let s = store();
+    setting_section(
+        "波形进度条",
+        "全屏播放页用音频波形显示播放进度，关闭后改用普通进度条。",
+        Some(
+            zeo_ui_components::form::switch(
+                move || s.library.with(|l| l.config.waveform_progress),
+                "波形进度条",
+                zeo_ui_store::set_waveform_progress,
+            )
+            .into_element(),
+        ),
+    )
+}
 /// 「外观」的下拉：触发器显示当前值，复用通用 `select` 列三个带图标的选项。
 fn appearance_select() -> AnyElement {
     use zeo_types::config::Appearance;

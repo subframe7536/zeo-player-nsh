@@ -63,6 +63,9 @@ pub struct LibraryConfig {
     /// 全屏歌词非当前行渐进模糊（关闭后仅保留上下边缘淡出）。
     #[serde(default = "default_true")]
     pub lyrics_blur: bool,
+    /// 全屏播放页用波形显示播放进度；关闭后改用普通进度条，也不再解码整首算波形。
+    #[serde(default = "default_true")]
+    pub waveform_progress: bool,
     /// 本地同名图片（jpg / jpeg / png / webp）优先于内嵌封面。
     #[serde(default = "default_true")]
     pub prefer_local_covers: bool,
@@ -173,6 +176,7 @@ impl Default for LibraryConfig {
             global_lyrics_offset_ms: 0,
             lyrics_timestamps: true,
             lyrics_blur: true,
+            waveform_progress: true,
             prefer_local_covers: default_true(),
             show_covers: default_true(),
             delete_permanently: false,

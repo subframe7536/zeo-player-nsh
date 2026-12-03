@@ -182,6 +182,12 @@ pub(crate) const SECTIONS: &[Section] = &[
         build: appearance::font_section,
     },
     Section {
+        pane: Pane::Appearance,
+        title: "波形进度条",
+        keys: "波形 进度条 全屏 播放 waveform 普通 性能",
+        build: appearance::waveform_section,
+    },
+    Section {
         pane: Pane::About,
         title: "应用信息",
         keys: "关于 版本 版本号 名称 主页 项目 GitHub 仓库 开源 许可证",

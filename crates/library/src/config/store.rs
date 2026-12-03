@@ -126,6 +126,11 @@ impl LibraryStore {
         self.update_config(|c| c.lyrics_blur = on);
     }
 
+    /// 全屏播放页波形进度条开关（关 = 普通进度条）。
+    pub fn set_waveform_progress(&self, on: bool) {
+        self.update_config(|c| c.waveform_progress = on);
+    }
+
     /// 本地同名图片文件是否优先于内嵌封面。
     pub fn prefer_local_covers(&self) -> bool {
         self.config().prefer_local_covers
