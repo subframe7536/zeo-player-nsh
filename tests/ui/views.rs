@@ -572,3 +572,50 @@ fn library_row_play_album_link_and_locate() {
     }
     zeo_player::engine::Player::global().pause();
 }
+
+/// 列头排序：点「时长」升序（最长的「测试歌曲」排到 mono 之后），再点
+/// 降序（排到前面），第三次恢复原顺序；箭头只在当前排序列显示。
+#[test]
+fn library_sorts_by_column_header() {
+    let mut app = start(1200.0, 800.0);
+    if !isolate() {
+        return eprintln!("跳过：没有 {CORPUS}");
+    }
+    app.press("音乐库").unwrap();
+    app.wait_for_within("label:测试歌曲", Duration::from_secs(20))
+        .unwrap();
+    app.wait_for("label:mono").unwrap();
+    let y = |screen: &nsh_testing::Screen, sel: &str| {
+        screen
+            .layout(sel)
+            .unwrap()
+            .map(|l| l.bounds.origin.y.0)
+            .unwrap_or_else(|| panic!("{sel} 应在列表里"))
+    };
+    let song = "role:button[测试歌曲]";
+    let mono = "role:button[mono]";
+    let original = y(app.screen(), song) < y(app.screen(), mono);
+
+    app.press("label:按时长排序").unwrap();
+    app.wait_until("按时长升序", Duration::from_secs(2), |screen| {
+        y(screen, song) > y(screen, mono)
+    })
+    .unwrap();
+    app.press("label:按时长排序").unwrap();
+    app.wait_until("按时长降序", Duration::from_secs(2), |screen| {
+        y(screen, song) < y(screen, mono)
+    })
+    .unwrap();
+    app.press("label:按时长排序").unwrap();
+    app.wait_until("恢复原顺序", Duration::from_secs(2), |screen| {
+        (y(screen, song) < y(screen, mono)) == original
+    })
+    .unwrap();
+
+    // 换一列：按标题排序时「mono」（拉丁字母）排在「测试歌曲」前。
+    app.press("label:按标题排序").unwrap();
+    app.wait_until("按标题升序", Duration::from_secs(2), |screen| {
+        y(screen, mono) < y(screen, song)
+    })
+    .unwrap();
+}

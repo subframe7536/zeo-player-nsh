@@ -48,6 +48,8 @@ pub fn Artists() -> impl IntoElement {
                     let list = group.tracks.clone();
                     move || list.clone()
                 });
+                let sort = signal(None::<TrackSort>);
+                let items = sorted_tracks(items, sort);
                 let cover_path = stored(group.cover.clone());
                 let art_name = stored(group.title.clone());
                 let header = hero(
@@ -67,7 +69,7 @@ pub fn Artists() -> impl IntoElement {
                     move || items.with_untracked(|v| play_list(v, 0)),
                 )
                 // 详情列表与音乐库同列（序号 / 大小，见 `Columns::LIBRARY`）。
-                .child(track_columns(Columns::LIBRARY).mx(px(-12.0)));
+                .child(sortable_track_columns(Columns::LIBRARY, sort).mx(px(-12.0)));
                 view()
                     .flex_1()
                     .child(track_list(items, Columns::LIBRARY, header.into_element()))

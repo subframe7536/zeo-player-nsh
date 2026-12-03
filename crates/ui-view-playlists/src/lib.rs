@@ -30,7 +30,9 @@ pub(crate) use zeo_icons::{Icon, icon};
 
 pub(crate) use zeo_ui_components::page::{empty_state, page_header};
 
-pub(crate) use zeo_ui_components::tracks::{Columns, track_columns};
+pub(crate) use zeo_ui_components::tracks::{
+    Columns, TrackSort, sortable_track_columns, sorted_tracks,
+};
 
 pub(crate) use zeo_ui_store::Nav;
 

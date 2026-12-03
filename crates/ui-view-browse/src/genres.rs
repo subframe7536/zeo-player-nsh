@@ -43,6 +43,8 @@ pub fn Genres() -> impl IntoElement {
             let list = group.tracks.clone();
             move || list.clone()
         });
+        let sort = signal(None::<TrackSort>);
+        let items = sorted_tracks(items, sort);
         let title = format!("# {}", group.title);
         let subtitle = format!(
             "{} 首 · {}",
@@ -61,7 +63,7 @@ pub fn Genres() -> impl IntoElement {
                     .into_element(),
                 ),
             ))
-            .child(track_columns(Columns::LIBRARY));
+            .child(sortable_track_columns(Columns::LIBRARY, sort));
         // 与音乐库同一套：页头 + 列头固定在顶部，列表带序号 / 大小列。
         view()
             .flex_1()

@@ -179,8 +179,249 @@ pub fn value_cell(width: f32, value: impl Fn() -> String + 'static) -> View {
     )
 }
 
-/// 曲目列表的列头。
+// --- 列排序 -------------------------------------------------------------------
+
+/// 可点列头排序的列。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortKey {
+    Title,
+    Album,
+    Format,
+    Size,
+    Duration,
+}
+
+impl SortKey {
+    /// 列头文字（也用于无障碍名「按…排序」）。
+    pub fn label(self) -> &'static str {
+        match self {
+            SortKey::Title => "标题",
+            SortKey::Album => "专辑",
+            SortKey::Format => "格式",
+            SortKey::Size => "大小",
+            SortKey::Duration => "时长",
+        }
+    }
+}
+
+/// 列表的排序状态：按哪列、是否倒序。`None`（外层 `Option`）= 页面原本的顺序。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackSort {
+    pub key: SortKey,
+    pub desc: bool,
+}
+
+/// 不区分大小写的文本比较（排序用）。
+fn cmp_text(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_lowercase().cmp(&b.to_lowercase())
+}
+
+impl TrackSort {
+    /// 点一次列头后的状态：别的列 / 未排序 → 升序 → 降序 → 恢复原顺序。
+    pub fn cycle(current: Option<TrackSort>, key: SortKey) -> Option<TrackSort> {
+        match current {
+            Some(s) if s.key == key && !s.desc => Some(TrackSort { key, desc: true }),
+            Some(s) if s.key == key => None,
+            _ => Some(TrackSort { key, desc: false }),
+        }
+    }
+
+    /// 按本列比较两首（升序）；相等时由稳定排序保留原顺序。
+    pub fn compare_asc(self, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
+        match self.key {
+            SortKey::Title => cmp_text(a.display_title(), b.display_title()),
+            SortKey::Album => cmp_text(a.display_album(), b.display_album()).then_with(|| {
+                (a.disk.unwrap_or(0), a.track.unwrap_or(0))
+                    .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
+            }),
+            SortKey::Format => audio_format(&a.path).cmp(&audio_format(&b.path)),
+            SortKey::Size => a.size_bytes.cmp(&b.size_bytes),
+            SortKey::Duration => a.duration.total_cmp(&b.duration),
+        }
+    }
+
+    /// 带方向的比较：倒序时整体反过来（相等的仍按原顺序）。
+    pub fn compare(self, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
+        if self.desc {
+            self.compare_asc(b, a)
+        } else {
+            self.compare_asc(a, b)
+        }
+    }
+}
+
+/// 按 `sort` 稳定排序（`None` 原样返回）。
+pub fn sort_tracks(tracks: &[TrackEntry], sort: Option<TrackSort>) -> Vec<TrackEntry> {
+    let mut out = tracks.to_vec();
+    if let Some(sort) = sort {
+        out.sort_by(|a, b| sort.compare(a, b));
+    }
+    out
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::*;
+
+    fn entry(title: &str, size: u64, duration: f64, path: &str) -> TrackEntry {
+        TrackEntry(std::sync::Arc::new(zeo_types::config::TrackShared {
+            provider: zeo_types::config::ProviderId::Local,
+            path: path.into(),
+            file_name: String::new(),
+            album_artist: String::new(),
+            genres: Vec::new(),
+            artists: Vec::new(),
+            size_bytes: size,
+            modified: 0,
+            stamp: 0,
+            meta: std::sync::Arc::new(zeo_metadata::MetaInfo {
+                title: title.into(),
+                duration,
+                ..Default::default()
+            }),
+        }))
+    }
+
+    #[test]
+    fn cycle_goes_asc_desc_off() {
+        let asc = TrackSort::cycle(None, SortKey::Size);
+        assert_eq!(
+            asc,
+            Some(TrackSort {
+                key: SortKey::Size,
+                desc: false
+            })
+        );
+        let desc = TrackSort::cycle(asc, SortKey::Size);
+        assert_eq!(
+            desc,
+            Some(TrackSort {
+                key: SortKey::Size,
+                desc: true
+            })
+        );
+        assert_eq!(TrackSort::cycle(desc, SortKey::Size), None);
+        // 换列从升序开始。
+        assert_eq!(
+            TrackSort::cycle(desc, SortKey::Title),
+            Some(TrackSort {
+                key: SortKey::Title,
+                desc: false
+            })
+        );
+    }
+
+    #[test]
+    fn sorts_are_stable_and_directional() {
+        let list = vec![
+            entry("b", 30, 2.0, "/m/b.flac"),
+            entry("A", 10, 2.0, "/m/a.mp3"),
+            entry("c", 20, 1.0, "/m/c.wav"),
+        ];
+        let titles =
+            |v: Vec<TrackEntry>| v.into_iter().map(|t| t.title.clone()).collect::<Vec<_>>();
+        let by = |key, desc| Some(TrackSort { key, desc });
+        assert_eq!(titles(sort_tracks(&list, None)), ["b", "A", "c"]);
+        assert_eq!(
+            titles(sort_tracks(&list, by(SortKey::Title, false))),
+            ["A", "b", "c"]
+        );
+        assert_eq!(
+            titles(sort_tracks(&list, by(SortKey::Size, true))),
+            ["b", "c", "A"]
+        );
+        assert_eq!(
+            titles(sort_tracks(&list, by(SortKey::Format, false))),
+            ["b", "A", "c"]
+        );
+        // 时长相同的 b / A 保持原顺序（升降序都是）。
+        assert_eq!(
+            titles(sort_tracks(&list, by(SortKey::Duration, false))),
+            ["c", "b", "A"]
+        );
+        assert_eq!(
+            titles(sort_tracks(&list, by(SortKey::Duration, true))),
+            ["b", "A", "c"]
+        );
+    }
+}
+
+/// 列表数据套上排序：没排序时直接透传原 `Rc`（不复制整表）。
+pub fn sorted_tracks(
+    items: Memo<Rc<Vec<TrackEntry>>>,
+    sort: Signal<Option<TrackSort>>,
+) -> Memo<Rc<Vec<TrackEntry>>> {
+    computed(move || {
+        let list = items.get();
+        match sort.get() {
+            None => list,
+            some => Rc::new(sort_tracks(&list, some)),
+        }
+    })
+}
+
+/// 曲目列表的列头（不可排序：首页等短列表）。
 pub fn track_columns(cols: Columns) -> View {
+    track_columns_inner(cols, None)
+}
+
+/// 可排序的列头：点标题 / 专辑 / 格式 / 大小 / 时长按该列升序，再点降序，
+/// 第三次恢复原顺序；当前排序列显示方向箭头。列表数据用
+/// [`sorted_tracks`]（或 [`TrackSort::compare`]）按同一个 `sort` 排。
+pub fn sortable_track_columns(cols: Columns, sort: Signal<Option<TrackSort>>) -> View {
+    track_columns_inner(cols, Some(sort))
+}
+
+/// 列头文字；`sort` 有值时是可按的排序钮（`right` 列的箭头放在文字前，
+/// 保持右对齐）。
+fn head_label(key: SortKey, sort: Option<Signal<Option<TrackSort>>>, right: bool) -> View {
+    let label = key.label();
+    let active = move || sort.and_then(|s| s.get()).filter(|s| s.key == key);
+    let caption = text(label)
+        .text_size(px(11.0))
+        .line_height(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .letter_spacing(px(0.6))
+        .text_color(move || if active().is_some() { fg() } else { faint() });
+    let Some(sort) = sort else {
+        return view().child(caption);
+    };
+    let arrow = move || {
+        when(
+            move || active().is_some(),
+            move || {
+                icon_dyn(
+                    move || {
+                        if active().is_some_and(|s| s.desc) {
+                            Icon::ChevronDown
+                        } else {
+                            Icon::ChevronUp
+                        }
+                    },
+                    12.0,
+                    fg,
+                )
+            },
+        )
+    };
+    let row = view()
+        .flex_row()
+        .items_center()
+        .gap(px(2.0))
+        .h(px(20.0))
+        .cursor(Cursor::Pointer)
+        .role(AccessibilityRole::Button)
+        .label(SharedString::from(format!("按{label}排序")))
+        .active(|st| st.opacity(0.6))
+        .on_press(move |_: &()| sort.update(|s| *s = TrackSort::cycle(*s, key)));
+    if right {
+        row.child(arrow()).child(caption)
+    } else {
+        row.child(caption).child(arrow())
+    }
+}
+
+fn track_columns_inner(cols: Columns, sort: Option<Signal<Option<TrackSort>>>) -> View {
     let label = |s: &'static str| {
         text(s)
             .text_size(px(11.0))
@@ -212,30 +453,43 @@ pub fn track_columns(cols: Columns) -> View {
             view()
                 .flex_1()
                 .min_w(px(60.0))
+                .items_start()
                 .style_when(move || cols.album && fits_album(), title_cap)
                 .test_id("track-head-title")
-                .child(label("标题")),
+                .child(head_label(SortKey::Title, sort, false)),
         )
         .child(cols.album.then(|| {
             when(fits_album, move || {
                 view()
                     .flex_1()
                     .min_w(px(W_ALBUM))
+                    .items_start()
                     .test_id("track-head-album")
-                    .child(label("专辑"))
+                    .child(head_label(SortKey::Album, sort, false))
             })
         }))
         .child(cols.format.then(|| {
             when(fits_size, move || {
-                view().w(px(W_FORMAT)).child(label("格式"))
+                view()
+                    .w(px(W_FORMAT))
+                    .items_start()
+                    .child(head_label(SortKey::Format, sort, false))
             })
         }))
         .child(cols.size.then(|| {
             when(fits_size, move || {
-                view().w(px(W_SIZE)).items_end().child(label("大小"))
+                view()
+                    .w(px(W_SIZE))
+                    .items_end()
+                    .child(head_label(SortKey::Size, sort, true))
             })
         }))
-        .child(view().w(px(W_TIME)).items_end().child(label("时长")))
+        .child(
+            view()
+                .w(px(W_TIME))
+                .items_end()
+                .child(head_label(SortKey::Duration, sort, true)),
+        )
         // 喜欢列（曲目行的爱心按钮）。
         .child(view().w(px(W_LIKE)))
 }

@@ -8,6 +8,9 @@ pub fn page(id: u64) -> View {
         let tracks = s.tracks.get();
         Rc::new(list.with(|p| p.as_ref().map(|p| p.tracks(&tracks)).unwrap_or_default()))
     });
+    // 列头排序：只改显示 / 播放顺序，不动歌单本身的顺序。
+    let sort = signal(None::<TrackSort>);
+    let items = sorted_tracks(items, sort);
     let smart = move || list.with(|p| p.as_ref().is_some_and(Playlist::is_smart));
     let favorite = move || list.with(|p| p.as_ref().is_some_and(|p| p.favorite));
     let title = move || list.with(|p| p.as_ref().map(|p| p.name.clone()).unwrap_or_default());
@@ -70,7 +73,7 @@ pub fn page(id: u64) -> View {
             None,
             Some(actions.into_element()),
         ))
-        .child(track_columns(Columns::LIBRARY));
+        .child(sortable_track_columns(Columns::LIBRARY, sort));
     let empty = dynamic(move || {
         if smart() {
             empty_state(

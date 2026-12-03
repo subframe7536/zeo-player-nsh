@@ -46,7 +46,7 @@ pub(crate) use zeo_ui_components::form::{
 pub(crate) use zeo_ui_components::input::text_input;
 pub(crate) use zeo_ui_components::page::{empty_state, page_header};
 pub(crate) use zeo_ui_components::tracks::{
-    Columns, ROW, format_bytes, track_columns, track_row_selectable,
+    Columns, ROW, TrackSort, format_bytes, sortable_track_columns, track_row_selectable,
 };
 pub(crate) use zeo_ui_store::theme::*;
 pub(crate) use zeo_ui_store::{self as store, Same, play_list, player, scan, store};

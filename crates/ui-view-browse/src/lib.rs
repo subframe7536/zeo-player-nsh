@@ -21,7 +21,9 @@ pub(crate) use zeo_icons::{Icon, icon};
 
 pub(crate) use zeo_ui_components::page::{empty_state, page_header};
 
-pub(crate) use zeo_ui_components::tracks::{Columns, content_break, track_columns};
+pub(crate) use zeo_ui_components::tracks::{
+    Columns, TrackSort, content_break, sortable_track_columns, sorted_tracks,
+};
 
 pub(crate) use zeo_ui_store::theme::*;
 

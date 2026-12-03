@@ -16,6 +16,8 @@ pub(crate) struct FolderUi {
     pub(crate) dragging: Signal<bool>,
     /// 系统文件夹选择器已开着：「+」钮去抖，别连开出两个。
     pub(crate) picking: Signal<bool>,
+    /// 曲目列表的列头排序（`None` = 文件夹的默认顺序；切换文件夹保留）。
+    pub(crate) sort: Signal<Option<TrackSort>>,
 }
 
 pub(crate) fn create_folder_ui() -> FolderUi {
@@ -75,6 +77,7 @@ pub(crate) fn create_folder_ui() -> FolderUi {
     let scroll = signal(0.0_f32);
     let dragging = signal(false);
     let picking = signal(false);
+    let sort = signal(None::<TrackSort>);
     let gx = animated_value(0.0);
     let gy = animated_value(0.0);
     let list_ref = element_ref();
@@ -106,6 +109,7 @@ pub(crate) fn create_folder_ui() -> FolderUi {
         scroll,
         dragging,
         picking,
+        sort,
     }
 }
 

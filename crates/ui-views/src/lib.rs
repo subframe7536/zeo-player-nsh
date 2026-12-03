@@ -22,7 +22,7 @@ use nsh_core::prelude::*;
 use zeo_icons::Icon;
 use zeo_ui_components::button::pill_button;
 use zeo_ui_components::page::page_header;
-use zeo_ui_components::tracks::{Columns, track_columns};
+use zeo_ui_components::tracks::{Columns, TrackSort, sortable_track_columns, sorted_tracks};
 use zeo_ui_store::{format_total, play_list, store};
 
 /// 音乐库：展示全部歌曲（页头与列头固定粘滞在顶部，参考艺术家和专辑）。
@@ -34,6 +34,9 @@ pub fn library() -> View {
         let tracks = s.tracks.get();
         Rc::new((*tracks.0).clone())
     });
+    // 列头排序（页内状态，离开页面复位）；播放 / 定位都按显示顺序。
+    let sort = signal(None::<TrackSort>);
+    let items = sorted_tracks(items, sort);
     let count = computed(move || items.with(|v| v.len()));
     let total_sec = computed(move || items.with(|v| total_duration(v)));
     view().flex_1().child(dynamic(move || {
@@ -50,7 +53,7 @@ pub fn library() -> View {
                 None,
                 Some(play_all.into_element()),
             ))
-            .child(track_columns(Columns::LIBRARY));
+            .child(sortable_track_columns(Columns::LIBRARY, sort));
         pinned_track_list(header, items, track_list_bare(items, Columns::LIBRARY)).into_element()
     }))
 }

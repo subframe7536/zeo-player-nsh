@@ -32,6 +32,8 @@ pub fn Albums() -> impl IntoElement {
                     let list = group.tracks.clone();
                     move || list.clone()
                 });
+                let sort = signal(None::<TrackSort>);
+                let items = sorted_tracks(items, sort);
                 let cover_path = group.cover.clone();
                 let cover_src =
                     computed(move || cover_path.as_deref().and_then(|p| cover_for(p, 200.0)));
@@ -69,7 +71,7 @@ pub fn Albums() -> impl IntoElement {
                     Rc::new(move || selected.set(None)),
                     move || items.with_untracked(|v| play_list(v, 0)),
                 )
-                .child(track_columns(ALBUM_COLS).mx(px(-12.0)));
+                .child(sortable_track_columns(ALBUM_COLS, sort).mx(px(-12.0)));
                 view()
                     .flex_1()
                     .child(track_list(items, ALBUM_COLS, header.into_element()))

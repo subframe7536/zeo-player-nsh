@@ -58,7 +58,8 @@ pub fn Folders() -> impl IntoElement {
         anchor_path.set(None);
     });
 
-    let filtered_files = computed(move || {
+    let sort = ui.sort;
+    let filtered = computed(move || {
         let current_files = files.get();
         if !filter_open.get() {
             return current_files;
@@ -85,6 +86,20 @@ pub fn Folders() -> impl IntoElement {
             })
             .collect();
         Rc::new(kept)
+    });
+    // 列头排序：按显示顺序排下标（选择区间、播放都跟着显示顺序走）。
+    let filtered_files = computed(move || {
+        let list = filtered.get();
+        let Some(order) = sort.get() else {
+            return list;
+        };
+        let all_tracks = s.tracks.get();
+        let mut sorted = (*list).clone();
+        sorted.sort_by(|&a, &b| match (all_tracks.get(a), all_tracks.get(b)) {
+            (Some(a), Some(b)) => order.compare(a, b),
+            _ => std::cmp::Ordering::Equal,
+        });
+        Rc::new(sorted)
     });
 
     // 筛选发生变化时，剔除不再可见的选中曲目与锚点
@@ -345,7 +360,7 @@ pub(crate) fn folder_page(
             Some(actions.into_element()),
         ))
         .child(filter_bar)
-        .child(track_columns(FOLDER_COLS));
+        .child(sortable_track_columns(FOLDER_COLS, ui.sort));
     let row_ctx = FileRowCtx {
         s,
         filtered_files,
