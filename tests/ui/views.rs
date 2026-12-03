@@ -251,7 +251,7 @@ fn title_column_caps_at_half_width() {
 }
 
 /// 序号列（`#`）：音乐库与艺术家详情显示列表位置，专辑详情显示标签
-/// 曲目号；文件夹页的曲目表没有这一列。
+/// 曲目号；文件夹页的曲目表没有这一列。专辑详情与其它列表一样有大小列。
 #[test]
 fn number_column_shows_position_or_track_number() {
     let mut app = start(1200.0, 800.0);
@@ -281,6 +281,7 @@ fn number_column_shows_position_or_track_number() {
     app.wait_for("role:button[测试专辑]").unwrap();
     app.press("role:button[测试专辑]").unwrap();
     app.wait_for("#").unwrap();
+    assert!(has(&app, "大小"), "专辑详情: {:?}", texts(&app));
     app.press("label:返回").unwrap();
 }
 
