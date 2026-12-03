@@ -78,6 +78,12 @@ pub struct LibraryConfig {
     /// 启动时自动检查更新（「关于」页可关）。
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    /// 自定义更新地址（完整 GitHub 镜像前缀，后接 `<user>/<repo>/...`；`None` = 官方 GitHub）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_mirror: Option<String>,
+    /// 网络代理设置（系统代理 / 自定义 / 直连；应用更新与在线元数据匹配共用）。
+    #[serde(default)]
+    pub proxy: crate::net::ProxyConfig,
     /// 播放统计：听过整首的该百分比算一次播放（0 = 不用此条件）。
     #[serde(default = "default_stats_min_percent")]
     pub stats_min_percent: u32,
@@ -172,6 +178,8 @@ impl Default for LibraryConfig {
             delete_permanently: false,
             pause_on_device_change: true,
             auto_check_updates: true,
+            update_mirror: None,
+            proxy: crate::net::ProxyConfig::default(),
             stats_min_percent: default_stats_min_percent(),
             stats_min_secs: default_stats_min_secs(),
             replaygain: crate::audio::ReplayGainConfig::default(),
@@ -210,6 +218,11 @@ impl LibraryConfig {
         }
         self.genre_separators = clean_separators(&self.genre_separators);
         self.artist_separators = clean_separators(&self.artist_separators);
+        self.update_mirror = self
+            .update_mirror
+            .as_deref()
+            .and_then(crate::net::normalize_update_mirror);
+        self.proxy = self.proxy.normalized();
         self
     }
 }

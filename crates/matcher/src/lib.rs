@@ -11,7 +11,7 @@ pub mod rank;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use zeo_types::config::MatchSource;
 
@@ -178,10 +178,19 @@ impl Default for MatcherService {
     }
 }
 
-/// 全局共享默认匹配服务实例。
+/// 全局共享默认匹配服务实例；代理设置变更时自动按新配置重建。
 pub fn default_service() -> Arc<MatcherService> {
-    static SVC: OnceLock<Arc<MatcherService>> = OnceLock::new();
-    SVC.get_or_init(|| Arc::new(MatcherService::new())).clone()
+    static SVC: Mutex<Option<(u64, Arc<MatcherService>)>> = Mutex::new(None);
+    let generation = zeo_types::prefs::proxy_generation();
+    let mut guard = SVC.lock().unwrap();
+    if let Some((cached_gen, svc)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return svc.clone();
+    }
+    let svc = Arc::new(MatcherService::new());
+    *guard = Some((generation, svc.clone()));
+    svc
 }
 
 /// 为单次弹窗或批量会话分配独立的临时封面目录（关闭时调用 [`cleanup_temp_dir`] 删除）。

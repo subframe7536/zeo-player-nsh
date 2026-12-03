@@ -70,8 +70,9 @@ pub fn library_store() -> &'static LibraryStore {
         };
         let _ = std::fs::create_dir_all(&dir);
         let config = load_config(&dir);
-        // 低层 crate 读「本地封面优先」走 prefs 镜像，不反向依赖 store。
+        // 低层 crate 读「本地封面优先」与「代理服务器」走 prefs 镜像，不反向依赖 store。
         zeo_types::prefs::sync_prefer_local_covers(config.prefer_local_covers);
+        zeo_types::prefs::sync_proxy_config(config.proxy.clone());
         // 先用数据库里上次的元数据建索引，界面马上有曲库；随后的同步只重读变了的内容。
         let tracks = crate::provider::initial_index(&config);
         let dirs = crate::provider::initial_dirs(&config.roots);

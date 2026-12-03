@@ -9,9 +9,10 @@ serde.workspace = true
 dirs.workspace = true
 nsh-core.workspace = true
 
-# local_offset_seconds：NSTimeZone（macOS）/ GetTimeZoneInformation（Windows）。
+# local_offset_seconds：NSTimeZone（macOS）/ GetTimeZoneInformation（Windows）；
+# detect_os_proxy：Windows 注册表读取系统代理（Win32_System_Registry）。
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSTimeZone"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Time"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Time", "Win32_System_Registry"] }

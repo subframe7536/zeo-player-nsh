@@ -168,7 +168,102 @@ pub(crate) fn update_section() -> View {
     } else {
         section.child(text(desc).text_size(px(13.0)).text_color(muted_fg()))
     };
-    section
+    section.child(update_mirror_block())
+}
+
+/// 自定义更新地址（完整 GitHub 镜像前缀，后面接 `<user>/<repo>/...`）。
+fn update_mirror_block() -> View {
+    let s = store();
+    let current = move || {
+        s.library
+            .with(|l| l.config.update_mirror.clone().unwrap_or_default())
+    };
+    let draft = signal(untracked(current));
+    let saved = computed(current);
+    effect(move || draft.set(saved.get()));
+    let error = signal(Option::<String>::None);
+    let owner = Owner::current();
+    let commit = move || {
+        if !owner.is_live() {
+            return;
+        }
+        let raw = draft.get();
+        match zeo_types::net::validate_update_mirror(&raw) {
+            Ok(norm) => {
+                error.set(None);
+                let normalized = norm.clone().unwrap_or_default();
+                if normalized != raw {
+                    draft.set(normalized.clone());
+                }
+                if normalized != untracked(current) {
+                    zeo_ui_store::set_update_mirror(norm);
+                }
+            }
+            Err(msg) => {
+                error.set(Some(msg));
+            }
+        }
+    };
+    let reset = move || {
+        error.set(None);
+        draft.set(String::new());
+        if !untracked(current).is_empty() {
+            zeo_ui_store::set_update_mirror(None);
+        }
+    };
+    let is_default = move || draft.get().trim().is_empty() && current().is_empty();
+    let field = zeo_ui_components::input::text_input(true)
+        .flex_1()
+        .min_w(px(200.0))
+        .label("更新地址")
+        .placeholder("https://github.com/")
+        .value(move || draft.get())
+        .on_change(move |t: &str| {
+            draft.set(t.to_owned());
+            if error.get_untracked().is_some() {
+                error.set(None);
+            }
+        })
+        .on_submit(move |_: &str| commit())
+        .on_blur(move || commit());
+
+    view()
+        .gap(px(8.0))
+        .child(
+            view()
+                .gap(px(4.0))
+                .child(
+                    text("更新地址")
+                        .text_size(px(14.0))
+                        .line_height(px(14.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(fg()),
+                )
+                .child(
+                    text("留空使用官方 GitHub；自定义镜像请填写完整前缀，其后自动拼接 <user>/<repo>/...。")
+                        .text_size(px(12.0))
+                        .text_color(muted_fg()),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(field)
+                .child(
+                    text_button(Variant::Outline, Size::Sm, None, "恢复默认", reset)
+                        .disabled(is_default),
+                ),
+        )
+        .child(dynamic(move || {
+            error.get().map(|msg| {
+                text(msg)
+                    .text_size(px(12.0))
+                    .line_height(px(12.0))
+                    .text_color(like_red())
+            })
+        }))
 }
 
 /// 「发现新版本」弹窗：启动自动检查到更新时弹出（「关于」页手动检查
