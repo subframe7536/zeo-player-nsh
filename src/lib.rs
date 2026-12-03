@@ -220,6 +220,10 @@ fn app_content() -> AnyElement {
             zeo_ui_views::edit_info_dialog,
         ))
         .child(when(
+            move || s.new_tag.with(Option::is_some) && !s.hidden.get(),
+            zeo_ui_views::track_menu::new_tag_dialog,
+        ))
+        .child(when(
             move || s.folder_op.with(Option::is_some) && !s.hidden.get(),
             zeo_ui_views::folders::op_dialog,
         ))

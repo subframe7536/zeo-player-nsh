@@ -115,6 +115,7 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
         full_screen: signal(false),
         delete_ask: signal(None),
         edit_info: signal(None),
+        new_tag: signal(None),
         pending_batch_match: signal(None),
         accent: signal(None),
         tint: signal(None),

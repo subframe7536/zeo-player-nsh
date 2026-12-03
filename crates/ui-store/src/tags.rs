@@ -257,6 +257,121 @@ pub struct BatchSaved {
     pub errors: Vec<(String, String)>,
 }
 
+// --- 右键「标签」子菜单 ----------------------------------------------------------
+
+/// 曲库里已有的全部标签（流派按设置的分隔符拆开后去重，不分大小写排序）。
+pub fn known_tags() -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<String> = store().tracks.with(|tracks| {
+        tracks
+            .iter()
+            .flat_map(|t| &t.genres)
+            .filter(|g| seen.insert(g.to_lowercase()))
+            .cloned()
+            .collect()
+    });
+    out.sort_by_key(|g| g.to_lowercase());
+    out
+}
+
+/// `paths` 里每一首都已有标签 `tag`（不分大小写；空列表为假）。
+pub fn all_have_tag(paths: &[String], tag: &str) -> bool {
+    if paths.is_empty() {
+        return false;
+    }
+    let tag = tag.to_lowercase();
+    store().tracks.with(|tracks| {
+        paths.iter().all(|p| {
+            tracks
+                .iter()
+                .find(|t| &t.path == p)
+                .is_some_and(|t| t.genres.iter().any(|g| g.to_lowercase() == tag))
+        })
+    })
+}
+
+/// 写回流派时用的连接符：设置里第一个分隔符（`;` / `,` 后补空格），
+/// 读回时按同一套分隔符拆得开；没设分隔符时用 `; `。
+fn tag_joiner(separators: &[String]) -> String {
+    match separators.first().map(String::as_str) {
+        None | Some(";") => "; ".to_owned(),
+        Some(",") => ", ".to_owned(),
+        Some(sep) => sep.to_owned(),
+    }
+}
+
+/// 给一首的标签列表加上 / 去掉 `tag`（不分大小写），返回新列表；没变时 `None`。
+pub fn toggle_tag(current: &[String], tag: &str, on: bool) -> Option<Vec<String>> {
+    let key = tag.to_lowercase();
+    let has = current.iter().any(|g| g.to_lowercase() == key);
+    match (on, has) {
+        (true, false) => {
+            let mut next = current.to_vec();
+            next.push(tag.to_owned());
+            Some(next)
+        }
+        (false, true) => Some(
+            current
+                .iter()
+                .filter(|g| g.to_lowercase() != key)
+                .cloned()
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// 给 `paths` 打上（`on`）或去掉标签 `tag`：按曲库里拆好的流派列表增删后整体
+/// 写回流派字段（走 [`save_tags_batch`]，进标签历史、可还原）；已经是目标
+/// 状态的曲目不写。
+pub fn set_tag(paths: Vec<String>, tag: String, on: bool) {
+    let tag = tag.trim().to_owned();
+    if tag.is_empty() || paths.is_empty() {
+        return;
+    }
+    let s = store();
+    let joiner = s
+        .library
+        .with_untracked(|l| tag_joiner(&l.config.genre_separators));
+    let items: Vec<(String, zeo_metadata::write::TagEdits)> = s.tracks.with_untracked(|tracks| {
+        paths
+            .iter()
+            .filter_map(|p| {
+                let t = tracks.iter().find(|t| &t.path == p)?;
+                let next = toggle_tag(&t.genres, &tag, on)?;
+                let edit = if next.is_empty() {
+                    zeo_metadata::write::Edit::Clear
+                } else {
+                    zeo_metadata::write::Edit::Set(next.join(&joiner))
+                };
+                Some((
+                    p.clone(),
+                    zeo_metadata::write::TagEdits {
+                        fields: vec![(zeo_metadata::write::TagField::Genre, edit)],
+                        ..Default::default()
+                    },
+                ))
+            })
+            .collect()
+    });
+    if items.is_empty() {
+        return;
+    }
+    let label = if on { "添加标签" } else { "移除标签" };
+    save_tags_batch(items, label, |saved| {
+        for (path, error) in saved.errors {
+            eprintln!("zeo-player: 写标签失败 {path}: {error}");
+        }
+    });
+}
+
+/// 右键「标签 → 新建标签…」：打开命名弹窗，确定后给 `paths` 打上新标签。
+pub fn ask_new_tag(paths: Vec<String>) {
+    if !paths.is_empty() {
+        store().new_tag.set(Some(paths));
+    }
+}
+
 // --- 标签历史 ------------------------------------------------------------------
 
 pub use zeo_db::{TagBatch, TagBatchDetail, TagSnapshotSummary};
@@ -401,4 +516,34 @@ pub fn restore_tag_batch(
         });
     });
     count
+}
+
+#[cfg(test)]
+mod tag_menu_tests {
+    use super::{tag_joiner, toggle_tag};
+
+    fn v(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn toggle_adds_and_removes_case_insensitively() {
+        let cur = v(&["Rock", "Indie"]);
+        assert_eq!(
+            toggle_tag(&cur, "Pop", true),
+            Some(v(&["Rock", "Indie", "Pop"]))
+        );
+        assert_eq!(toggle_tag(&cur, "rock", true), None);
+        assert_eq!(toggle_tag(&cur, "ROCK", false), Some(v(&["Indie"])));
+        assert_eq!(toggle_tag(&cur, "Pop", false), None);
+        assert_eq!(toggle_tag(&[], "Pop", true), Some(v(&["Pop"])));
+    }
+
+    #[test]
+    fn joiner_follows_first_separator() {
+        assert_eq!(tag_joiner(&[]), "; ");
+        assert_eq!(tag_joiner(&v(&[";", "/"])), "; ");
+        assert_eq!(tag_joiner(&v(&[",", ";"])), ", ");
+        assert_eq!(tag_joiner(&v(&["/"])), "/");
+    }
 }

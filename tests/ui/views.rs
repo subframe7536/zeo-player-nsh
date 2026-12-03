@@ -620,3 +620,31 @@ fn library_sorts_by_column_header() {
     })
     .unwrap();
 }
+
+/// 右键「标签」子菜单：列出曲库已有标签，选中曲目已有的带勾（可勾选
+/// 项）；「新建标签…」打开命名弹窗（只开不写，不动共享语料）。
+#[test]
+fn track_menu_tag_submenu_lists_tags_and_creates() {
+    let mut app = start(1200.0, 800.0);
+    if !isolate() {
+        return eprintln!("跳过：没有 {CORPUS}");
+    }
+    goto_folders(&mut app);
+    app.wait_for_within("label:测试歌曲", Duration::from_secs(20))
+        .unwrap();
+    app.right_click("label:测试歌曲").unwrap();
+    app.press("role:menuitem[标签]").unwrap();
+    app.wait_for("role:menuitem[新建标签…]").unwrap();
+    for tag in ["Rock", "Indie", "Dream Pop"] {
+        app.wait_for(&format!("role:menuitemcheckbox[{tag}]"))
+            .unwrap();
+    }
+    app.press("role:menuitem[新建标签…]").unwrap();
+    app.wait_for("text:新建标签").unwrap();
+    assert_eq!(app.screen().enabled("label:添加"), Ok(false));
+    app.type_text("label:标签名称", "新标签").unwrap();
+    assert_eq!(app.screen().enabled("label:添加"), Ok(true));
+    app.press("label:取消").unwrap();
+    app.wait_for_gone("text:新建标签", Duration::from_secs(2))
+        .unwrap();
+}
