@@ -31,6 +31,7 @@
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/app-demo.css">
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -47,8 +48,8 @@
       </a>
 
       <nav class="nav-links" aria-label="主导航">
+        <a href="#preview" class="nav-link">体验</a>
         <a href="#features" class="nav-link">功能</a>
-        <a href="#screenshots" class="nav-link">界面</a>
         <a href="#download" class="nav-link">下载</a>
       </nav>
 
@@ -101,10 +102,18 @@
           </a>
         </div>
 
+        <div class="showcase-toolbar" id="preview">
+          <div class="showcase-tabs" id="zeoQuickTabs" role="group" aria-label="快捷切换演示视图">
+            <button type="button" class="showcase-tab is-active" data-quick-view="home" aria-pressed="true">首页</button>
+            <button type="button" class="showcase-tab" data-quick-view="library" aria-pressed="false">音乐库</button>
+            <button type="button" class="showcase-tab" data-quick-view="metadata" aria-pressed="false">元数据</button>
+            <button type="button" class="showcase-tab" data-quick-view="now-playing" aria-pressed="false">全屏播放</button>
+          </div>
+          <span class="showcase-hint">可直接操作：切页、点播、拖拽进度、编辑元数据、点左下角封面打开全屏</span>
+        </div>
+
         <div class="showcase-frame">
-          <button type="button" class="shot-trigger" data-lightbox-src="assets/img-home.webp" data-lightbox-caption="首页：按时段问候、随机推荐、最近播放与新添加曲目" aria-label="放大查看 Zeo Player 首页截图">
-            <img src="assets/img-home.webp" alt="Zeo Player 首页" class="showcase-img" fetchpriority="high" decoding="async">
-          </button>
+          <div id="zeoDemoApp"></div>
         </div>
       </div>
     </section>
@@ -117,7 +126,7 @@
         </div>
 
         <div class="bento-grid">
-          <article class="bento-card bento-span-2 card-accent">
+          <article class="bento-card bento-span-3 card-accent">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
@@ -139,7 +148,7 @@
             </div>
           </article>
 
-          <article class="bento-card">
+          <article class="bento-card bento-span-3">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
@@ -156,7 +165,7 @@
             </ul>
           </article>
 
-          <article class="bento-card">
+          <article class="bento-card bento-span-2">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
@@ -171,7 +180,7 @@
             </ul>
           </article>
 
-          <article class="bento-card">
+          <article class="bento-card bento-span-2">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
@@ -185,7 +194,7 @@
             </ul>
           </article>
 
-          <article class="bento-card">
+          <article class="bento-card bento-span-2">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
@@ -199,7 +208,7 @@
             </ul>
           </article>
 
-          <article class="bento-card bento-span-2">
+          <article class="bento-card bento-span-6">
             <div class="card-head">
               <div class="card-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
@@ -217,37 +226,6 @@
               </ul>
             </div>
           </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="screenshots">
-      <div class="container">
-        <div class="section-header">
-          <h2 class="section-title">看看界面</h2>
-          <p class="section-subtitle">点开任意一张图可以放大细看。</p>
-        </div>
-
-        <div class="shots-grid">
-          <figure class="shot-card">
-            <button type="button" class="shot-trigger" data-lightbox-src="assets/img-metadata-table.webp" data-lightbox-caption="元数据页：24 字段标签表格和右侧面板，批量改标签、在线匹配、查历史都在这里" aria-label="放大查看元数据页截图">
-              <img src="assets/img-metadata-table.webp" alt="元数据页" loading="lazy" decoding="async">
-            </button>
-            <figcaption>
-              <strong>元数据页</strong>
-              <span>24 字段标签大表和右侧面板，批量编辑、在线匹配、查历史都在这里</span>
-            </figcaption>
-          </figure>
-
-          <figure class="shot-card">
-            <button type="button" class="shot-trigger" data-lightbox-src="assets/img-now-playing.webp" data-lightbox-caption="全屏播放：背景跟着封面换色，逐行歌词和波形进度条" aria-label="放大查看全屏播放截图">
-              <img src="assets/img-now-playing.webp" alt="全屏播放" loading="lazy" decoding="async">
-            </button>
-            <figcaption>
-              <strong>全屏播放</strong>
-              <span>背景跟着封面换色，逐行歌词和波形进度条</span>
-            </figcaption>
-          </figure>
         </div>
       </div>
     </section>
@@ -357,75 +335,6 @@
     </div>
   </footer>
 
-  <dialog class="lightbox" id="lightbox" aria-label="截图预览">
-    <div class="lightbox-inner">
-      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="关闭预览">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-      <img src="" alt="" id="lightboxImg" class="lightbox-img">
-      <p class="lightbox-caption" id="lightboxCaption"></p>
-    </div>
-  </dialog>
-
-  <script>
-    (() => {
-      // 深浅色主题切换（默认跟随系统，手动切换后记忆）
-      const root = document.documentElement;
-      const toggleBtn = document.getElementById("themeToggle");
-      const media = window.matchMedia("(prefers-color-scheme: dark)");
-
-      const currentTheme = () => {
-        if (root.dataset.theme === "dark" || root.dataset.theme === "light") {
-          return root.dataset.theme;
-        }
-        return media.matches ? "dark" : "light";
-      };
-
-      const syncToggleLabel = () => {
-        if (!toggleBtn) return;
-        const isDark = currentTheme() === "dark";
-        const label = isDark ? "切换到浅色模式" : "切换到深色模式";
-        toggleBtn.setAttribute("title", label);
-        toggleBtn.setAttribute("aria-label", label);
-      };
-
-      if (toggleBtn) {
-        syncToggleLabel();
-        toggleBtn.addEventListener("click", () => {
-          const next = currentTheme() === "dark" ? "light" : "dark";
-          root.dataset.theme = next;
-          try {
-            localStorage.setItem("zeo-theme", next);
-          } catch (_) {}
-          syncToggleLabel();
-        });
-        media.addEventListener("change", syncToggleLabel);
-      }
-
-      // 截图大图预览
-      const dialog = document.getElementById("lightbox");
-      const img = document.getElementById("lightboxImg");
-      const caption = document.getElementById("lightboxCaption");
-      const closeBtn = document.getElementById("lightboxClose");
-      if (!dialog || !img || !caption || !closeBtn) return;
-
-      document.querySelectorAll("[data-lightbox-src]").forEach((trigger) => {
-        trigger.addEventListener("click", () => {
-          const src = trigger.getAttribute("data-lightbox-src");
-          const text = trigger.getAttribute("data-lightbox-caption") || "";
-          const innerImg = trigger.querySelector("img");
-          img.src = src;
-          img.alt = innerImg ? innerImg.alt : text;
-          caption.textContent = text;
-          dialog.showModal();
-        });
-      });
-
-      closeBtn.addEventListener("click", () => dialog.close());
-      dialog.addEventListener("click", (e) => {
-        if (e.target === dialog) dialog.close();
-      });
-    })();
-  </script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

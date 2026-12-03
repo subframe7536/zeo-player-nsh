@@ -61,7 +61,7 @@ git commit -m "Release v$VERSION"
 git tag "v$VERSION"
 
 if [ "$PUSH" -eq 1 ]; then
-    echo "==> git push 当前分支与 v$VERSION（触发 release.yml）"
+    echo "==> git push 当前分支与 v${VERSION}（触发 release.yml）"
     git push origin HEAD "v$VERSION"
 else
     echo "完成（未推送）。发版：git push origin HEAD v$VERSION"
