@@ -257,12 +257,34 @@ pub fn show() {
     }
 }
 
+/// 退出前的收尾（防抖排着的配置、最新播放进度落盘）：上层经
+/// [`set_before_exit`] 注入（本 crate 不依赖存储层）。
+static BEFORE_EXIT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+/// 收尾只跑一次（`quit` 之后 Windows 的 `WM_DESTROY` 还会再走 `exit_now`）。
+static EXIT_FLUSHED: AtomicBool = AtomicBool::new(false);
+
+/// 注入退出前的收尾（`zeo_ui_store::install` 调；只认第一次）。
+pub fn set_before_exit(hook: fn()) {
+    let _ = BEFORE_EXIT.set(hook);
+}
+
+/// 跑一次退出收尾（[`quit`] / [`restart`] / Windows 硬结束前）。
+pub(crate) fn before_exit() {
+    if EXIT_FLUSHED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if let Some(hook) = BEFORE_EXIT.get() {
+        hook();
+    }
+}
+
 /// 退出应用（结束播放）：与 Cmd+Q / 退出菜单同一条收尾路径
 /// （NSH `desktop::quit` 不再回到关闭拦截）。Windows 上窗口销毁时子类
 /// 过程仍走 `exit_now` 硬收尾（先转发 `WM_DESTROY` 给上游过程，托盘图
 /// 标随窗口销毁摘掉）。
 pub fn quit() {
     QUITTING.store(true, Ordering::Relaxed);
+    before_exit();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     nsh_core::element::desktop::quit();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -277,10 +299,14 @@ pub fn quit() {
 /// 这里先拉起新进程（它会等本进程退出再开窗），再像普通退出一样硬结束。
 /// macOS 照常走 NSH。
 pub fn restart() {
+    // Windows 的收尾在 `exit_now` 里（拉起新进程失败时留在原地，不该提前收尾）。
     #[cfg(target_os = "windows")]
     platform::restart();
     #[cfg(not(target_os = "windows"))]
-    nsh_core::element::desktop::restart();
+    {
+        before_exit();
+        nsh_core::element::desktop::restart();
+    }
 }
 
 /// 把空闲内存还给系统（隐藏到托盘后调用）：界面拆掉释放的堆页

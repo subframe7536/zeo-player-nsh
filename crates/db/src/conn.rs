@@ -237,6 +237,16 @@ pub fn later(f: impl FnOnce() + Send + 'static) {
         .send(Box::new(f));
 }
 
+/// 等写线程把此前排进 [`later`] 的任务都做完（退出前调；最多等 `timeout`）。
+/// 不能在写线程自己的任务里调（会等满超时）。返回是否按时做完。
+pub fn flush(timeout: Duration) -> bool {
+    let (tx, rx) = std::sync::mpsc::channel();
+    later(move || {
+        let _ = tx.send(());
+    });
+    rx.recv_timeout(timeout).is_ok()
+}
+
 /// 收缩 SQLite 的页缓存与预分配（隐藏到托盘时调）：还掉连接持有的
 /// 空闲页，真降提交内存。在写线程上做，不阻塞界面。
 pub fn shrink_memory() {

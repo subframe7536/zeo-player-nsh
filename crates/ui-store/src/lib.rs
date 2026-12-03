@@ -27,7 +27,6 @@ mod update;
 pub(crate) use std::cell::{Cell, RefCell};
 pub(crate) use std::collections::{BTreeSet, HashMap};
 pub(crate) use std::path::Path;
-pub(crate) use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) use std::sync::{Arc, mpsc};
 pub(crate) use std::time::{Duration, Instant};
 

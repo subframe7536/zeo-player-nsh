@@ -11,7 +11,7 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
-pub use conn::{later, shrink_memory};
+pub use conn::{flush, later, shrink_memory};
 pub use history::*;
 pub use meta::*;
 pub use state::*;

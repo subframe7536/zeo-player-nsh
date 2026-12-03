@@ -1,6 +1,50 @@
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use super::*;
+
+/// 高频配置改动的落盘防抖（[`LibraryStore::save_soon`]）。
+pub const SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
+
+/// 常驻保存线程：`due` 是下一次该写盘的时刻（`None` = 没有排着的保存）。
+struct Saver {
+    due: Mutex<Option<Instant>>,
+    wake: Condvar,
+}
+
+fn saver() -> &'static Saver {
+    static SAVER: OnceLock<Saver> = OnceLock::new();
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    let this = SAVER.get_or_init(|| Saver {
+        due: Mutex::new(None),
+        wake: Condvar::new(),
+    });
+    STARTED.call_once(|| {
+        let _ = std::thread::Builder::new()
+            .name("zeo-player-config-save".into())
+            .spawn(|| {
+                let saver = saver();
+                let mut due = saver.due.lock().unwrap();
+                loop {
+                    match *due {
+                        None => due = saver.wake.wait(due).unwrap(),
+                        Some(at) => {
+                            let now = Instant::now();
+                            if now < at {
+                                due = saver.wake.wait_timeout(due, at - now).unwrap().0;
+                            } else {
+                                *due = None;
+                                drop(due);
+                                library_store().save();
+                                due = saver.due.lock().unwrap();
+                            }
+                        }
+                    }
+                }
+            });
+    });
+    this
+}
 
 impl LibraryStore {
     /// 配置的共享快照（`Arc` 克隆只加引用计数；设置写入才换新）。
@@ -244,6 +288,23 @@ impl LibraryStore {
     /// 把当前内存配置写回 `library.json`（防抖写盘的收尾用）。
     pub fn save(&self) {
         self.save_config(&self.config());
+    }
+
+    /// 防抖落盘：内存配置已改（窗口位置、均衡器拖动这类高频改动），
+    /// [`SAVE_DEBOUNCE`] 内没有新的改动才在常驻保存线程上写一次
+    /// `library.json`；连续改动不断顺延，不为每次改动起线程。退出前由
+    /// [`Self::flush_pending`] 补写。
+    pub fn save_soon(&self) {
+        let saver = saver();
+        *saver.due.lock().unwrap() = Some(Instant::now() + SAVE_DEBOUNCE);
+        saver.wake.notify_one();
+    }
+
+    /// 有排着的防抖保存就立即同步写掉（退出前调）。
+    pub fn flush_pending(&self) {
+        if saver().due.lock().unwrap().take().is_some() {
+            self.save();
+        }
     }
 
     pub fn close_action(&self) -> CloseAction {

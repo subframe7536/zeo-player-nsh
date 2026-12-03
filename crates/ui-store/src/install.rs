@@ -40,6 +40,14 @@ pub fn shown_playing() -> bool {
     })
 }
 
+/// 退出前收尾（`zeo_shell::set_before_exit` 注入，在退出路径上同步跑）：
+/// 写掉排着的防抖配置，补写当前播放位置，再等数据库写线程清空（最多 2 秒）。
+fn flush_before_exit() {
+    library_store().flush_pending();
+    player().remember_now();
+    let _ = zeo_db::flush(Duration::from_secs(2));
+}
+
 /// 建立状态并启动轮询；在窗口内容里调用（`win` 是那个用户窗口的
 /// `current_window()`——窗口模型 v2 里 `main_window()` 只是不可见的
 /// 应用宿主，拿它发窗口请求都是空转）。
@@ -264,6 +272,8 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
     // `reveal_when_ready` 显示，用户看不到跳变。没东西可还原就不藏：
     // 开了又藏再开反而闪一下。
     zeo_shell::set_main_window(win.clone());
+    // 退出前收尾：防抖中的配置（窗口位置、均衡器）与最新播放进度落盘。
+    zeo_shell::set_before_exit(flush_before_exit);
     let saved = library_store()
         .remember_frame()
         .then(|| library_store().window_placement())
@@ -295,16 +305,9 @@ pub fn install(win: nsh_core::element::desktop::WindowRef) -> Store {
             }
             if zeo_shell::remembered() && library_store().set_window_placement_mem(state.placement)
             {
-                // 400ms 防抖异步落盘，避免拖拽/缩放窗口时在 UI 线程高频同步写 library.json。
-                use std::sync::atomic::{AtomicU64, Ordering};
-                static PLACEMENT_GEN: AtomicU64 = AtomicU64::new(0);
-                let seq = PLACEMENT_GEN.fetch_add(1, Ordering::Relaxed) + 1;
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(400));
-                    if PLACEMENT_GEN.load(Ordering::Relaxed) == seq {
-                        library_store().save();
-                    }
-                });
+                // 拖动 / 缩放窗口时每帧都报：只改内存，落盘交给常驻保存线程
+                // 防抖（停下 1 秒后写一次，退出前补写），不每帧起线程。
+                library_store().save_soon();
             }
         }
     });

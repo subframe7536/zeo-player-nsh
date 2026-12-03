@@ -546,3 +546,17 @@ fn tag_history_roundtrip_retention_and_follow() {
     assert_eq!(batches.len(), KEEP_BATCHES);
     assert_eq!(batches[0].summary, format!("b{}", KEEP_BATCHES + 4));
 }
+
+/// `flush` 等写线程把之前排进去的任务做完（退出前补写靠它）。
+#[test]
+fn flush_waits_for_queued_jobs() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let done = Arc::new(AtomicBool::new(false));
+    let flag = done.clone();
+    crate::later(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        flag.store(true, Ordering::SeqCst);
+    });
+    assert!(crate::flush(std::time::Duration::from_secs(2)));
+    assert!(done.load(Ordering::SeqCst));
+}

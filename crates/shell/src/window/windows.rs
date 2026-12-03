@@ -119,9 +119,11 @@ pub(crate) fn restart() {
 /// NSH 0.3.0 在 UI 线程退出时由线程局部析构释放 D3D / D2D 设备。Windows
 /// 在持有加载器锁时运行这些析构，部分显卡驱动（Intel `igd10umt64xe`）
 /// 释放设备时要等自己的工作线程退出，而那个线程退出又要加载器锁，进程
-/// 就停在那里：窗口没了，进程不退。这里不走那条路径。应用数据都在改动时
-/// 写盘，退出时没有要收尾的东西。
+/// 就停在那里：窗口没了，进程不退。这里不走那条路径。结束前先跑一次
+/// 退出收尾（防抖中的配置与最新播放进度落盘；`quit` 已跑过则跳过）——
+/// `TerminateProcess` 会直接掐掉写盘线程。
 pub(crate) fn exit_now() {
+    super::before_exit();
     // SAFETY: 结束本进程；不运行线程局部析构与 DLL 卸载回调。
     unsafe { TerminateProcess(GetCurrentProcess(), 0) };
 }

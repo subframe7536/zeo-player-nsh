@@ -28,6 +28,7 @@ pub(crate) fn hwnd() -> Option<u64> {
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use zeo_db::LastPlayed;
 use zeo_library::config::library_store;
@@ -49,6 +50,38 @@ struct Memory {
     last: Option<LastPlayed>,
     playing: bool,
     queue: Option<Arc<Vec<String>>>,
+    /// 上次写 `last` 的时刻：播放中按它推算「正常走到哪」，区分跳转与自然前进。
+    saved_at: Option<Instant>,
+}
+
+/// 播放中进度的定期保存间隔（换曲 / 播放暂停 / 跳转 / 队列变化立即写）。
+const REMEMBER_EVERY: Duration = Duration::from_secs(10);
+/// 位置与按时间推算的位置相差超过它就算跳转（seek），立即写。
+const SEEK_JUMP_SECS: f64 = 2.0;
+
+/// 进度要不要写：换曲、播放 / 暂停切换、跳转立即写；播放中自然前进每
+/// [`REMEMBER_EVERY`] 写一次；暂停中位置不动不写。
+fn progress_moved(
+    old: Option<&LastPlayed>,
+    was_playing: bool,
+    saved_at: Option<Instant>,
+    path: &str,
+    time: f64,
+    playing: bool,
+    now: Instant,
+) -> bool {
+    let (Some(old), Some(saved_at)) = (old, saved_at) else {
+        return true;
+    };
+    if old.path != path || was_playing != playing {
+        return true;
+    }
+    let elapsed = now.saturating_duration_since(saved_at);
+    let expected = if playing { elapsed.as_secs_f64() } else { 0.0 };
+    if (time - old.time - expected).abs() >= SEEK_JUMP_SECS {
+        return true;
+    }
+    playing && elapsed >= REMEMBER_EVERY && time != old.time
 }
 
 impl Player {
@@ -127,21 +160,41 @@ impl Player {
     }
 
     /// 记下播放状态（曲目、位置、队列），下次启动由 [`Self::restore_last`]
-    /// 恢复。界面轮询时传入快照；换曲、播放 / 暂停、位置变了 2 秒以上或
-    /// 队列变了才写（数据库写线程）。退出时不另外保存，最多丢 2 秒进度。
+    /// 恢复。界面轮询（100 ms）时传入快照；换曲、播放 / 暂停、跳转或队列
+    /// 变了立即写，播放中自然前进每 10 秒写一次（数据库写线程）。退出时
+    /// 由 [`Self::remember_now`] 补写最新位置。
     pub fn remember(&self, snap: &Snapshot) {
+        self.remember_inner(snap, false);
+    }
+
+    /// 退出前补写：不管间隔，把当前位置（和变了的队列）排进数据库写线程；
+    /// 调用方随后 `zeo_db::flush` 等它落盘。
+    pub fn remember_now(&self) {
+        self.remember_inner(&self.state(), true);
+    }
+
+    fn remember_inner(&self, snap: &Snapshot, force: bool) {
         let Some(path) = snap.track.path.as_deref() else {
             return;
         };
         if snap.is_loading {
             return;
         }
+        let now = Instant::now();
         let mut memory = self.memory.lock().unwrap();
-        let moved = memory.playing != snap.is_playing
-            || memory
+        let moved = progress_moved(
+            memory.last.as_ref(),
+            memory.playing,
+            memory.saved_at,
+            path,
+            snap.current_time,
+            snap.is_playing,
+            now,
+        ) || (force
+            && memory
                 .last
                 .as_ref()
-                .is_none_or(|old| old.path != path || (old.time - snap.current_time).abs() >= 2.0);
+                .is_none_or(|old| old.path != path || old.time != snap.current_time));
         let queue = (!memory
             .queue
             .as_ref()
@@ -157,6 +210,7 @@ impl Player {
         if moved {
             memory.last = Some(last.clone());
             memory.playing = snap.is_playing;
+            memory.saved_at = Some(now);
         }
         if let Some(queue) = &queue {
             memory.queue = Some(queue.clone());
@@ -466,4 +520,109 @@ fn load_lyrics(
         },
         LyricsSource::None,
     ))
+}
+
+#[cfg(test)]
+mod remember_tests {
+    use super::*;
+
+    fn last(path: &str, time: f64) -> LastPlayed {
+        LastPlayed {
+            path: path.to_owned(),
+            time,
+        }
+    }
+
+    #[test]
+    fn progress_is_throttled_but_actions_save_immediately() {
+        let t0 = Instant::now();
+        let at = |secs: u64| t0 + Duration::from_secs(secs);
+        let old = last("a.flac", 30.0);
+        // 首次 / 换曲 / 播放暂停切换：立即写。
+        assert!(progress_moved(None, true, None, "a.flac", 30.0, true, t0));
+        assert!(progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "b.flac",
+            0.0,
+            true,
+            at(1)
+        ));
+        assert!(progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            31.0,
+            false,
+            at(1)
+        ));
+        // 播放中自然前进：10 秒内不写，满 10 秒写。
+        assert!(!progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            35.0,
+            true,
+            at(5)
+        ));
+        assert!(!progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            39.5,
+            true,
+            at(9)
+        ));
+        assert!(progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            40.0,
+            true,
+            at(10)
+        ));
+        // 跳转（与推算位置差 ≥ 2 秒）：立即写，前后都算。
+        assert!(progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            90.0,
+            true,
+            at(3)
+        ));
+        assert!(progress_moved(
+            Some(&old),
+            true,
+            Some(t0),
+            "a.flac",
+            5.0,
+            true,
+            at(3)
+        ));
+        // 暂停中：位置不动不写（多久都不写），暂停时拖动进度写。
+        assert!(!progress_moved(
+            Some(&old),
+            false,
+            Some(t0),
+            "a.flac",
+            30.0,
+            false,
+            at(60)
+        ));
+        assert!(progress_moved(
+            Some(&old),
+            false,
+            Some(t0),
+            "a.flac",
+            12.0,
+            false,
+            at(1)
+        ));
+    }
 }
