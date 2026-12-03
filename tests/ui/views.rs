@@ -145,6 +145,23 @@ fn edit_info_dialog_opens_with_current_tags() {
         Some("Rock, Indie, Dream Pop"),
         "combobox 的无障碍值应报已选标题（新增的 r 不在 items 里被略过）"
     );
+    // 改过的字段标「已修改」（文案统一，不再有「封面已修改」之类），
+    // 徽章尾部的还原按钮把这一项退回原值。
+    app.wait_for("text:已修改").unwrap();
+    app.press("label:还原标签").unwrap();
+    app.wait_for("text:流派：Rock; Indie; Dream Pop").unwrap();
+    app.wait_for_gone("text:已修改", Duration::from_secs(2))
+        .unwrap();
+    app.type_text("label:专辑", "改").unwrap();
+    app.wait_for("label:还原专辑").unwrap();
+    app.press("label:还原专辑").unwrap();
+    app.wait_for_gone("label:还原专辑", Duration::from_secs(2))
+        .unwrap();
+    assert_eq!(
+        app.screen().input_text("label:专辑").unwrap(),
+        Some("测试专辑"),
+        "还原后专辑应回到原值"
+    );
     // 文件卡片：更换 / 删除封面按钮与「保存到」目标下拉都在（语料有
     // sine.png 同名图片，默认写它）；歌词默认写同名 .lrc（语料有
     // sine.lrc），多行输入预填文件内容——都在同一个滚动表单里，不用切栏。

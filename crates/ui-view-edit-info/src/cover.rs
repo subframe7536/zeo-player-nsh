@@ -144,7 +144,9 @@ pub(crate) fn file_card(draft: Signal<TagDraft>) -> View {
                         )
                         .child(when(
                             move || draft.with(cover_dirty),
-                            || modified_badge("封面已修改"),
+                            move || {
+                                modified_badge(draft, "封面", move || draft.update(reset_cover))
+                            },
                         )),
                 )
                 .child(

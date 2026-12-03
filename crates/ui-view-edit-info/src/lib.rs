@@ -145,7 +145,7 @@ pub fn edit_info_dialog() -> AnyElement {
                         .child(match_card(draft, form_gen, lyrics_gen))
                         .child(dynamic(move || {
                             let _ = form_gen.get();
-                            fields(draft).into_element()
+                            fields(draft, form_gen).into_element()
                         }))
                         .child(lyrics_block(draft, lyrics_gen))
                         .child(comment_block(draft, form_gen)),

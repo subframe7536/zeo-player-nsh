@@ -25,6 +25,39 @@ pub(crate) fn lyrics_dirty(d: &TagDraft) -> bool {
     }
 }
 
+/// 把 `fields` 还原成打开时的原值（徽章上的单项还原）。
+pub(crate) fn reset_fields(d: &mut TagDraft, fields: &[TagField]) {
+    for f in fields {
+        match d.original.get(f) {
+            Some(v) => d.values.insert(*f, v.clone()),
+            None => d.values.remove(f),
+        };
+    }
+    d.error = None;
+}
+
+/// 还原当前选中封面目标的改动（另一目标的草稿不动）。
+pub(crate) fn reset_cover(d: &mut TagDraft) {
+    if d.cover_target {
+        d.cover_file = None;
+        d.cover_file_src = None;
+    } else {
+        d.cover = None;
+        d.cover_src = None;
+    }
+    d.error = None;
+}
+
+/// 还原当前选中歌词目标的改动（另一目标的草稿不动）。
+pub(crate) fn reset_lyrics(d: &mut TagDraft) {
+    if d.lrc_target {
+        d.lrc_text = d.lrc_original.clone();
+        d.error = None;
+    } else {
+        reset_fields(d, &[TagField::Lyrics]);
+    }
+}
+
 /// 草稿里是否有任意一项相对原值发生改动（用于控制「重置」按钮可用态）。
 pub(crate) fn has_any_edits(d: &TagDraft) -> bool {
     d.cover.is_some()

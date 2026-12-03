@@ -44,7 +44,12 @@ pub(crate) fn lyrics_block(draft: Signal<TagDraft>, remount: Signal<u32>) -> Vie
                         )
                         .child(when(
                             move || draft.with(lyrics_dirty),
-                            || modified_badge("已修改"),
+                            move || {
+                                modified_badge(draft, "歌词", move || {
+                                    draft.update(reset_lyrics);
+                                    remount.update(|r| *r += 1);
+                                })
+                            },
                         )),
                 )
                 .child(
