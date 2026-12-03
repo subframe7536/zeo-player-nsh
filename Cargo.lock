@@ -6651,6 +6651,7 @@ dependencies = [
  "nsh-updater",
  "serde_json",
  "ureq",
+ "zeo-types",
 ]
 
 [[package]]

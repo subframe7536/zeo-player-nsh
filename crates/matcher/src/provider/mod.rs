@@ -24,22 +24,12 @@ pub trait MetadataProvider: Send + Sync {
     fn fetch_lyric(&self, candidate: &MatchCandidate) -> Result<Option<String>, String>;
 }
 
-/// 构造统一超时策略的 `ureq::Agent`（连接 5s，总超时 10s），按当前代理配置决定代理策略。
+/// 构造统一超时策略的 `ureq::Agent`（连接 5s，总超时 10s）。
 pub fn build_agent() -> ureq::Agent {
-    build_agent_with_proxy(&zeo_types::prefs::proxy_config())
-}
-
-/// 按指定代理配置构造 `ureq::Agent`（连接 5s，总超时 10s）。
-pub fn build_agent_with_proxy(proxy: &zeo_types::net::ProxyConfig) -> ureq::Agent {
-    let proxy_opt = zeo_types::net::resolve_proxy_url(proxy)
-        .ok()
-        .flatten()
-        .and_then(|url| ureq::Proxy::new(&url).ok());
     let cfg = ureq::config::Config::builder()
         .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(10)))
         .http_status_as_error(false)
-        .proxy(proxy_opt)
         .build();
     ureq::Agent::new_with_config(cfg)
 }

@@ -81,10 +81,10 @@ pub struct LibraryConfig {
     /// 启动时自动检查更新（「关于」页可关）。
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
-    /// 自定义更新地址（完整 GitHub 镜像前缀，后接 `<user>/<repo>/...`；`None` = 官方 GitHub）。
+    /// 自定义更新地址（完整 GitHub 镜像前缀，不带末尾 `/`，后接 `/<user>/<repo>/...`；`None` = 官方 GitHub）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_mirror: Option<String>,
-    /// 网络代理设置（系统代理 / 自定义 / 直连；应用更新与在线元数据匹配共用）。
+    /// 应用更新的网络代理设置（系统代理 / 自定义 / 直连；只用于更新检查与下载）。
     #[serde(default)]
     pub proxy: crate::net::ProxyConfig,
     /// 播放统计：听过整首的该百分比算一次播放（0 = 不用此条件）。

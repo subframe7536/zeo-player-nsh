@@ -158,12 +158,6 @@ pub(crate) const SECTIONS: &[Section] = &[
         build: other::ffmpeg_section,
     },
     Section {
-        pane: Pane::Other,
-        title: "代理服务器",
-        keys: "代理 proxy 服务器 网络 http https socks5 系统代理 自定义 直连",
-        build: other::proxy_section,
-    },
-    Section {
         pane: Pane::Appearance,
         title: "外观",
         keys: "浅色 深色 系统 主题 颜色 跟随",
@@ -198,6 +192,12 @@ pub(crate) const SECTIONS: &[Section] = &[
         title: "应用更新",
         keys: "更新 检查更新 升级 新版本 下载 安装 重启 自动检查 更新地址 镜像 mirror github",
         build: about::update_section,
+    },
+    Section {
+        pane: Pane::About,
+        title: "代理服务器",
+        keys: "代理 proxy 服务器 网络 http https socks5 系统代理 自定义 直连 更新 下载",
+        build: about::proxy_section,
     },
     Section {
         pane: Pane::About,

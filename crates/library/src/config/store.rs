@@ -166,11 +166,10 @@ impl LibraryStore {
         self.update_config(|c| c.update_mirror = mirror);
     }
 
-    /// 网络代理设置（持久化并同步到运行期 prefs 镜像）。
+    /// 应用更新用的网络代理设置（持久化）。
     pub fn set_proxy(&self, proxy: ProxyConfig) {
         let proxy = proxy.normalized();
-        self.update_config(|c| c.proxy = proxy.clone());
-        zeo_types::prefs::sync_proxy_config(proxy);
+        self.update_config(|c| c.proxy = proxy);
     }
 
     /// 欢迎指南已看过 / 已跳过（持久化）。

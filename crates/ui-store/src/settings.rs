@@ -216,10 +216,9 @@ pub fn set_ffmpeg_path(path: Option<String>) {
     std::thread::spawn(move || library_store().set_ffmpeg_path(path));
 }
 
-/// 网络代理设置（立即同步运行期镜像并后台落盘）。
+/// 应用更新用的网络代理设置（立即生效并后台落盘；只有更新检查 / 下载读它）。
 pub fn set_proxy(proxy: zeo_types::config::ProxyConfig) {
     let proxy = proxy.normalized();
-    zeo_types::prefs::sync_proxy_config(proxy.clone());
     update_config(|c| c.proxy = proxy.clone());
     std::thread::spawn(move || library_store().set_proxy(proxy));
 }

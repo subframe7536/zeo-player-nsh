@@ -26,6 +26,26 @@ pub(crate) fn settings_catalog_finds_waveform_toggle() {
 }
 
 #[test]
+pub(crate) fn mirror_preview_strips_trailing_slash() {
+    use crate::about::mirror_preview;
+
+    assert_eq!(mirror_preview("  "), None);
+    assert_eq!(mirror_preview("mirror.example.com"), None);
+    assert_eq!(
+        mirror_preview("https://gh-proxy.com/https://github.com/").as_deref(),
+        Some(
+            "https://gh-proxy.com/https://github.com/subframe7536/zeo-player-nsh/releases/latest/download/latest.json"
+        )
+    );
+    assert_eq!(
+        mirror_preview("https://mirror.example.com///").as_deref(),
+        Some(
+            "https://mirror.example.com/subframe7536/zeo-player-nsh/releases/latest/download/latest.json"
+        )
+    );
+}
+
+#[test]
 pub(crate) fn settings_catalog_finds_update_mirror_and_proxy() {
     use crate::{Pane, SECTIONS, pane_hits, section_hits};
 
@@ -37,11 +57,11 @@ pub(crate) fn settings_catalog_finds_update_mirror_and_proxy() {
             .any(|s| s.pane == Pane::About && section_hits("mirror", s))
     );
 
-    assert!(pane_hits("代理", Pane::Other));
-    assert!(pane_hits("socks5", Pane::Other));
+    assert!(pane_hits("代理", Pane::About));
+    assert!(pane_hits("socks5", Pane::About));
     assert!(
         SECTIONS
             .iter()
-            .any(|s| s.pane == Pane::Other && s.title == "代理服务器" && section_hits("proxy", s))
+            .any(|s| s.pane == Pane::About && s.title == "代理服务器" && section_hits("proxy", s))
     );
 }

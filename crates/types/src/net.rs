@@ -15,7 +15,7 @@ pub enum ProxyMode {
     Direct,
 }
 
-/// 网络代理配置（应用更新与在线元数据匹配共用）。
+/// 网络代理配置（只用于应用更新的检查与下载）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyConfig {
     /// 代理模式（系统 / 自定义 / 直连）。
@@ -173,15 +173,8 @@ fn detect_os_proxy() -> Option<String> {
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
     let mut hkey: HKEY = std::ptr::null_mut();
     // SAFETY: Win32 注册表只读查询，句柄在函数退出前通过 RegCloseKey 释放。
-    let open_status = unsafe {
-        RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            subkey.as_ptr(),
-            0,
-            KEY_READ,
-            &mut hkey,
-        )
-    };
+    let open_status =
+        unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
     if open_status != 0 {
         return None;
     }
@@ -428,7 +421,10 @@ mod tests {
             Some("socks5://127.0.0.1:1080")
         );
 
-        assert_eq!(parse_macos_scutil_proxy("<dictionary> { HTTPEnable : 0 }"), None);
+        assert_eq!(
+            parse_macos_scutil_proxy("<dictionary> { HTTPEnable : 0 }"),
+            None
+        );
     }
 
     #[test]
@@ -438,8 +434,10 @@ mod tests {
             Some("http://127.0.0.1:7890")
         );
         assert_eq!(
-            parse_windows_proxy_server("http=127.0.0.1:7890;https=127.0.0.1:7899;socks=127.0.0.1:7891")
-                .as_deref(),
+            parse_windows_proxy_server(
+                "http=127.0.0.1:7890;https=127.0.0.1:7899;socks=127.0.0.1:7891"
+            )
+            .as_deref(),
             Some("http://127.0.0.1:7899")
         );
         assert_eq!(

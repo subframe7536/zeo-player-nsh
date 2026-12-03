@@ -79,7 +79,9 @@ pub fn rewrite_github_url(url: &str, mirror: Option<&str>) -> String {
 pub fn build_agent(proxy: &ProxyConfig) -> Result<ureq::Agent, String> {
     let resolved = resolve_proxy_url(proxy)?;
     let proxy_opt = match resolved {
-        Some(url) => Some(ureq::Proxy::new(&url).map_err(|e| format!("代理配置无效（{url}）：{e}"))?),
+        Some(url) => {
+            Some(ureq::Proxy::new(&url).map_err(|e| format!("代理配置无效（{url}）：{e}"))?)
+        }
         None => None,
     };
     let cfg = ureq::config::Config::builder()
@@ -197,7 +199,10 @@ pub fn remove_leftovers() {
 }
 
 /// ureq 3 的 GET（跟随重定向：GitHub 的 release asset 在另一台主机）。
-fn get_response(agent: &ureq::Agent, url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
+fn get_response(
+    agent: &ureq::Agent,
+    url: &str,
+) -> Result<ureq::http::Response<ureq::Body>, String> {
     let response = agent
         .get(url)
         .call()
@@ -222,7 +227,8 @@ mod tests {
 
     #[test]
     fn rewrite_github_url_handles_mirrors() {
-        let src = "https://github.com/subframe7536/zeo-player-nsh/releases/latest/download/latest.json";
+        let src =
+            "https://github.com/subframe7536/zeo-player-nsh/releases/latest/download/latest.json";
         assert_eq!(rewrite_github_url(src, None), src);
         assert_eq!(rewrite_github_url(src, Some("   ")), src);
         assert_eq!(

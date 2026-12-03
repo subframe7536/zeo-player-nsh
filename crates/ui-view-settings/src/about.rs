@@ -171,7 +171,8 @@ pub(crate) fn update_section() -> View {
     section.child(update_mirror_block())
 }
 
-/// 自定义更新地址（完整 GitHub 镜像前缀，后面接 `<user>/<repo>/...`）。
+/// 自定义更新地址（完整 GitHub 镜像前缀，后面接 `/<user>/<repo>/...`）。
+/// 末尾多余的 `/` 提交时自动去掉；下方实时预览拼出来的完整地址。
 fn update_mirror_block() -> View {
     let s = store();
     let current = move || {
@@ -216,7 +217,7 @@ fn update_mirror_block() -> View {
         .flex_1()
         .min_w(px(200.0))
         .label("更新地址")
-        .placeholder("https://github.com/")
+        .placeholder("https://github.com")
         .value(move || draft.get())
         .on_change(move |t: &str| {
             draft.set(t.to_owned());
@@ -240,7 +241,7 @@ fn update_mirror_block() -> View {
                         .text_color(fg()),
                 )
                 .child(
-                    text("留空使用官方 GitHub；自定义镜像请填写完整前缀，其后自动拼接 <user>/<repo>/...。")
+                    text("留空使用官方 GitHub；自定义镜像请填写完整前缀（末尾的 / 会自动去掉），请求时拼成 <前缀>/<user>/<repo>/...。")
                         .text_size(px(12.0))
                         .text_color(muted_fg()),
                 ),
@@ -257,13 +258,199 @@ fn update_mirror_block() -> View {
                 ),
         )
         .child(dynamic(move || {
-            error.get().map(|msg| {
-                text(msg)
+            if let Some(msg) = error.get() {
+                return Some(
+                    text(msg)
+                        .text_size(px(12.0))
+                        .line_height(px(12.0))
+                        .text_color(like_red()),
+                );
+            }
+            // 预览：按输入实时拼出更新清单的实际地址（非法输入不预览）。
+            let preview = draft.with(|d| mirror_preview(d))?;
+            Some(
+                text(format!("示例：{preview}"))
+                    .number_of_lines(1)
                     .text_size(px(12.0))
                     .line_height(px(12.0))
-                    .text_color(like_red())
-            })
+                    .text_color(muted_fg()),
+            )
         }))
+}
+
+/// 镜像前缀拼上本项目路径后的更新清单地址；空 / 非法输入返回 `None`。
+pub(crate) fn mirror_preview(raw: &str) -> Option<String> {
+    let base = zeo_types::net::validate_update_mirror(raw).ok().flatten()?;
+    let repo = REPO.strip_prefix("https://github.com/").unwrap_or(REPO);
+    Some(format!(
+        "{base}/{repo}/releases/latest/download/latest.json"
+    ))
+}
+
+/// 代理服务器：仅用于应用更新（检查、下载）——系统代理 / 自定义 / 直连；
+/// 在线元数据匹配不走这里的设置。
+pub(crate) fn proxy_section() -> View {
+    use zeo_types::config::{ProxyConfig, ProxyMode};
+    use zeo_ui_components::form::{SelectOption, select};
+
+    let s = store();
+    let current_cfg = move || s.library.with(|l| l.config.proxy.clone());
+    let current_mode = move || s.library.with(|l| l.config.proxy.mode);
+    let current_url = move || s.library.with(|l| l.config.proxy.url.clone());
+
+    let draft = signal(untracked(current_url));
+    let saved_url = computed(current_url);
+    effect(move || draft.set(saved_url.get()));
+    let error = signal(Option::<String>::None);
+
+    // 系统代理探测结果：None = 检测中；Some(opt) = 检测完成。
+    let detected = signal(Option::<Option<String>>::None);
+    let detect = move || {
+        detected.set(None);
+        spawn(async move {
+            let res = blocking(zeo_types::net::detect_system_proxy)
+                .await
+                .unwrap_or(None);
+            detected.set(Some(res));
+        });
+    };
+    detect();
+
+    const OPTIONS: &[(ProxyMode, &str)] = &[
+        (ProxyMode::System, "系统代理"),
+        (ProxyMode::Custom, "自定义"),
+        (ProxyMode::Direct, "直连"),
+    ];
+    let mode_label = move || {
+        let mode = current_mode();
+        OPTIONS
+            .iter()
+            .find(|(m, _)| *m == mode)
+            .map_or("系统代理", |(_, label)| *label)
+            .to_owned()
+    };
+    let options = OPTIONS
+        .iter()
+        .map(|&(mode, label)| {
+            SelectOption::new(label, move || {
+                error.set(None);
+                let mut cfg = untracked(current_cfg);
+                if cfg.mode != mode {
+                    cfg.mode = mode;
+                    zeo_ui_store::set_proxy(cfg);
+                    if mode == ProxyMode::System {
+                        detect();
+                    }
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+    let mode_select = select(mode_label, "代理模式", options, 120.0);
+
+    let owner = Owner::current();
+    let commit_url = move || {
+        if !owner.is_live() {
+            return;
+        }
+        let raw = draft.get();
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            error.set(None);
+            if !raw.is_empty() {
+                draft.set(String::new());
+            }
+            if !untracked(current_url).is_empty() {
+                zeo_ui_store::set_proxy(ProxyConfig {
+                    mode: ProxyMode::Custom,
+                    url: String::new(),
+                });
+            }
+            return;
+        }
+        match zeo_types::net::validate_proxy_url(trimmed) {
+            Ok(normalized) => {
+                error.set(None);
+                if normalized != raw {
+                    draft.set(normalized.clone());
+                }
+                if normalized != untracked(current_url)
+                    || untracked(current_mode) != ProxyMode::Custom
+                {
+                    zeo_ui_store::set_proxy(ProxyConfig {
+                        mode: ProxyMode::Custom,
+                        url: normalized,
+                    });
+                }
+            }
+            Err(msg) => {
+                error.set(Some(msg));
+            }
+        }
+    };
+
+    setting_section(
+        "代理服务器",
+        "仅用于应用更新的检查与下载。支持跟随系统代理、自定义代理或直连。",
+        Some(mode_select),
+    )
+    .child(dynamic(move || match current_mode() {
+        ProxyMode::System => {
+            let status_line = text(move || match detected.get() {
+                None => "正在检测系统代理…".to_owned(),
+                Some(Some(url)) => format!("当前系统代理：{url}"),
+                Some(None) => "未检测到系统代理，将直接连接。".to_owned(),
+            })
+            .text_size(px(12.0))
+            .text_color(muted_fg());
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(view().flex_1().child(status_line))
+                .child(text_button(
+                    Variant::Outline,
+                    Size::Sm,
+                    None,
+                    "重新检测",
+                    detect,
+                ))
+                .into_element()
+        }
+        ProxyMode::Custom => {
+            let field = zeo_ui_components::input::text_input(true)
+                .w_full()
+                .label("代理服务器地址")
+                .placeholder("http://127.0.0.1:7890 或 socks5://127.0.0.1:7891")
+                .value(move || draft.get())
+                .on_change(move |t: &str| {
+                    draft.set(t.to_owned());
+                    if error.get_untracked().is_some() {
+                        error.set(None);
+                    }
+                })
+                .on_submit(move |_: &str| commit_url())
+                .on_blur(move || commit_url());
+            view()
+                .gap(px(6.0))
+                .child(field)
+                .child(dynamic(move || match error.get() {
+                    Some(msg) => text(msg)
+                        .text_size(px(12.0))
+                        .line_height(px(12.0))
+                        .text_color(like_red())
+                        .into_element(),
+                    None => text("支持 http://、https://、socks5://；省略协议时默认按 http:// 处理，留空则直连。")
+                        .text_size(px(12.0))
+                        .text_color(muted_fg())
+                        .into_element(),
+                }))
+                .into_element()
+        }
+        ProxyMode::Direct => text("应用更新不使用代理，直接连接。")
+            .text_size(px(12.0))
+            .text_color(muted_fg())
+            .into_element(),
+    }))
 }
 
 /// 「发现新版本」弹窗：启动自动检查到更新时弹出（「关于」页手动检查
