@@ -460,6 +460,15 @@ export function bindMetadataEvents(container) {
     }
   });
 
+  // 「显示列」弹层：点击弹层与触发按钮之外的任意位置收起。
+  // 用 click 而非 pointerdown，避免在点击行之前重建 DOM 吞掉行选择；
+  // 弹层内点击触发重渲染后 target 已脱离文档，但其祖先链仍保留，closest 依然命中。
+  document.addEventListener("click", (e) => {
+    if (!state.metaColSelectorOpen || e.target.closest(".z-col-selector-wrap")) return;
+    state.metaColSelectorOpen = false;
+    emit("meta-cols");
+  });
+
   container.addEventListener("click", (e) => {
     if (e.target.closest("[data-meta-resize]")) return;
 

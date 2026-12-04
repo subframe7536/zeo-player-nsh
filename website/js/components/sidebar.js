@@ -111,11 +111,7 @@ export function bindSidebarEvents(rootEl) {
     if (!actionEl) return;
     const action = actionEl.dataset.action;
     if (action === "sidebar-search") {
-      navigate("metadata");
-      setTimeout(() => {
-        const input = document.querySelector(".z-meta-filter-input");
-        if (input) input.focus();
-      }, 30);
+      showToast("全局搜索：桌面端按 ⌘K / Ctrl+K 快速检索曲目、专辑与艺术家");
     } else if (action === "open-settings") {
       showToast("点击页面右上角主题按钮可实时切换应用深浅色模式");
     } else if (action === "new-playlist" || action === "sidebar-section") {

@@ -4,7 +4,12 @@
  * 全屏播放浮层与轻量提示气泡，响应状态更新并做局部 patch。
  */
 
-import { bindPlayerBarEvents, patchPlayerBarTime, renderPlayerBar } from "./components/player-bar.js";
+import {
+  bindPlayerBarEvents,
+  patchPlayerBarTime,
+  patchPlayerBarVolume,
+  renderPlayerBar,
+} from "./components/player-bar.js";
 import { bindSidebarEvents, renderSidebar } from "./components/sidebar.js";
 import { closeFullPlayer, navigate, openFullPlayer, state, subscribe } from "./state.js";
 import { bindHomeEvents, renderHomeView } from "./views/home.js";
@@ -162,7 +167,13 @@ export function mountZeoApp(container, quickTabsEl) {
       return;
     }
 
-    if (reason === "volume" || reason === "queue") {
+    if (reason === "volume") {
+      patchPlayerBarVolume(barSlot);
+      if (state.fullOpen) syncNowPlayingOverlay(npOverlay, reason);
+      return;
+    }
+
+    if (reason === "queue") {
       renderBarSlot();
       if (state.fullOpen) syncNowPlayingOverlay(npOverlay, reason);
       return;

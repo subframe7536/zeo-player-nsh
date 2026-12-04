@@ -22,6 +22,15 @@ import {
   togglePlay,
 } from "../state.js";
 import { coverPlaceholder } from "./cover.js";
+import { patchSlider, renderSlider, startSliderDrag } from "./slider.js";
+
+export function volumeFrac() {
+  return state.muted ? 0 : state.volume;
+}
+
+export function volumeIcon(size) {
+  return iconSvg(volumeFrac() <= 0 ? "mute" : "volume", size);
+}
 
 function loopIconName() {
   if (state.loopMode === "single") return "repeatOne";
@@ -65,7 +74,7 @@ function renderQueuePopover() {
 export function renderPlayerBar() {
   const track = getTrack();
   const frac = track && track.duration > 0 ? Math.min(1, state.currentTime / track.duration) : 0;
-  const volFrac = state.muted ? 0 : state.volume;
+  const volFrac = volumeFrac();
   const loopActive = state.loopMode !== "list";
 
   return `
@@ -111,12 +120,7 @@ export function renderPlayerBar() {
 
           <div class="z-bar-progress">
             <span class="z-time" data-bar-cur>${formatTime(state.currentTime)}</span>
-            <div class="z-slider" data-slider="progress" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(frac * 100)}">
-              <div class="z-slider-track">
-                <div class="z-slider-fill" data-bar-fill style="width:${(frac * 100).toFixed(2)}%"></div>
-                <div class="z-slider-thumb" data-bar-thumb style="left:${(frac * 100).toFixed(2)}%"></div>
-              </div>
-            </div>
+            ${renderSlider({ frac, label: "播放进度", attrs: 'data-slider="progress"' })}
             <span class="z-time z-time-end" data-bar-dur>${formatTime(track?.duration || 0)}</span>
           </div>
         </div>
@@ -124,14 +128,9 @@ export function renderPlayerBar() {
         <div class="z-bar-right">
           <div class="z-bar-vol-wrap">
             <button type="button" class="z-icon-btn" data-bar-action="mute" title="静音" aria-label="静音">
-              ${iconSvg(volFrac <= 0 ? "mute" : "volume", 16)}
+              ${volumeIcon(16)}
             </button>
-            <div class="z-slider z-vol-slider" data-slider="volume" role="slider" aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(volFrac * 100)}">
-              <div class="z-slider-track">
-                <div class="z-slider-fill z-slider-fill-muted" style="width:${(volFrac * 100).toFixed(1)}%"></div>
-                <div class="z-slider-thumb" style="left:${(volFrac * 100).toFixed(1)}%"></div>
-              </div>
-            </div>
+            ${renderSlider({ frac: volFrac, label: "音量", attrs: 'data-slider="volume"', className: "z-vol-slider" })}
           </div>
 
           <div class="z-queue-anchor">
@@ -159,13 +158,16 @@ export function patchPlayerBarTime(rootEl) {
   const track = getTrack();
   if (!track) return;
   const frac = track.duration > 0 ? Math.min(1, state.currentTime / track.duration) : 0;
-  const pct = `${(frac * 100).toFixed(2)}%`;
   const curEl = rootEl.querySelector("[data-bar-cur]");
-  const fillEl = rootEl.querySelector("[data-bar-fill]");
-  const thumbEl = rootEl.querySelector("[data-bar-thumb]");
   if (curEl) curEl.textContent = formatTime(state.currentTime);
-  if (fillEl) fillEl.style.width = pct;
-  if (thumbEl) thumbEl.style.left = pct;
+  patchSlider(rootEl.querySelector('[data-slider="progress"]'), frac);
+}
+
+/** 音量变化只 patch 滑条与静音图标，拖动中的滑条节点保持不变 */
+export function patchPlayerBarVolume(rootEl) {
+  patchSlider(rootEl.querySelector('[data-slider="volume"]'), volumeFrac());
+  const muteBtn = rootEl.querySelector('[data-bar-action="mute"]');
+  if (muteBtn) muteBtn.innerHTML = volumeIcon(16);
 }
 
 export function bindPlayerBarEvents(rootEl) {
@@ -196,24 +198,13 @@ export function bindPlayerBarEvents(rootEl) {
   rootEl.addEventListener("pointerdown", (e) => {
     const slider = e.target.closest("[data-slider]");
     if (!slider) return;
-    const kind = slider.dataset.slider;
-    const updateFromClientX = (clientX) => {
-      const rect = slider.getBoundingClientRect();
-      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-      if (kind === "progress") {
-        const track = getTrack();
-        if (track) seekTo(frac * track.duration);
-      } else if (kind === "volume") {
-        setVolume(frac);
-      }
-    };
-    updateFromClientX(e.clientX);
-    const onMove = (ev) => updateFromClientX(ev.clientX);
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    if (slider.dataset.slider === "volume") {
+      startSliderDrag(e, slider, setVolume);
+      return;
+    }
+    startSliderDrag(e, slider, (frac) => {
+      const track = getTrack();
+      if (track) seekTo(frac * track.duration);
+    });
   });
 }

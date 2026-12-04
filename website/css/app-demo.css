@@ -526,6 +526,8 @@
   font-size: 13px;
   line-height: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: opacity 0.14s ease, transform 0.12s ease;
 }
@@ -566,7 +568,8 @@
 .z-icon-btn.z-icon-btn-fg { color: var(--z-fg); }
 .z-icon-btn.is-accent { color: var(--z-primary); }
 .z-icon-btn.is-active { background: var(--z-hover); color: var(--z-primary); }
-.z-icon-btn.z-like-btn { color: var(--z-like); }
+.z-icon-btn.z-like-btn,
+.z-icon-btn.z-like-btn:hover { color: var(--z-like); }
 .z-icon-btn-xs { width: 24px; height: 24px; border-radius: 6px; }
 
 /* --- 首页视图 ------------------------------------------------------------- */
@@ -640,6 +643,8 @@
   background: var(--z-primary-08);
 }
 
+.z-featured-cover-wrap { flex-shrink: 0; }
+
 .z-featured-cover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
@@ -660,6 +665,7 @@
   color: var(--z-muted-fg);
   font-size: 11px;
   line-height: 14px;
+  white-space: nowrap;
 }
 
 .z-featured-title {
@@ -678,7 +684,7 @@
 }
 
 .z-featured-rows {
-  width: 38%;
+  width: 32%;
   min-width: 220px;
   display: flex;
   flex-direction: column;
@@ -696,7 +702,6 @@
   gap: 10px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.12s ease;
 }
 
 .z-feat-row:hover { background: var(--z-hover); }
@@ -828,7 +833,6 @@
   align-items: center;
   gap: 12px;
   cursor: default;
-  transition: background-color 0.12s ease;
 }
 
 .z-track-row:hover { background: var(--z-hover); }
@@ -922,19 +926,20 @@
 }
 
 /* 曲目行爱心：与 crates/ui-components/src/tracks.rs 一致——未喜欢仅悬停行时显示，已喜欢常显 */
-.z-track-row .z-like-btn {
+.z-track-row .z-icon-btn.z-like-btn {
   opacity: 0;
-  color: var(--z-faint);
+  color: var(--z-fg);
+  transition: none;
+}
+
+.z-track-row .z-icon-btn.z-like-btn.is-liked {
+  color: var(--z-like);
 }
 
 .z-track-row:hover .z-like-btn,
-.z-track-row .z-like-btn:focus-visible {
-  opacity: 1;
-}
-
+.z-track-row .z-like-btn:focus-visible,
 .z-track-row .z-like-btn.is-liked {
   opacity: 1;
-  color: var(--z-primary);
 }
 
 /* --- 元数据页 ------------------------------------------------------------- */
@@ -1230,7 +1235,6 @@
 
 .z-mt-tr {
   cursor: pointer;
-  transition: background-color 0.1s ease;
 }
 
 .z-mt-tr:hover .z-mt-td {
@@ -1711,8 +1715,6 @@
   background: var(--z-fg);
 }
 
-.z-slider-fill-muted { background: var(--z-muted-fg); }
-
 .z-slider-thumb {
   position: absolute;
   top: 50%;
@@ -1724,7 +1726,8 @@
   transition: transform 0.12s ease;
 }
 
-.z-slider:hover .z-slider-thumb {
+.z-slider:hover .z-slider-thumb,
+.z-slider.is-dragging .z-slider-thumb {
   transform: translate(-50%, -50%) scale(1);
 }
 
@@ -2150,6 +2153,7 @@
 }
 
 .z-lyrics-mask {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -2182,12 +2186,28 @@
   gap: 6px;
   text-align: left;
   cursor: pointer;
-  filter: blur(var(--line-blur, 0px));
-  transition: filter 300ms ease-out, background-color 180ms ease;
+  transition: background-color 180ms ease;
 }
 
-.z-np-right:hover .z-lyric-line {
-  filter: blur(0px);
+/*
+ * 滚动视口的上下边缘模糊：叠在 scroller 上的 backdrop 模糊层，遮罩只露出上下边缘，
+ * 顶部模糊带窄（锚点在 35%，上方空间小），底部模糊带宽；与滚动位置、高亮行无关，
+ * 悬停歌词列时整体淡出。
+ */
+.z-lyrics-blur {
+  --edge-mask: linear-gradient(180deg, #000 0%, transparent 16%, transparent 56%, #000 100%);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: var(--edge-mask);
+  -webkit-mask-image: var(--edge-mask);
+  transition: opacity 300ms ease-out;
+}
+
+.z-np-right:hover .z-lyrics-blur {
+  opacity: 0;
 }
 
 .z-lyric-line:hover {
@@ -2273,10 +2293,50 @@
   .z-home-metrics { display: none; }
   .z-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .z-track-album, .z-th-album, .z-track-size, .z-th-size { display: none; }
-  .z-bar-left { flex: 0 1 152px; }
-  .z-bar-right { flex: 0 0 auto; }
-  .z-bar-right .z-bar-vol-wrap { display: none; }
   .z-meta-panel { display: none; }
+
+  /*
+   * 紧凑播放条（移动端迷你播放器）：封面 + 标题占满左侧，右侧只留 喜欢 / 播放 / 下一首 / 队列；
+   * 不显示进度条与时间（进度在全屏播放里查看），全屏入口由点击封面承担。
+   */
+  .z-bar-dock { left: 10px; right: 10px; bottom: 10px; }
+  .z-bar {
+    height: 62px;
+    padding: 0 8px 0 9px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  .z-bar-left { flex: 1 1 auto; gap: 10px; }
+  .z-bar-cover-btn .z-bar-cover { width: 42px !important; height: 42px !important; }
+  .z-bar-center { flex: 0 0 auto; }
+  .z-bar-controls { gap: 2px; }
+  .z-bar-controls [data-bar-action="loop"],
+  .z-bar-controls [data-bar-action="prev"] { display: none; }
+  .z-bar-controls .z-like-btn { order: -1; }
+  .z-bar-progress { display: none; }
+  .z-bar-right { flex: 0 0 auto; gap: 0; }
+  .z-bar-right .z-bar-vol-wrap,
+  .z-bar-right > [data-bar-action="expand"] { display: none; }
+}
+
+/* 手机宽度：首页收窄边距，随机推荐卡改为封面在上、文字与按钮在下的竖排 */
+@container zeo-app (max-width: 480px) {
+  .z-home-hero { padding: 0 20px 18px; }
+  .z-home-scroll { padding: 0 20px 96px; gap: 26px; }
+  .z-featured-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .z-featured-cover { width: 120px !important; height: 120px !important; }
+  .z-featured-cover .z-icon { width: 44px; height: 44px; }
+  .z-featured-info { gap: 8px; }
+  .z-featured-title { font-size: 17px; line-height: 23px; }
+  .z-featured-actions { margin-top: 2px; gap: 6px; }
+  .z-featured-actions .z-pill-btn { height: 32px; padding: 0 12px; }
+  .z-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* 全屏播放容器宽度不足时自动隐藏右侧歌词列，左列自动居中 */

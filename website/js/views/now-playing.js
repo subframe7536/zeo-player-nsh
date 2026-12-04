@@ -26,6 +26,8 @@ import {
   togglePlay,
 } from "../state.js";
 import { coverPlaceholder } from "../components/cover.js";
+import { volumeFrac, volumeIcon } from "../components/player-bar.js";
+import { patchSlider, renderSlider, startSliderDrag } from "../components/slider.js";
 
 const OUT_MS = 240;
 let closeTimer = null;
@@ -97,15 +99,11 @@ function renderLyricsColumn(track) {
   const activeIdx = activeLyricIndex(track);
   const linesHtml = track.lyrics
     .map((line, i) => {
-      const dist = Math.abs(i - activeIdx);
-      const isActive = i === activeIdx;
-      const blur = dist <= 1 ? 0 : Math.min(3.5, (dist - 1) * 1.1);
       return `
         <button type="button"
-          class="z-lyric-line${isActive ? " is-active" : ""}"
+          class="z-lyric-line${i === activeIdx ? " is-active" : ""}"
           data-np-lyric="${line.time}"
-          data-lyric-idx="${i}"
-          style="--line-blur:${blur.toFixed(1)}px">
+          data-lyric-idx="${i}">
           <span class="z-lyric-orig">${line.text}</span>
           ${line.trans ? `<span class="z-lyric-trans">${line.trans}</span>` : ""}
         </button>
@@ -121,6 +119,7 @@ function renderLyricsColumn(track) {
           ${linesHtml}
           <div class="z-lyrics-pad-bottom"></div>
         </div>
+        <div class="z-lyrics-blur" aria-hidden="true"></div>
       </div>
       <div class="z-offset-rail" aria-label="歌词时间偏移">
         <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="offset-plus" title="提前 0.5 秒" aria-label="歌词提前 0.5 秒">
@@ -141,7 +140,7 @@ export function renderNowPlayingMarkup(animateGrow = false) {
   const track = getTrack();
   if (!track) return "";
   const hasLyrics = track.lyrics.length > 0;
-  const volFrac = state.muted ? 0 : state.volume;
+  const volFrac = volumeFrac();
   const loopActive = state.loopMode !== "list";
 
   return `
@@ -221,15 +220,10 @@ export function renderNowPlayingMarkup(animateGrow = false) {
 
           <div class="z-np-vol-row">
             <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="mute" title="静音" aria-label="静音">
-              ${iconSvg(volFrac <= 0 ? "mute" : "volume", 15)}
+              ${volumeIcon(15)}
             </button>
-            <div class="z-slider z-np-slider" data-np-vol role="slider" aria-label="音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(volFrac * 100)}">
-              <div class="z-slider-track">
-                <div class="z-slider-fill" style="width:${(volFrac * 100).toFixed(1)}%"></div>
-                <div class="z-slider-thumb" style="left:${(volFrac * 100).toFixed(1)}%"></div>
-              </div>
-            </div>
-            <span class="z-np-vol-pct">${Math.round(volFrac * 100)}</span>
+            ${renderSlider({ frac: volFrac, label: "音量", attrs: "data-np-vol", className: "z-np-slider" })}
+            <span class="z-np-vol-pct" data-np-vol-pct>${Math.round(volFrac * 100)}</span>
           </div>
         </div>
       </div>
@@ -285,6 +279,16 @@ export function syncNowPlayingOverlay(overlayEl, reason) {
     return;
   }
 
+  if (reason === "volume") {
+    const frac = volumeFrac();
+    patchSlider(overlayEl.querySelector("[data-np-vol]"), frac);
+    const pctEl = overlayEl.querySelector("[data-np-vol-pct]");
+    if (pctEl) pctEl.textContent = String(Math.round(frac * 100));
+    const muteBtn = overlayEl.querySelector('[data-np-action="mute"]');
+    if (muteBtn) muteBtn.innerHTML = volumeIcon(15);
+    return;
+  }
+
   // 切歌时触发与 Swap 一致的左右滑入过渡
   if (reason === "track") {
     overlayEl.innerHTML = renderNowPlayingMarkup(true);
@@ -337,11 +341,7 @@ export function patchNowPlayingTime(overlayEl) {
       lastActiveLyricIdx = idx;
       const lines = overlayEl.querySelectorAll("[data-lyric-idx]");
       lines.forEach((el) => {
-        const i = Number(el.dataset.lyricIdx);
-        const dist = Math.abs(i - idx);
-        const blur = dist <= 1 ? 0 : Math.min(3.5, (dist - 1) * 1.1);
-        el.classList.toggle("is-active", i === idx);
-        el.style.setProperty("--line-blur", `${blur.toFixed(1)}px`);
+        el.classList.toggle("is-active", Number(el.dataset.lyricIdx) === idx);
       });
       scrollActiveLyric(overlayEl, true);
     }
@@ -384,38 +384,14 @@ export function bindNowPlayingEvents(overlayEl) {
   overlayEl.addEventListener("pointerdown", (e) => {
     const wave = e.target.closest("[data-np-wave]");
     if (wave) {
-      const update = (clientX) => {
-        const rect = wave.getBoundingClientRect();
-        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      startSliderDrag(e, wave, (frac) => {
         const track = getTrack();
         if (track) seekTo(frac * track.duration);
-      };
-      update(e.clientX);
-      const onMove = (ev) => update(ev.clientX);
-      const onUp = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      });
       return;
     }
 
     const vol = e.target.closest("[data-np-vol]");
-    if (vol) {
-      const update = (clientX) => {
-        const rect = vol.getBoundingClientRect();
-        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-        setVolume(frac);
-      };
-      update(e.clientX);
-      const onMove = (ev) => update(ev.clientX);
-      const onUp = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-    }
+    if (vol) startSliderDrag(e, vol, setVolume);
   });
 }
