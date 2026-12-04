@@ -159,13 +159,7 @@ pub(crate) fn left_column(swap: &Swap) -> View {
             Box::new(mode_icon),
             "循环模式（顺序 / 单曲 / 随机）",
             "循环模式",
-            Box::new(move || {
-                white_a(if s.playback.with(|p| p.loop_mode) == LoopMode::List {
-                    0.55
-                } else {
-                    0.95
-                })
-            }),
+            Box::new(|| white_a(0.85)),
             zeo_ui_store::cycle_loop_mode,
         ))
         .child(skip(Icon::PrevLine, "上一首", || player().previous()))

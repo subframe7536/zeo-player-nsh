@@ -36,12 +36,13 @@ pub(crate) fn run(
             && Instant::now() >= at
         {
             match probe_stream(&shared, &tx) {
-                Some((stream, rate, channels)) => {
+                Some((stream, rate, channels, device_id)) => {
                     drop(out.sink.take());
                     out.sink = Some(Sink::Cpal(stream));
                     out.rate = rate;
                     out.channels = channels;
                     out.running = true;
+                    out.device_id = device_id;
                     sync_stream(&mut out, shared.playing.load(Ordering::Relaxed));
                     restore_after_rebuild(&shared, &out, &mut loaded);
                     retry_at = None;
@@ -103,7 +104,22 @@ pub(crate) fn run(
         }
         // 播放状态本轮可能变了：让流跟上（停着暂停流，开始播放则先启动
         // 流——回调恢复取样后 gain 才从 0 淡入）。
-        sync_stream(&mut out, shared.playing.load(Ordering::Relaxed));
+        let want_playing = shared.playing.load(Ordering::Relaxed);
+        #[cfg(target_os = "windows")]
+        if want_playing && !out.running && poll_default_device_change(&out).is_some() {
+            // 暂停期间系统默认输出已变：起播前静默切到新设备，不因切设备反手再暂停。
+            drop(out.sink.take());
+            let fallback = (out.rate, out.channels);
+            out = open_output(&shared, &tx, fallback);
+            if out.real() {
+                restore_after_rebuild(&shared, &out, &mut loaded);
+                retry_at = None;
+            } else {
+                retry_at = Some(Instant::now() + Duration::from_secs(1));
+            }
+            target = target_for(&out, shared.ring.capacity());
+        }
+        sync_stream(&mut out, want_playing);
         // 2. 解码填充
         let playing = shared.playing.load(Ordering::Relaxed);
         let mut track_done = false;
@@ -237,6 +253,11 @@ pub(crate) fn run(
             media_tick = Instant::now();
             if shared.playing.load(Ordering::Relaxed) {
                 publish_media(&shared, &media, false);
+                #[cfg(target_os = "windows")]
+                if let Some(ev) = poll_default_device_change(&out) {
+                    retry_at = handle_device(ev, &shared, &media, &tx, &mut out, &mut loaded);
+                    target = target_for(&out, shared.ring.capacity());
+                }
             }
         }
         // 4. 等下一轮：缓冲满了就睡，有命令立即醒。缓冲没满（刚 seek、

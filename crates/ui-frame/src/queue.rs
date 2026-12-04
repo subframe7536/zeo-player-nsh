@@ -264,13 +264,7 @@ fn queue_panel(open: Signal<bool>) -> View {
                     },
                     14.0,
                     "循环模式（顺序 / 单曲 / 随机）",
-                    move || {
-                        if s.playback.with(|p| p.loop_mode) == LoopMode::List {
-                            muted_fg()
-                        } else {
-                            primary()
-                        }
-                    },
+                    fg,
                     zeo_ui_store::cycle_loop_mode,
                 ))
                 .child(icon_button(

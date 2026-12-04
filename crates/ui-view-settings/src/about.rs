@@ -59,13 +59,11 @@ pub(crate) fn update_section() -> View {
     let s = store();
     let status = move || {
         dynamic(move || {
-            view()
-                .child(status_text(&s.update.get()).map(|t| {
-                    text(t)
-                        .text_size(px(13.0))
-                        .line_height(px(13.0))
-                        .text_color(muted_fg())
-                }))
+            text(status_text(&s.update.get()))
+                .text_size(px(13.0))
+                .line_height(px(13.0))
+                .tabular_nums()
+                .text_color(muted_fg())
                 .into_element()
         })
         .into_element()
@@ -587,7 +585,7 @@ pub fn update_dialog() -> AnyElement {
             _ => col
                 .child(dialog_header("应用更新", None))
                 .child(
-                    text(status_text(&s.update.get()).unwrap_or_default())
+                    text(status_text(&s.update.get()))
                         .text_size(px(13.0))
                         .line_height(px(13.0))
                         .text_color(muted_fg()),
@@ -705,18 +703,24 @@ fn progress_bar(received: u64, total: Option<u64>) -> View {
         )
 }
 
-/// 更新状态的一行读写法（「关于」节的状态行与弹窗兜底共用）。下载中
-/// 没有状态行：进度只在按钮（百分比）与弹窗（进度条）上。
-fn status_text(u: &UpdateState) -> Option<String> {
-    Some(match u {
+/// 更新状态的一行读写法（「关于」节的状态行与弹窗兜底共用）。
+fn status_text(u: &UpdateState) -> String {
+    match u {
         UpdateState::Idle => "尚未检查".into(),
         UpdateState::Checking => "检查更新中…".into(),
         UpdateState::Current => "已是最新版本".into(),
         UpdateState::Available { version, .. } => format!("发现新版本 v{version}"),
-        UpdateState::Downloading { .. } => return None,
+        UpdateState::Downloading { received, total } => match total {
+            Some(total) if *total > 0 => format!(
+                "正在下载 {:.0}% · {}",
+                (*received as f64 / *total as f64 * 100.0).min(100.0),
+                bytes(*total),
+            ),
+            _ => format!("正在下载 {}", bytes(*received)),
+        },
         UpdateState::Ready { version } => format!("v{version} 已安装，重启后生效"),
         UpdateState::Error(e) => format!("更新失败：{e}"),
-    })
+    }
 }
 
 /// 「欢迎指南」节：关掉设置，重新打开首次启动时的欢迎指南。

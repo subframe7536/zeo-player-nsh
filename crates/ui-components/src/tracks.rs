@@ -842,7 +842,7 @@ fn track_row_selectable_inner(
                                     }
                                 },
                                 15.0,
-                                move || if liked() { primary() } else { faint() },
+                                move || if liked() { like_red() } else { faint() },
                             )
                         },
                     )),

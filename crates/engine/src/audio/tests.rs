@@ -212,6 +212,7 @@ fn device_target_never_exceeds_capacity() {
         rate: 192_000,
         channels: 8,
         running: false,
+        device_id: None,
     };
     let capacity = 48_000 * 3 * 2;
     let target = target_for(&out, capacity);

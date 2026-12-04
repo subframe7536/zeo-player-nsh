@@ -10,6 +10,8 @@ pub(crate) struct Output {
     /// 流是否在跑（`play()`/`pause()` 的成功态）。停着时暂停流：省空闲
     /// CPU，也让 Windows 音频会话如实呈非活动态。
     pub(crate) running: bool,
+    /// Windows 按具体端点打开时记下的设备 ID，用于检测系统默认输出切换。
+    pub(crate) device_id: Option<cpal::DeviceId>,
 }
 
 impl Output {
@@ -103,13 +105,54 @@ pub(crate) fn null_output_loop(
     }
 }
 
+/// 选出要打开的默认输出设备：Windows 上按默认设备的具体端点 ID 打开
+/// `Specific(IMMDevice)`，避开 cpal 0.18.2 的 WASAPI 虚拟默认设备路径
+/// （RustAudio/cpal#1402：`DefaultDeviceNotificationImpl` 在系统线程池上调
+/// `CoInitializeEx(STA)`，随后 `ActivateAudioInterfaceAsync` 与 MTA / WinRT
+/// 冲突并报 `RPC_E_CHANGED_MODE` / `-2147417850`）。
+fn resolve_default_output() -> Option<(cpal::Device, Option<cpal::DeviceId>)> {
+    let host = cpal::default_host();
+    let default = host.default_output_device()?;
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(id) = default.id()
+            && let Some(specific) = host
+                .output_devices()
+                .ok()
+                .and_then(|mut devs| devs.find(|d| d.id().ok().as_ref() == Some(&id)))
+        {
+            return Some((specific, Some(id)));
+        }
+        Some((default, None))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Some((default, None))
+    }
+}
+
+/// Windows 按具体端点打开后，cpal 不再推送默认设备切换事件；轮询当前默认
+/// 端点 ID 是否偏离 `out.device_id`，返回对应的 [`DeviceEvent`]。
+#[cfg(target_os = "windows")]
+pub(crate) fn poll_default_device_change(out: &Output) -> Option<DeviceEvent> {
+    let opened = out.device_id.as_ref()?;
+    match cpal::default_host()
+        .default_output_device()
+        .and_then(|d| d.id().ok())
+    {
+        Some(cur) if &cur == opened => None,
+        Some(_) => Some(DeviceEvent::Invalidated),
+        None => Some(DeviceEvent::Lost),
+    }
+}
+
 /// 在系统默认设备上试开输出流：成功返回流与实际格式；任何失败记错误、
 /// 返回 `None`（调用方落空输出兜底）。
 pub(crate) fn probe_stream(
     shared: &Arc<Shared>,
     tx: &std::sync::mpsc::Sender<EngineCmd>,
-) -> Option<(cpal::Stream, u32, usize)> {
-    let Some(device) = cpal::default_host().default_output_device() else {
+) -> Option<(cpal::Stream, u32, usize, Option<cpal::DeviceId>)> {
+    let Some((device, device_id)) = resolve_default_output() else {
         set_error(shared, "没有可用的音频输出设备");
         return None;
     };
@@ -130,7 +173,7 @@ pub(crate) fn probe_stream(
         build_stream(&device, config.config(), shared, tx, rate, channels)
     });
     match build {
-        Ok(s) => (s.play().is_ok()).then_some((s, rate, channels)),
+        Ok(s) => (s.play().is_ok()).then_some((s, rate, channels, device_id)),
         Err(err) => {
             set_error(shared, &format!("音频输出打开失败: {err}"));
             None
@@ -146,11 +189,12 @@ pub(crate) fn open_output(
     fallback: (u32, usize),
 ) -> Output {
     match probe_stream(shared, tx) {
-        Some((stream, rate, channels)) => Output {
+        Some((stream, rate, channels, device_id)) => Output {
             sink: Some(Sink::Cpal(stream)),
             rate,
             channels,
             running: true,
+            device_id,
         },
         None => {
             let (rate, channels) = fallback;
@@ -159,6 +203,7 @@ pub(crate) fn open_output(
                 rate,
                 channels,
                 running: true,
+                device_id: None,
             }
         }
     }

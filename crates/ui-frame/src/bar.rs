@@ -155,13 +155,7 @@ pub fn player_bar(on_expand: Rc<dyn Fn()>, queue_open: Signal<bool>) -> View {
                 mode_icon,
                 14.0,
                 "循环模式（顺序 / 单曲 / 随机）",
-                move || {
-                    if s.playback.with(|p| p.loop_mode) == LoopMode::List {
-                        muted_fg()
-                    } else {
-                        primary()
-                    }
-                },
+                fg,
                 zeo_ui_store::cycle_loop_mode,
             ),
             move || zeo_ui_store::key_tip("循环模式", zeo_ui_store::KeyAction::LoopMode),
