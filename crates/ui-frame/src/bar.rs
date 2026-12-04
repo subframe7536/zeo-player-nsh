@@ -327,13 +327,8 @@ pub fn player_bar(on_expand: Rc<dyn Fn()>, queue_open: Signal<bool>) -> View {
         .duration(300.0)
         .border_1()
         .border_color(border())
-        .shadow_lg();
-    // Windows 上不加背景模糊：nsh-platform-windows 0.3.0 的局部重绘只清空并
-    // 重画变化的区域，背景模糊却会采样区域外上一帧的像素（已经盖着播放条
-    // 自己的半透明底色），于是进度、时间、按钮悬停等每次局部重绘都在条上
-    // 留下一块更亮的矩形。见 upstream.md。
-    #[cfg(not(target_os = "windows"))]
-    let bar_view = bar_view.backdrop_blur(px(24.0));
+        .shadow_lg()
+        .backdrop_blur(px(24.0));
     // 栏体限宽 BAR_MAX_W：窗口更宽时外层绝对定位容器负责居中，
     // 左右 16 / 底部 16 的留白不变。容器本身不吃事件（BoxNone），
     // 否则比栏体宽出的两翼会挡住下面列表的点击与滚动。

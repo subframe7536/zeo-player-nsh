@@ -2,12 +2,13 @@
 
 Workarounds live in the app; don't patch NSH crates locally. When a limitation is fixed upstream, remove the workaround and the entry. New limitations go here (not `AGENTS.md`); code comments point here as `upstream.md`.
 
+Removed in 0.8.1: Windows `backdropFilter` partial-repaint bright rectangle (fixed in longbridge/nsh#3986 — `bar` now enables `backdrop_blur` and translucent `theme::bar()` on Windows too); `nsh-testing` `input_text` vs raw input text (resolved via `Screen::input_field_text` added in 0.8.0 — `tests/ui/views.rs` now asserts the cleared query directly).
+
 ## 测试驱动（nsh-testing）
 
 - **无头 `press_key` 只在 Linux 环境把硬件按键递给聚焦视图。** `on_key_down` / `capture_keys` / `KeyCapture`（#1590）上游已支持：设置页录键是一个聚焦的隐形视图经 `on_key_down` 收键（`shortcuts.rs` 的 `key_recorder`）。但 `headless/keyboard.rs` 的 `delivers_raw_input` 只认 `Os::Linux`（非终端）——录键用例要 `start_on(Os::Linux)`（`tests/ui/settings.rs`），macOS / Windows 环境下聚焦视图收不到原始按键、只能走键位表派发。
 - **无头 `right_click` 只发 `ContextMenu` + `MouseUp`，没有次级按压。** 0.5.0 起真机上次级点击已纳入 PressOutside（#1544），但无头驱动的 `rightClick` 不产生 `MouseDown`——开着的弹层收不到 PressOutside，「右键点空处关菜单」在无头里测不出来；测试用主按压覆盖同一条关闭路径（`tests/ui/views.rs`）。希望无头 `right_click` 补发次级按下 / 抬起，让 PressOutside 的次级路径可测。
 - **滑块的 `label:` 要落在响应件本身，且零尺寸视图不上屏。** 无头测试的 `drag` / `press` 把手势送进「命中视图自身 + 祖先」的链——`label:` 标在滑块外面的包裹视图时，盖在里面的 `nsh_base::slider` 是**子级**不在链里、收不到手势（EQ 推子曾因此拖不动）；`accessibility_label` 要标给原生件（落在 thumb 上）。另外零尺寸视图不进场景树，`thumb` 不能 `size(0)`——隐形也要留命中区（24pt），否则无障碍角色与 `label:` 匹配一起没。
-- **`input_text` 优先读无障碍值（#2205）。** `screen.rs` 的 `input_text` 先取 `accessibility.value`、没有才回退输入框原文——combobox 这类组合件经 `accessibility_value` 报语义值（已选标题的 `", "` 合并串，且只认还在 `items` 里的值），单选时恰与输入框同文、多选时与查询串无关：断言多选 combobox 的查询清空不能读 `input_text`，要拿功能侧证（如「添加“…”」项随查询消失，`tests/ui/views.rs` 的流派用例）。纯 input / `input_field` 没有无障碍值、不受影响。0.8.0 新增 `Screen::input_field_text`（跳过无障碍值、只读原生输入框原文），可改用它直接断言查询串已清空。
 
 ## 引擎与控件（nsh-core / nsh-base）
 
@@ -25,7 +26,6 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## Windows
 
-- **局部重绘下背景模糊留下亮块。** 局部重绘只清空并重画变化区域，而 `backdropFilter` 按模糊半径多取一圈上一帧的像素（那里已盖着播放条自己的半透明底色），于是每次重绘都留下一块更亮的直角矩形。（`2d3f04b` 复核：`render.rs` 的 `with_backdrops` 会把「读背后内容」的视图整框并进重绘区，但读者只来自 `shader::backdrop_areas`——仅 `ShaderInput::Backdrop` 的 shader 视图，CSS `backdropFilter` 不算；#1993 修的是透明窗口多区域清除与摘除子树的旧区域，不涉及此处。上游把 `backdrop_filters` 视图也登记为 backdrop reader 即可修。）Windows 上播放条不加背景模糊，用不透明 card 色（`ui_store::theme::bar`、`ui-frame` 的 `player_bar`）。
 - **`scrollbar` 传布尔画的是不可拖拽的平台指示条（#2913 后续）。** 平台指示器 `indicator_thumb` 的 `hit() → false`——纯绘制、无抓取路径，按在滑块上等于点文本；要可拖拽的条须传 `scrollbar={theme}`（内置 `Scrollbar` 视图，`press_track`/`drag_by` → `Command::ScrollTo`）。希望上游给平台指示器补抓取路径。
 
 ## 第三方依赖

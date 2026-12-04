@@ -135,11 +135,14 @@ fn edit_info_dialog_opens_with_current_tags() {
     app.wait_for("text:r").unwrap();
     app.wait_for("text:流派：Rock; Indie; Dream Pop; r")
         .unwrap();
-    // 新增后查询清空：「添加“r”」只在查询为 r 时存在，清掉就从下拉
-    // 里消失（nsh-testing 的 input_text 现在优先读无障碍值——combobox
-    // 报的是已选标题串，读不到输入框原文，见 upstream.md「测试驱动」）。
+    // 新增后查询清空：直接读原生输入框原文（`input_field_text`），并验证「添加“r”」消失。
     app.wait_for_gone("text:添加“r”", Duration::from_secs(2))
         .unwrap();
+    assert_eq!(
+        app.screen().input_field_text("label:标签").unwrap(),
+        Some(""),
+        "新增后 combobox 查询串应清空"
+    );
     assert_eq!(
         app.screen().input_text("label:标签").unwrap(),
         Some("Rock, Indie, Dream Pop"),
