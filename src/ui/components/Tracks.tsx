@@ -1,7 +1,7 @@
 // 曲目表套件（原 ui-components 的 tracks.rs）：列定义、定宽单元格、列头与曲目行；
 // 文件夹 / 浏览 / 歌单 / 首页共用。行数据按 id 从 Rust 取（`Library.row`）。
 import { computed, signal, type Signal, Text, untracked, View, type ViewProps } from "nsh";
-import { t } from "nsh/i18n";
+import { t, t as tr } from "nsh/i18n";
 import { Browse, Library, type TrackRow as Row } from "zeo-native";
 import { ArtistLinks } from "./ArtistLinks";
 import { CoverInitial, initialLetter } from "./Cover";
@@ -353,7 +353,7 @@ export function TrackRowView(props: TrackRowProps) {
         <If when={fitsNumber()}>
           <View
             role="button"
-            accessibilityLabel={playing() ? t("player.pauseTitle", { title: title() }) : t("player.playTitle", { title: title() })}
+            accessibilityLabel={playing() ? tr("player.pauseTitle", { title: title() }) : tr("player.playTitle", { title: title() })}
             onPress={() => (untracked(current) ? toggle() : props.onPlay())}
             hoverStyle={{ backgroundColor: hover() }}
             activeStyle={{ opacity: 0.6 }}
@@ -435,7 +435,7 @@ export function TrackRowView(props: TrackRowProps) {
       <View style={{ width: W_LIKE, alignItems: "center", justifyContent: "center" }}>
         <View
           role="button"
-          accessibilityLabel={liked() ? t("player.unlike") : t("player.like")}
+          accessibilityLabel={liked() ? tr("player.unlike") : tr("player.like")}
           onPress={() => {
             const row = untracked(t);
             if (row) toggleLike(row.path);
