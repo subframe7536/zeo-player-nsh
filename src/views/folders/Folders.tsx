@@ -2,6 +2,7 @@
 // 选中项的祖先总是展开），右侧是所选文件夹（含子文件夹）的全部曲目。外部文件夹 /
 // 音频文件拖进来加进曲库；曲目行与树行可以拖到树行上真正移动；树行右键做增删改。
 import { computed, effect, List, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { ContextMenu } from "nsh/base";
 import { Browse, Folders, Library, Shell, type TreeRowJs } from "zeo-native";
 import { type Condition, defaultCondition, isComplete } from "../../playlists";
@@ -93,7 +94,7 @@ export function TreeSidebarList() {
         style={{ flex: 1 }}
         ref={(r) => setTreeList(r)}
         onScroll={(e) => treeScroll.set(e.offset.y)}
-        empty={<EmptyState icon="folder" title="没有文件夹" body="" />}
+        empty={<EmptyState icon="folder" title={t("folders.emptyFolders")} body="" />}
       >
         {(row) => <TreeCell row={row} />}
       </List>
@@ -144,7 +145,10 @@ function TreeCell(props: { row: () => TreeRowJs }) {
       >
         <View
           role="button"
-          accessibilityLabel={`${r().open ? "收起 " : "展开 "}${r().name}`}
+          accessibilityLabel={t("folders.toggleBranch", {
+            action: r().open ? t("folders.collapse") : t("folders.expand"),
+            name: r().name,
+          })}
           onPress={() => toggleFolder(untracked(r).path, untracked(r).open)}
           hoverStyle={{ backgroundColor: hover() }}
           style={{ width: 20, height: 20, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 4 }}
@@ -171,16 +175,16 @@ function TreeCell(props: { row: () => TreeRowJs }) {
   const path = () => untracked(r).path;
   return (
     <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(200)} trigger={cell}>
-      <Item label="新建子文件夹…" glyph="plus" onSelect={() => folderOp.set({ kind: "newFolder", parent: path() })} />
+      <Item label={t("folders.newSubfolder")} glyph="plus" onSelect={() => folderOp.set({ kind: "newFolder", parent: path() })} />
       {!isRoot ? (
-        <Item label="重命名…" glyph="edit" onSelect={() => folderOp.set({ kind: "rename", path: path(), dir: true })} />
+        <Item label={t("folders.rename")} glyph="edit" onSelect={() => folderOp.set({ kind: "rename", path: path(), dir: true })} />
       ) : null}
       <Item label={Shell.revealLabel()} glyph="reveal" onSelect={() => Shell.reveal(path())} />
       <Separator />
       {isRoot ? (
-        <Item label="从曲库移除" glyph="close" onSelect={() => removeRootFolder(path())} />
+        <Item label={t("folders.removeFromLibrary")} glyph="close" onSelect={() => removeRootFolder(path())} />
       ) : (
-        <Item label="删除文件夹…" glyph="trash" onSelect={() => folderOp.set({ kind: "deleteFolder", path: path() })} />
+        <Item label={t("folders.deleteFolder")} glyph="trash" onSelect={() => folderOp.set({ kind: "deleteFolder", path: path() })} />
       )}
     </ContextMenu>
   );
@@ -191,7 +195,7 @@ export function AddFolderButton() {
   return (
     <View
       role="button"
-      accessibilityLabel="添加文件夹"
+      accessibilityLabel={t("folders.addFolder")}
       desktop={{ windowDrag: false }}
       onPress={pickFolderIntoLibrary}
       hoverStyle={picking() ? undefined : { backgroundColor: alpha(primary(), 0.08) }}
@@ -264,14 +268,16 @@ export function FoldersPage() {
     const total = files().length;
     const count = shown().length;
     if (sel > 0) {
-      return hasActive() ? `已选 ${sel} 首 · 筛选出 ${count} 首（共 ${total} 首）` : `已选 ${sel} 首（共 ${total} 首）`;
+      return hasActive()
+        ? t("folders.selFiltered", { sel, count, total })
+        : t("folders.selTotal", { sel, total });
     }
-    if (hasActive()) return `筛选出 ${count} 首（共 ${total} 首）`;
+    if (hasActive()) return t("folders.filteredTotal", { count, total });
     const p = here();
     const parts: string[] = [];
     if (p.trail !== "" && p.trail !== p.title) parts.push(p.trail);
-    if (p.folders > 0) parts.push(`${p.folders} 个文件夹`);
-    parts.push(`${p.tracks} 首`);
+    if (p.folders > 0) parts.push(t("folders.foldersCount", { count: p.folders }));
+    parts.push(t("folders.tracksCount", { count: p.tracks }));
     parts.push(formatBytes(p.bytes));
     return parts.join(" · ");
   };
@@ -322,7 +328,7 @@ export function FoldersPage() {
                 <IconButton
                   name="refresh"
                   size={16}
-                  label="重新扫描"
+                  label={t("nav.rescan")}
                   tint={mutedFg()}
                   disabled={progress().scanning}
                   onPress={scan}
@@ -330,7 +336,7 @@ export function FoldersPage() {
                 <IconButton
                   name="plus"
                   size={16}
-                  label="添加文件夹"
+                  label={t("folders.addFolder")}
                   tint={mutedFg()}
                   disabled={picking()}
                   onPress={pickFolderIntoLibrary}
@@ -338,7 +344,7 @@ export function FoldersPage() {
                 <If when={here().ids.length > 0}>
                   <PillButton
                     glyph="play"
-                    label="播放全部"
+                    label={t("common.playAll")}
                     onPress={() => {
                       const cur = untracked(shown);
                       playList(cur.length > 0 ? cur : untracked(here).ids, 0);
@@ -348,11 +354,11 @@ export function FoldersPage() {
                 <If when={here().ids.length > 0}>
                   <If
                     when={filterOpen()}
-                    else={<OutlineButton glyph="search" label="筛选" onPress={() => filterOpen.set(true)} />}
+                    else={<OutlineButton glyph="search" label={t("folders.filter")} onPress={() => filterOpen.set(true)} />}
                   >
                     <OutlineButton
                       glyph="close"
-                      label="清除筛选"
+                      label={t("folders.clearFilter")}
                       onPress={() => {
                         filterConditions.set([defaultCondition()]);
                         matchAll.set(true);
@@ -375,17 +381,17 @@ export function FoldersPage() {
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ ...MUTED_14, color: mutedFg() }}>符合以下</Text>
+                <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("folders.matchPrefix")}</Text>
                 <TabList>
-                  <TabTrigger on={matchAll()} label="全部" press={() => matchAll.set(true)} />
-                  <TabTrigger on={!matchAll()} label="任一" press={() => matchAll.set(false)} />
+                  <TabTrigger on={matchAll()} label={t("folders.matchAll")} press={() => matchAll.set(true)} />
+                  <TabTrigger on={!matchAll()} label={t("folders.matchAny")} press={() => matchAll.set(false)} />
                 </TabList>
-                <Text style={{ ...MUTED_14, color: mutedFg() }}>条件</Text>
+                <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("folders.matchSuffix")}</Text>
                 <TextButton
                   variant="ghost"
                   size="sm"
                   glyph="plus"
-                  label="添加条件"
+                  label={t("folders.addCondition")}
                   onPress={() => filterConditions.update((cs) => [...cs, defaultCondition()])}
                 />
                 <View style={{ flex: 1 }} />
@@ -393,7 +399,7 @@ export function FoldersPage() {
                   class="tabular-nums transition-colors duration-300"
                   style={{ ...MUTED_14, fontWeight: "500", color: primary() }}
                 >
-                  {`匹配 ${shown().length} 首`}
+                  {t("folders.matchedCount", { count: shown().length })}
                 </Text>
               </View>
               <View style={{ gap: 8 }}>
@@ -424,12 +430,12 @@ export function FoldersPage() {
             style={{ flex: 1 }}
             empty={
               hasActive() ? (
-                <EmptyState icon="search" title="没有符合条件的曲目" body="尝试更换筛选条件或值。" />
+                <EmptyState icon="search" title={t("folders.noMatchTitle")} body={t("folders.noMatchBody")} />
               ) : (
                 <EmptyState
                   icon="folder"
-                  title="这个文件夹没有曲目"
-                  body="它可能不含已扫描的音频文件，可以把音频文件拖进来加入曲库。"
+                  title={t("folders.emptyFolderTitle")}
+                  body={t("folders.emptyFolderBody")}
                 />
               )
             }
@@ -471,15 +477,15 @@ export function FoldersPage() {
                     onPlay={play}
                     extra={{
                       ...dragHandlers(() => {
-                        const t = untracked(track);
-                        if (!t) return null;
+                        const row = untracked(track);
+                        if (!row) return null;
                         const sel = selectedInOrder();
-                        if (!(sel.includes(t.path) && sel.length > 1)) {
-                          selectedPaths.set(new Set([t.path]));
-                          anchorPath.set(t.path);
-                          return { sources: [t.path], dir: false, name: t.title };
+                        if (!(sel.includes(row.path) && sel.length > 1)) {
+                          selectedPaths.set(new Set([row.path]));
+                          anchorPath.set(row.path);
+                          return { sources: [row.path], dir: false, name: row.title };
                         }
-                        return { sources: sel, dir: false, name: `${t.title} 等 ${sel.length} 个文件` };
+                        return { sources: sel, dir: false, name: t("folders.dragMany", { title: row.title, count: sel.length }) };
                       }),
                       onContextMenu: () => {
                         const p = untracked(path);
@@ -518,9 +524,14 @@ export function FolderOpDialog() {
  * 文案留在弹窗里。 */
 function NameDialog() {
   const op = untracked(folderOp)!;
-  const heading = op.kind === "newFolder" ? "新建文件夹" : op.kind === "rename" && op.dir ? "重命名文件夹" : "重命名文件";
+  const heading =
+    op.kind === "newFolder"
+      ? t("folders.newFolderTitle")
+      : op.kind === "rename" && op.dir
+        ? t("folders.renameFolderTitle")
+        : t("folders.renameFileTitle");
   const initial = op.kind === "rename" ? Folders.renameDefault(op.path, op.dir) : "";
-  const confirm = op.kind === "newFolder" ? "创建" : "重命名";
+  const confirm = op.kind === "newFolder" ? t("common.create") : t("common.rename");
   const draft = signal(initial);
   const err = signal("");
   const close = () => folderOp.set(null);
@@ -534,10 +545,10 @@ function NameDialog() {
       <DialogContent width={425}>
         <DialogHeader title={heading} />
         <TextInput
-          accessibilityLabel="名称"
+          accessibilityLabel={t("folders.namePlaceholder")}
           autoFocus
           defaultValue={initial}
-          placeholder="名称"
+          placeholder={t("folders.namePlaceholder")}
           style={{ width: "100%" }}
           onChange={(e) => {
             draft.set(e.value);
@@ -548,7 +559,7 @@ function NameDialog() {
         />
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: destructive() }}>{err()}</Text>
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={close} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={close} />
           <TextButton variant="default" size="default" label={confirm} onPress={submit} />
         </DialogFooter>
       </DialogContent>
@@ -564,20 +575,20 @@ function DeleteFolderDialog(props: { path: string }) {
     <Modal onClose={close}>
       <DialogContent width={440}>
         <DialogHeader
-          title="删除文件夹"
+          title={t("folders.deleteFolderTitle")}
           description={
             permanent
-              ? "将永久删除整个文件夹（含其中的文件，不经过回收站，无法恢复），曲库记录一并移除。"
-              : "将把整个文件夹移到回收站，曲库记录一并移除。"
+              ? t("folders.deleteFolderPermanent")
+              : t("folders.deleteFolderTrash")
           }
         />
         <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: mutedFg() }}>{Folders.nameOf(props.path)}</Text>
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={close} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={close} />
           <TextButton
             variant="destructive"
             size="default"
-            label={permanent ? "永久删除" : "移到回收站"}
+            label={permanent ? t("dialogs.deleteFiles.confirmPermanent") : t("dialogs.deleteFiles.confirmTrash")}
             onPress={() => void runDelete(props.path)}
           />
         </DialogFooter>
@@ -646,8 +657,8 @@ export function DropOverlay() {
         />
         <View style={{ alignItems: "center", gap: 10 }}>
           <Icon name="folderOpen" size={40} color={primary()} />
-          <Text style={{ fontSize: 17, lineHeight: 17, fontWeight: "600", color: fg() }}>松开以添加文件夹到曲库</Text>
-          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>已在曲库中的文件夹会直接定位过去</Text>
+          <Text style={{ fontSize: 17, lineHeight: 17, fontWeight: "600", color: fg() }}>{t("folders.dropTitle")}</Text>
+          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("folders.dropHint")}</Text>
         </View>
       </View>
     </If>

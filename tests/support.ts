@@ -21,6 +21,7 @@ const PARAMS = {
   // （并行用例会互相写 / 恢复）；跳过欢迎指南（否则空曲库首次启动会弹出
   // 来，盖住别的用例要点的界面）。
   libraryJson: JSON.stringify({
+    language: "zh-cn",
     min_duration_secs: 0,
     min_size_kb: 0,
     remember_frame: false,

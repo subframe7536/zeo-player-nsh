@@ -1,4 +1,5 @@
 // 格式化。
+import { t } from "nsh/i18n";
 
 /** 分:秒。 */
 export function formatTime(seconds: number): string {
@@ -9,7 +10,9 @@ export function formatTime(seconds: number): string {
 /** 总时长：1 小时 5 分钟 / 42 分钟。 */
 export function formatTotal(seconds: number): string {
   const minutes = Math.round(seconds / 60);
-  return minutes >= 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟` : `${minutes} 分钟`;
+  return minutes >= 60
+    ? t("format.hoursMinutes", { h: Math.floor(minutes / 60), m: minutes % 60 })
+    : t("format.minutes", { m: minutes });
 }
 
 /** 字节数 → 1.20 GB / 34.5 MB / 820 KB。 */

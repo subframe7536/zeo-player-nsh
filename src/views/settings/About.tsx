@@ -3,6 +3,7 @@
 // 自动检查到新版本时弹的「发现新版本」。
 import { appInfo, computed, effect, openUrl, Scroll, signal, Text, untracked, View } from "nsh";
 import { Progress } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Updater } from "zeo-native";
 import { TextButton } from "../../ui/components/Button";
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select, Switch } from "../../ui/components/Form";
@@ -34,21 +35,24 @@ function bytes(n: number): string {
 function statusText(u: UpdateState): string {
   switch (u.kind) {
     case "idle":
-      return "尚未检查";
+      return t("settings.about.neverChecked");
     case "checking":
-      return "检查更新中…";
+      return t("settings.about.checking");
     case "current":
-      return "已是最新版本";
+      return t("settings.about.upToDate");
     case "available":
-      return `发现新版本 v${u.version}`;
+      return t("settings.about.available", { version: u.version });
     case "downloading":
       return u.total != null && u.total > 0
-        ? `正在下载 ${Math.min(100, (u.received / u.total) * 100).toFixed(0)}% · ${bytes(u.total)}`
-        : `正在下载 ${bytes(u.received)}`;
+        ? t("settings.about.downloadingPct", {
+            pct: Math.min(100, (u.received / u.total) * 100).toFixed(0),
+            total: bytes(u.total),
+          })
+        : t("settings.about.downloadingBytes", { received: bytes(u.received) });
     case "ready":
-      return `v${u.version} 已安装，重启后生效`;
+      return t("settings.about.ready", { version: u.version });
     case "error":
-      return `更新失败：${u.message}`;
+      return t("settings.about.failed", { msg: u.message });
   }
 }
 
@@ -57,15 +61,17 @@ export function AppSection() {
   const info = appInfo();
   return (
     <SettingSection
-      title="应用信息"
-      body="本地音乐播放器。"
-      action={<TextButton variant="outline" size="sm" label="项目主页" onPress={() => void openUrl(REPO)} />}
+      title={t("settings.about.appTitle")}
+      body={t("settings.about.appBody")}
+      action={<TextButton variant="outline" size="sm" label={t("settings.about.homepage")} onPress={() => void openUrl(REPO)} />}
     >
       <View style={{ gap: 4 }}>
         <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>
           {`${info.name ?? "ZeoPlayer"}  v${info.version ?? ""}`}
         </Text>
-        <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>{`构建 ${info.version ?? ""} · ${info.id ?? ""}`}</Text>
+        <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+          {t("settings.about.buildMeta", { version: info.version ?? "", id: info.id ?? "" })}
+        </Text>
       </View>
     </SettingSection>
   );
@@ -79,14 +85,18 @@ function UpdateAction() {
         const u = untracked(update);
         switch (u.kind) {
           case "checking":
-            return <TextButton variant="outline" size="sm" label="检查中…" disabled onPress={() => {}} />;
+            return <TextButton variant="outline" size="sm" label={t("settings.about.checkingBtn")} disabled onPress={() => {}} />;
           case "downloading":
             return (
               <TextButton
                 variant="outline"
                 size="sm"
                 label={
-                  u.total != null && u.total > 0 ? `下载中 ${((update() as { received: number }).received / u.total * 100).toFixed(0)}%` : "下载中…"
+                  u.total != null && u.total > 0
+                    ? t("settings.about.downloadingBtnPct", {
+                        pct: (((update() as { received: number }).received / u.total) * 100).toFixed(0),
+                      })
+                    : t("settings.about.downloadingBtn")
                 }
                 disabled
                 onPress={() => {}}
@@ -94,14 +104,14 @@ function UpdateAction() {
             );
           case "available":
             return u.canInstall ? (
-              <TextButton variant="default" size="sm" label="下载并安装" onPress={downloadAndInstall} />
+              <TextButton variant="default" size="sm" label={t("settings.about.downloadInstall")} onPress={downloadAndInstall} />
             ) : (
-              <TextButton variant="outline" size="sm" label="打开下载页" onPress={() => void openUrl(u.url)} />
+              <TextButton variant="outline" size="sm" label={t("settings.about.openReleasePage")} onPress={() => void openUrl(u.url)} />
             );
           case "ready":
-            return <TextButton variant="default" size="sm" label="重启并更新" onPress={restartToUpdate} />;
+            return <TextButton variant="default" size="sm" label={t("settings.about.restartUpdate")} onPress={restartToUpdate} />;
           default:
-            return <TextButton variant="outline" size="sm" label="检查更新" onPress={() => checkUpdate()} />;
+            return <TextButton variant="outline" size="sm" label={t("settings.about.checkUpdate")} onPress={() => checkUpdate()} />;
         }
       }}
     </Each>
@@ -113,8 +123,8 @@ export function UpdateSection() {
   const supported = updatesSupported();
   return (
     <SettingSection
-      title="应用更新"
-      body="从 GitHub Releases 检查与下载，校验后原地替换。"
+      title={t("settings.about.updateTitle")}
+      body={t("settings.about.updateBody")}
       action={supported ? <UpdateAction /> : undefined}
     >
       {supported ? (
@@ -128,14 +138,14 @@ export function UpdateSection() {
             </Text>
           </If>
           <PrefRow
-            title="自动检查更新"
-            desc="启动时后台检查一次。"
+            title={t("settings.about.autoCheckTitle")}
+            desc={t("settings.about.autoCheckDesc")}
             checked={config().auto_check_updates}
             onChange={(v) => setConfig("auto_check_updates", v)}
           />
         </>
       ) : (
-        <Text style={{ fontSize: 13, color: mutedFg() }}>开发运行没有更新渠道；打包构建从 GitHub Releases 检查新版本。</Text>
+        <Text style={{ fontSize: 13, color: mutedFg() }}>{t("settings.about.devNotice")}</Text>
       )}
       <MirrorBlock />
     </SettingSection>
@@ -170,15 +180,13 @@ function MirrorBlock() {
   return (
     <View style={{ gap: 8 }}>
       <View style={{ gap: 4 }}>
-        <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>更新地址</Text>
-        <Text style={{ fontSize: 12, color: mutedFg() }}>
-          留空使用官方 GitHub；自定义镜像请填写完整前缀（末尾的 / 会自动去掉），请求时拼成 &lt;前缀&gt;/&lt;user&gt;/&lt;repo&gt;/...。
-        </Text>
+        <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>{t("settings.about.mirrorTitle")}</Text>
+        <Text style={{ fontSize: 12, color: mutedFg() }}>{t("settings.about.mirrorDesc")}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <TextInput
           small
-          accessibilityLabel="更新地址"
+          accessibilityLabel={t("settings.about.mirrorLabel")}
           placeholder="https://github.com"
           value={draft()}
           style={{ flex: 1, minWidth: 200 }}
@@ -192,7 +200,7 @@ function MirrorBlock() {
         <TextButton
           variant="outline"
           size="sm"
-          label="恢复默认"
+          label={t("settings.about.mirrorReset")}
           disabled={draft().trim() === "" && current() === ""}
           onPress={reset}
         />
@@ -201,7 +209,9 @@ function MirrorBlock() {
         when={error() != null}
         else={
           <If when={preview() != null}>
-            <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>{`示例：${preview() ?? ""}`}</Text>
+            <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+              {t("settings.about.mirrorExample", { url: preview() ?? "" })}
+            </Text>
           </If>
         }
       >
@@ -211,10 +221,10 @@ function MirrorBlock() {
   );
 }
 
-const PROXY_MODES: [string, string][] = [
-  ["system", "系统代理"],
-  ["custom", "自定义"],
-  ["direct", "直连"],
+const PROXY_MODES: [string, () => string][] = [
+  ["system", () => t("settings.about.proxySystem")],
+  ["custom", () => t("settings.about.proxyCustom")],
+  ["direct", () => t("settings.about.proxyDirect")],
 ];
 
 /** 代理服务器：仅用于应用更新——系统代理 / 自定义 / 直连。 */
@@ -253,15 +263,15 @@ export function ProxySection() {
   };
   return (
     <SettingSection
-      title="代理服务器"
-      body="仅用于应用更新的检查与下载。支持跟随系统代理、自定义代理或直连。"
+      title={t("settings.about.proxyTitle")}
+      body={t("settings.about.proxyBody")}
       action={
         <Select
-          current={PROXY_MODES.find(([m]) => m === proxy().mode)?.[1] ?? "系统代理"}
-          label="代理模式"
+          current={(PROXY_MODES.find(([m]) => m === proxy().mode)?.[1] ?? PROXY_MODES[0][1])()}
+          label={t("settings.about.proxyModeLabel")}
           width={120}
           options={PROXY_MODES.map(([mode, label]) => ({
-            label,
+            label: label(),
             pick: () => {
               error.set(null);
               const cfg = untracked(proxy);
@@ -281,20 +291,20 @@ export function ProxySection() {
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 12, color: mutedFg() }}>
                   {detected() === undefined
-                    ? "正在检测系统代理…"
+                    ? t("settings.about.proxyDetecting")
                     : detected() != null
-                      ? `当前系统代理：${detected()}`
-                      : "未检测到系统代理，将直接连接。"}
+                      ? t("settings.about.proxyDetected", { url: detected() ?? "" })
+                      : t("settings.about.proxyNone")}
                 </Text>
               </View>
-              <TextButton variant="outline" size="sm" label="重新检测" onPress={detect} />
+              <TextButton variant="outline" size="sm" label={t("settings.about.proxyRedetect")} onPress={detect} />
             </View>
           ) : mode() === "custom" ? (
             <View style={{ gap: 6 }}>
               <TextInput
                 small
-                accessibilityLabel="代理服务器地址"
-                placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
+                accessibilityLabel={t("settings.about.proxyUrlLabel")}
+                placeholder={t("settings.about.proxyPlaceholder")}
                 value={draft()}
                 style={{ width: "100%" }}
                 onChange={(e) => {
@@ -308,7 +318,7 @@ export function ProxySection() {
                 when={error() != null}
                 else={
                   <Text style={{ fontSize: 12, color: mutedFg() }}>
-                    支持 http://、https://、socks5://；省略协议时默认按 http:// 处理，留空则直连。
+                    {t("settings.about.proxyUrlHint")}
                   </Text>
                 }
               >
@@ -316,7 +326,7 @@ export function ProxySection() {
               </If>
             </View>
           ) : (
-            <Text style={{ fontSize: 12, color: mutedFg() }}>应用更新不使用代理，直接连接。</Text>
+            <Text style={{ fontSize: 12, color: mutedFg() }}>{t("settings.about.proxyDirectDesc")}</Text>
           )
         }
       </Each>
@@ -328,13 +338,13 @@ export function ProxySection() {
 export function WelcomeSection() {
   return (
     <SettingSection
-      title="欢迎指南"
-      body="重新查看首次启动的引导页。"
+      title={t("settings.about.welcomeTitle")}
+      body={t("settings.about.welcomeBody")}
       action={
         <TextButton
           variant="outline"
           size="sm"
-          label="重新查看"
+          label={t("settings.about.welcomeBtn")}
           onPress={() => {
             setSettingsOpen(false);
             openWelcome();
@@ -353,8 +363,8 @@ function ProgressBar(props: { received: number; total: number | null }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Text class="tabular-nums" style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: fg() }}>
           {props.total != null && props.total > 0
-            ? `下载中 ${bytes(props.received)} / ${bytes(props.total)}`
-            : `下载中 ${bytes(props.received)}`}
+            ? t("settings.about.dlProgress", { received: bytes(props.received), total: bytes(props.total) })
+            : t("settings.about.dlProgressBytes", { received: bytes(props.received) })}
         </Text>
         <View style={{ flex: 1 }} />
         <Text class="tabular-nums" style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
@@ -362,7 +372,7 @@ function ProgressBar(props: { received: number; total: number | null }) {
         </Text>
       </View>
       <Progress
-        accessibilityLabel="下载进度"
+        accessibilityLabel={t("settings.about.dlProgressLabel")}
         value={fraction() * 100}
         trackStyle={{ height: 6, width: "100%", borderRadius: 9999, backgroundColor: muted(), overflow: "hidden" }}
         indicatorClass="transition-all duration-150"
@@ -388,7 +398,7 @@ export function UpdateDialog() {
               case "available":
                 return (
                   <View style={{ gap: 16 }}>
-                    <DialogHeader title="发现新版本" />
+                    <DialogHeader title={t("settings.about.newVersionTitle")} />
                     <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
                       {`v${appInfo().version ?? ""} → v${u.version}`}
                     </Text>
@@ -401,20 +411,24 @@ export function UpdateDialog() {
                     ) : null}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                       <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>自动检查更新</Text>
-                        <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>启动时在后台检查新版本</Text>
+                        <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>
+                          {t("settings.about.autoCheckTitle")}
+                        </Text>
+                        <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+                          {t("settings.about.autoCheckDialogDesc")}
+                        </Text>
                       </View>
                       <Switch
                         checked={config().auto_check_updates}
-                        label="自动检查更新"
+                        label={t("settings.about.autoCheckTitle")}
                         onChange={(v) => setConfig("auto_check_updates", v)}
                       />
                     </View>
                     <DialogFooter>
-                      {btn("稍后", false, close)}
+                      {btn(t("settings.about.laterBtn"), false, close)}
                       {u.canInstall
-                        ? btn("下载并安装", true, downloadAndInstall)
-                        : btn("打开下载页", true, () => {
+                        ? btn(t("settings.about.downloadInstall"), true, downloadAndInstall)
+                        : btn(t("settings.about.openReleasePage"), true, () => {
                             void openUrl(u.url);
                             close();
                           })}
@@ -424,42 +438,44 @@ export function UpdateDialog() {
               case "downloading":
                 return (
                   <View style={{ gap: 16 }}>
-                    <DialogHeader title="正在下载更新" />
+                    <DialogHeader title={t("settings.about.dlTitle")} />
                     <ProgressBar
                       received={(update() as { received: number }).received}
                       total={(update() as { total: number | null }).total}
                     />
-                    <DialogFooter>{btn("后台下载", false, close)}</DialogFooter>
+                    <DialogFooter>{btn(t("settings.about.dlBackground"), false, close)}</DialogFooter>
                   </View>
                 );
               case "ready":
                 return (
                   <View style={{ gap: 16 }}>
-                    <DialogHeader title="更新已就绪" />
-                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{`v${u.version} 已安装，重启后生效`}</Text>
+                    <DialogHeader title={t("settings.about.readyTitle")} />
+                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
+                      {t("settings.about.ready", { version: u.version })}
+                    </Text>
                     <DialogFooter>
-                      {btn("稍后重启", false, close)}
-                      {btn("重启并更新", true, restartToUpdate)}
+                      {btn(t("settings.about.restartLater"), false, close)}
+                      {btn(t("settings.about.restartUpdate"), true, restartToUpdate)}
                     </DialogFooter>
                   </View>
                 );
               case "error":
                 return (
                   <View style={{ gap: 16 }}>
-                    <DialogHeader title="更新失败" />
+                    <DialogHeader title={t("settings.about.failedTitle")} />
                     <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{u.message}</Text>
                     <DialogFooter>
-                      {btn("关闭", false, close)}
-                      {btn("重新检查", true, () => checkUpdate())}
+                      {btn(t("common.close"), false, close)}
+                      {btn(t("settings.about.recheck"), true, () => checkUpdate())}
                     </DialogFooter>
                   </View>
                 );
               default:
                 return (
                   <View style={{ gap: 16 }}>
-                    <DialogHeader title="应用更新" />
+                    <DialogHeader title={t("settings.about.updateTitle")} />
                     <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{statusText(u)}</Text>
-                    <DialogFooter>{btn("关闭", false, close)}</DialogFooter>
+                    <DialogFooter>{btn(t("common.close"), false, close)}</DialogFooter>
                   </View>
                 );
             }

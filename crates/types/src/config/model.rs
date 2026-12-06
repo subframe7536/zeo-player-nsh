@@ -125,6 +125,19 @@ pub enum Appearance {
     Dark,
 }
 
+/// 界面语言。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    /// 跟随系统。
+    #[default]
+    System,
+    /// English。
+    En,
+    /// 简体中文。
+    ZhCn,
+}
+
 /// 侧栏下半部当前显示的视图（歌单 / 标签 / 文件夹）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

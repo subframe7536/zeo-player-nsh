@@ -364,6 +364,11 @@ impl Library {
                 cx.set_color_scheme(appearance_of(v));
                 later(move || lib().set_appearance(v));
             }
+            "language" => {
+                let v: zeo_types::config::Language = parse(&key, &value)?;
+                optimistic(|c| c.language = v);
+                later(move || lib().set_language(v));
+            }
             "theme_color" => {
                 let v = parse(&key, &value)?;
                 optimistic(|c| c.theme_color = v);
@@ -634,7 +639,7 @@ impl Library {
                     .or_else(dirs::home_dir)
                     .unwrap_or_default();
                 rfd::FileDialog::new()
-                    .set_title("添加音乐文件夹")
+                    .set_title(zeo_types::prefs::tr("添加音乐文件夹", "Add Music Folders"))
                     .set_directory(start)
                     .pick_folders()
             })
@@ -653,13 +658,28 @@ impl Library {
             if !added.is_empty() {
                 Self::scan();
             }
-            let mut lines: Vec<String> = added.iter().map(|p| format!("已添加 {p}")).collect();
+            let mut lines: Vec<String> = added
+                .iter()
+                .map(|p| {
+                    if zeo_types::prefs::is_zh() {
+                        format!("已添加 {p}")
+                    } else {
+                        format!("Added {p}")
+                    }
+                })
+                .collect();
             lines.extend(errors);
             Some(lines.join("\n"))
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
-            Some("此平台暂不支持文件夹选择器，请把文件夹拖进来".to_owned())
+            Some(
+                zeo_types::prefs::tr(
+                    "此平台暂不支持文件夹选择器，请把文件夹拖进来",
+                    "Folder picker is not supported on this platform; please drag folders here",
+                )
+                .to_owned(),
+            )
         }
     }
 

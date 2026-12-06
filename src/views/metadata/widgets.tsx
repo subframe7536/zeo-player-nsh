@@ -1,6 +1,7 @@
 // 元数据页与编辑弹窗共用的小部件（原 ui-view-metadata 的 panel/widgets.rs、
 // batch_preview 的预览列表、batch_export 的带字复选框）。
 import { Text, View, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { Switch as BaseSwitch } from "nsh/base";
 import type { PreviewLine } from "zeo-native";
 import { ButtonShell, IconButton, RADIUS_MD } from "../../ui/components/Button";
@@ -68,7 +69,7 @@ export function LoadingInput(props: { small?: boolean; width?: number | null }) 
         w != null ? { width: w } : { flex: 1, minWidth: 0 },
       ]}
     >
-      <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: faint() }}>加载中...</Text>
+      <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: faint() }}>{t("meta.loading")}</Text>
     </View>
   );
 }

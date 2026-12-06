@@ -1,6 +1,7 @@
 // 设置 →「外观」各节（原 ui-view-settings 的 appearance.rs）：外观、主题色（欢迎指南
 // 也复用）、字体。
 import { setColorScheme, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { ColorArea, ColorField, ColorPicker, ColorSlider, Combobox, Popover } from "nsh/base";
 import { Shell } from "zeo-native";
 import { RADIUS_MD } from "../../ui/components/Button";
@@ -9,14 +10,50 @@ import { RadioCard, RadioGroupCards } from "../../ui/components/Radio";
 import { Icon, type IconName } from "../../ui/icons/Icon";
 import { alpha, border, card, fg, input, mutedFg, popover, primary } from "../../ui/theme";
 import { customAccent, fontClass } from "../../ui/theme";
-import { accent, config, setConfig } from "../../store";
+import { accent, config, type Language, setConfig } from "../../store";
 import { SettingSection } from "./widgets";
 
-const APPEARANCES: [string, IconName, string][] = [
-  ["system", "monitor", "系统"],
-  ["light", "sun", "浅色"],
-  ["dark", "moon", "深色"],
+const APPEARANCES: [string, IconName, "system" | "light" | "dark"][] = [
+  ["system", "monitor", "system"],
+  ["light", "sun", "light"],
+  ["dark", "moon", "dark"],
 ];
+
+const LANGUAGES: [Language, "system" | "en" | "zhCn"][] = [
+  ["system", "system"],
+  ["en", "en"],
+  ["zh-cn", "zhCn"],
+];
+
+/** 语言：跟随系统 / English / 简体中文。 */
+export function LanguageSection() {
+  const cur = () => LANGUAGES.find(([l]) => l === config().language) ?? LANGUAGES[0];
+  return (
+    <SettingSection
+      title={t("settings.language.title")}
+      body={t("settings.language.body")}
+      action={
+        <SelectWithTrigger
+          current={t(`settings.language.${cur()[1]}`)}
+          label={t("settings.language.title")}
+          width={148}
+          options={LANGUAGES.map(([lang, key]) => ({
+            label: t(`settings.language.${key}`),
+            pick: () => setConfig("language", lang),
+          }))}
+          trigger={
+            <SelectTrigger
+              current={t(`settings.language.${cur()[1]}`)}
+              label={t("settings.language.title")}
+              width={148}
+              placeholder=""
+            />
+          }
+        />
+      }
+    />
+  );
+}
 
 /** 换外观：立即换色板并保存。 */
 function setAppearance(mode: string): void {
@@ -29,15 +66,15 @@ export function AppearanceSection() {
   const cur = () => APPEARANCES.find(([m]) => m === config().appearance) ?? APPEARANCES[0];
   return (
     <SettingSection
-      title="外观"
-      body="跟随系统的浅色 / 深色外观，或为界面固定一种。"
+      title={t("settings.appearance.title")}
+      body={t("settings.appearance.body")}
       action={
         <SelectWithTrigger
-          current={cur()[2]}
-          label="外观"
+          current={t(`settings.appearance.${cur()[2]}`)}
+          label={t("settings.appearance.title")}
           width={110}
-          options={APPEARANCES.map(([mode, glyph, label]) => ({ label, glyph, pick: () => setAppearance(mode) }))}
-          trigger={<SelectTrigger current={cur()[2]} glyph={cur()[1]} label="外观" width={110} placeholder="" />}
+          options={APPEARANCES.map(([mode, glyph, key]) => ({ label: t(`settings.appearance.${key}`), glyph, pick: () => setAppearance(mode) }))}
+          trigger={<SelectTrigger current={t(`settings.appearance.${cur()[2]}`)} glyph={cur()[1]} label={t("settings.appearance.title")} width={110} placeholder="" />}
         />
       }
     />
@@ -57,14 +94,14 @@ export function AccentSection() {
   const lastCustom = signal(rgbOf(untracked(theme)) ?? 0x2563eb);
   return (
     <SettingSection
-      title="主题色"
-      body="按钮与选中态的颜色。"
+      title={t("settings.appearance.accentTitle")}
+      body={t("settings.appearance.accentBody")}
       action={isCustom() ? <CustomPicker last={lastCustom} /> : undefined}
     >
       <RadioGroupCards>
-        <RadioCard on={theme() === "neutral"} label="黑白" hint="浅色下主黑、深色下主白" pick={() => setConfig("theme_color", "neutral")} />
-        <RadioCard on={theme() === "cover"} label="封面" hint="取当前曲目封面主色调" pick={() => setConfig("theme_color", "cover")} />
-        <RadioCard on={isCustom()} label="自定义" hint="预设色或颜色代码" pick={() => setConfig("theme_color", hex(untracked(lastCustom)))} />
+        <RadioCard on={theme() === "neutral"} label={t("settings.appearance.neutral")} hint={t("settings.appearance.neutralHint")} pick={() => setConfig("theme_color", "neutral")} />
+        <RadioCard on={theme() === "cover"} label={t("settings.appearance.cover")} hint={t("settings.appearance.coverHint")} pick={() => setConfig("theme_color", "cover")} />
+        <RadioCard on={isCustom()} label={t("settings.appearance.custom")} hint={t("settings.appearance.customHint")} pick={() => setConfig("theme_color", hex(untracked(lastCustom)))} />
       </RadioGroupCards>
     </SettingSection>
   );
@@ -84,7 +121,7 @@ function CustomPicker(props: { last: { (): number; set: (v: number) => void } })
       trigger={
         <View
           role="button"
-          accessibilityLabel="自定义颜色"
+          accessibilityLabel={t("settings.appearance.customColor")}
           class="shadow-xs transition-colors duration-150"
           style={{ width: 28, height: 28, borderRadius: 6, borderWidth: 1, borderColor: border(), backgroundColor: hex(props.last()) }}
         />
@@ -105,7 +142,7 @@ function CustomPicker(props: { last: { (): number; set: (v: number) => void } })
       >
         <View style={{ gap: 10 }}>
           <ColorArea
-            accessibilityLabel="自定义颜色"
+            accessibilityLabel={t("settings.appearance.customColor")}
             style={{ width: 216, height: 140 }}
             panelStyle={{ borderRadius: 6 }}
             fillThumb
@@ -113,7 +150,7 @@ function CustomPicker(props: { last: { (): number; set: (v: number) => void } })
             thumbStyle={thumb}
           />
           <ColorSlider
-            accessibilityLabel="色相"
+            accessibilityLabel={t("settings.appearance.hue")}
             style={{ width: 216, height: 16, justifyContent: "center" }}
             trackStyle={{ height: 10, borderRadius: 9999 }}
             fillThumb
@@ -121,7 +158,7 @@ function CustomPicker(props: { last: { (): number; set: (v: number) => void } })
             thumbStyle={thumb}
           />
           <ColorField
-            accessibilityLabel="自定义颜色代码"
+            accessibilityLabel={t("settings.appearance.hexCode")}
             class="shadow-xs"
             style={{
               height: 32,
@@ -145,15 +182,15 @@ export function FontSection() {
   const current = () => config().font ?? null;
   const installed = signal<string[] | null>(null);
   const items = () => {
-    const list = [{ value: SYSTEM, title: "系统字体" }, ...(installed() ?? []).map((f) => ({ value: f, title: f }))];
+    const list = [{ value: SYSTEM, title: t("settings.appearance.systemFont") }, ...(installed() ?? []).map((f) => ({ value: f, title: f }))];
     const cur = current();
     if (cur != null && !list.some((i) => i.value === cur)) list.push({ value: cur, title: cur });
     return list;
   };
   return (
     <SettingSection
-      title="字体"
-      body="整个界面换用所选字体，立即生效。"
+      title={t("settings.appearance.fontTitle")}
+      body={t("settings.appearance.fontBody")}
       action={
         <Combobox
           class={`shadow-xs focus-within:ring-3 focus-within:ring-ring/50 ${fontClass(current() ?? SYSTEM)}`}
@@ -171,15 +208,15 @@ export function FontSection() {
           }}
           items={items()}
           value={[current() ?? SYSTEM]}
-          placeholder="搜索或输入字体"
-          accessibilityLabel="字体"
+          placeholder={t("settings.appearance.fontPlaceholder")}
+          accessibilityLabel={t("settings.appearance.fontTitle")}
           cleanable={current() != null}
           clearButton={
             <View style={{ width: 20, height: 20, alignItems: "center", justifyContent: "center" }}>
               <Icon name="close" size={12} color={mutedFg()} />
             </View>
           }
-          clearButtonAccessibilityLabel="重置为系统字体"
+          clearButtonAccessibilityLabel={t("settings.appearance.fontReset")}
           placement="bottom"
           align="end"
           offset={4}
@@ -208,7 +245,7 @@ export function FontSection() {
                 <Text
                   style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontFamily: e.value, fontSize: 14, lineHeight: 14, color: fg() }}
                 >
-                  {`${e.title} · 歌词 Aa あ`}
+                  {t("settings.appearance.fontPreview", { font: e.title })}
                 </Text>
                 <If when={on()}>
                   <Icon name="check" size={14} color={primary()} />
@@ -234,7 +271,7 @@ export function FontSection() {
           empty={
             <View style={{ height: 64, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                {installed() == null ? "正在读取字体…" : "没有匹配的字体"}
+                {installed() == null ? t("settings.appearance.fontLoading") : t("settings.appearance.fontEmpty")}
               </Text>
             </View>
           }

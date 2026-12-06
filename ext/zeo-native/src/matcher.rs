@@ -204,11 +204,12 @@ pub struct BatchItemJs {
 }
 
 fn item_js(r: BatchItemResult) -> BatchItemJs {
+    let tr = zeo_types::prefs::tr;
     let (status, label) = match r.status {
-        BatchMatchStatus::Matched => ("matched", "已命中"),
-        BatchMatchStatus::NeedsReview => ("review", "待确认"),
-        BatchMatchStatus::NotFound => ("missed", "未命中"),
-        BatchMatchStatus::Failed => ("missed", "失败"),
+        BatchMatchStatus::Matched => ("matched", tr("已命中", "Matched")),
+        BatchMatchStatus::NeedsReview => ("review", tr("待确认", "Review")),
+        BatchMatchStatus::NotFound => ("missed", tr("未命中", "Not Found")),
+        BatchMatchStatus::Failed => ("missed", tr("失败", "Failed")),
     };
     let name = index()
         .get(&r.path)
@@ -530,21 +531,40 @@ impl Matcher {
             let saved = if items.is_empty() {
                 crate::tags::BatchSaved::default()
             } else {
-                crate::tags::save_batch(items, "自动匹配元数据")
+                crate::tags::save_batch(
+                    items,
+                    zeo_types::prefs::tr("自动匹配元数据", "Auto-match metadata"),
+                )
             };
             let note = (!saved.errors.is_empty()).then(|| {
                 let lines: Vec<String> = saved
                     .failed
                     .iter()
                     .zip(&saved.errors)
-                    .map(|(p, e)| format!("{}：{e}", crate::folders::last_segment(p)))
+                    .map(|(p, e)| {
+                        let seg = crate::folders::last_segment(p);
+                        if zeo_types::prefs::is_zh() {
+                            format!("{seg}：{e}")
+                        } else {
+                            format!("{seg}: {e}")
+                        }
+                    })
                     .collect();
-                format!(
-                    "已写入 {} 首，{} 首失败：{}",
-                    saved.written.len(),
-                    saved.errors.len(),
-                    lines.iter().take(3).cloned().collect::<Vec<_>>().join("；")
-                )
+                if zeo_types::prefs::is_zh() {
+                    format!(
+                        "已写入 {} 首，{} 首失败：{}",
+                        saved.written.len(),
+                        saved.errors.len(),
+                        lines.iter().take(3).cloned().collect::<Vec<_>>().join("；")
+                    )
+                } else {
+                    format!(
+                        "Wrote {} tracks, {} failed: {}",
+                        saved.written.len(),
+                        saved.errors.len(),
+                        lines.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+                    )
+                }
             });
             let _ = tx.send(ApplyEventJs {
                 done: total as u32,

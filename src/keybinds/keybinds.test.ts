@@ -1,6 +1,9 @@
 // `src/keybinds` 的单元测试：移植自 `crates/keybinds` 的 Rust 测试，另补键位
 // 标签、候选表与冲突计算。
+import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
+
+setLocale("zh-CN");
 import {
   ALL_ACTIONS,
   GLOBAL_ACTIONS,

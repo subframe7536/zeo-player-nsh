@@ -1,6 +1,7 @@
 // 智能歌单条件的字段、比较方式与排序（原 `zeo-playlists` 的 fields.rs）。
 // 各类型的取值就是 serde 落盘的写法（`rename_all = "snake_case"`），与 Rust
 // 写出的 JSON 逐字相同，不用转换。
+import { t } from "nsh/i18n";
 
 /** 条件可用的字段（值即 JSON 写法）。元数据：`title` `artist` `album`
  * `album_artist` `genre` `year`；音频：`format` `duration` `sample_rate`
@@ -105,31 +106,13 @@ export const ALL_SORTS: readonly Sort[] = [
   "bit_rate_desc",
 ];
 
-const FIELD_LABELS: Readonly<Record<Field, string>> = {
-  title: "标题",
-  artist: "艺术家",
-  album: "专辑",
-  album_artist: "专辑艺术家",
-  genre: "标签",
-  year: "年份",
-  format: "格式",
-  duration: "时长",
-  sample_rate: "采样率",
-  bit_rate: "比特率",
-  channels: "声道数",
-  folder: "文件夹",
-  file_name: "文件名",
-  size: "文件大小",
-  modified: "修改时间",
-};
-
 /** 字段名。 */
 export function fieldLabel(field: Field): string {
-  return FIELD_LABELS[field];
+  return t(`playlists.fields.${field}`);
 }
 
 /** 分组名（选择器里的小标题）。 */
-export function fieldGroup(field: Field): "元数据" | "音频" | "文件" {
+export function fieldGroup(field: Field): string {
   switch (field) {
     case "title":
     case "artist":
@@ -137,18 +120,18 @@ export function fieldGroup(field: Field): "元数据" | "音频" | "文件" {
     case "album_artist":
     case "genre":
     case "year":
-      return "元数据";
+      return t("playlists.groups.metadata");
     case "format":
     case "duration":
     case "sample_rate":
     case "bit_rate":
     case "channels":
-      return "音频";
+      return t("playlists.groups.audio");
     case "folder":
     case "file_name":
     case "size":
     case "modified":
-      return "文件";
+      return t("playlists.groups.file");
   }
 }
 
@@ -173,7 +156,7 @@ export function fieldKind(field: Field): FieldType {
 export function fieldUnit(field: Field): string {
   switch (field) {
     case "duration":
-      return "分:秒 或 秒";
+      return t("playlists.units.duration");
     case "sample_rate":
       return "kHz";
     case "bit_rate":
@@ -181,7 +164,7 @@ export function fieldUnit(field: Field): string {
     case "size":
       return "MB";
     case "modified":
-      return "天";
+      return t("playlists.units.days");
     default:
       return "";
   }
@@ -205,38 +188,14 @@ export function fieldOps(field: Field): readonly Op[] {
   }
 }
 
-const OP_LABELS: Readonly<Record<Op, string>> = {
-  contains: "包含",
-  not_contains: "不包含",
-  is: "是",
-  is_not: "不是",
-  starts_with: "开头是",
-  ends_with: "结尾是",
-  greater: "大于",
-  less: "小于",
-  in_last: "在最近",
-  not_in_last: "早于最近",
-};
-
 /** 比较方式的名字。 */
 export function opLabel(op: Op): string {
-  return OP_LABELS[op];
+  return t(`playlists.ops.${op}`);
 }
-
-const SORT_LABELS: Readonly<Record<Sort, string>> = {
-  library: "曲库顺序",
-  title: "标题",
-  artist: "艺术家",
-  album: "专辑",
-  year_desc: "年份（新到旧）",
-  modified_desc: "最近修改",
-  duration_desc: "时长（长到短）",
-  bit_rate_desc: "比特率（高到低）",
-};
 
 /** 排序的名字。 */
 export function sortLabel(sort: Sort): string {
-  return SORT_LABELS[sort];
+  return t(`playlists.sorts.${sort}`);
 }
 
 /** Rust `str::trim`：去掉两端的 Unicode 空白（`White_Space`）。 */

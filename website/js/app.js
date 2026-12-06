@@ -11,7 +11,8 @@ import {
   renderPlayerBar,
 } from "./components/player-bar.js";
 import { bindSidebarEvents, renderSidebar } from "./components/sidebar.js";
-import { closeFullPlayer, navigate, openFullPlayer, state, subscribe } from "./state.js";
+import { onLangChange } from "./i18n.js";
+import { closeFullPlayer, emit, navigate, openFullPlayer, state, subscribe } from "./state.js";
 import { bindHomeEvents, renderHomeView } from "./views/home.js";
 import { bindLibraryEvents, renderLibraryView } from "./views/library.js";
 import { bindMetadataEvents, renderMetadataView } from "./views/metadata.js";
@@ -115,6 +116,9 @@ export function mountZeoApp(container, quickTabsEl) {
       closeFullPlayer();
     }
   });
+
+  // 语言切换时整页局部重绘
+  onLangChange(() => emit("all"));
 
   // 订阅状态变更，按事件粒度做最小化刷新
   subscribe((reason) => {

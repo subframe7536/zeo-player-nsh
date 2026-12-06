@@ -2,6 +2,7 @@
 // 展开集合、本次会话新建的空文件夹、操作弹窗、提示、拖入遮罩、列头排序。目录树与
 // 文件操作在 Rust（`Folders`）。侧栏树、文件夹页、拖动浮层与弹窗共用这一份。
 import { computed, signal, untracked } from "nsh";
+import { t } from "nsh/i18n";
 import { Folders, Library } from "zeo-native";
 import type { TrackSort } from "../ui/components/Tracks";
 import { config, libraryVersion, scan } from "./library";
@@ -94,7 +95,7 @@ export function submitName(name: string): string | null {
       folderExtra.update((e) => [...e, path]);
       folderOp.set(null);
       focusFolder(path);
-      showMessage(`已创建文件夹 ${Folders.nameOf(path)}`);
+      showMessage(t("folders.createdFolder", { name: Folders.nameOf(path) }));
       return null;
     } catch (e) {
       return errorText(e);
@@ -126,9 +127,9 @@ async function renamePath(src: string, dest: string, dir: boolean): Promise<void
   if (ok) {
     moveExtra(src, dest);
     focusFolder(dir ? dest : (Folders.parent(dest) ?? dest));
-    showMessage(`已重命名为 ${name}`);
+    showMessage(t("folders.renamed", { name }));
   } else {
-    showMessage(`重命名 ${name} 失败`);
+    showMessage(t("folders.renameFailed", { name }));
   }
 }
 
@@ -140,9 +141,9 @@ export async function runDelete(path: string): Promise<void> {
   if (ok) {
     folderExtra.update((e) => e.filter((d) => !(d === path || d.startsWith(path + sepOf(path)))));
     focusFolder(Folders.parent(path) ?? path);
-    showMessage(`已删除 ${name}`);
+    showMessage(t("folders.deleted", { name }));
   } else {
-    showMessage(`删除 ${name} 失败`);
+    showMessage(t("folders.deleteFailed", { name }));
   }
 }
 
@@ -156,9 +157,9 @@ export function moveInto(sources: string[], dir: boolean, name: string, target: 
     } else {
       selectFolder(target);
     }
-    if (r.error) showMessage(`已移动 ${r.moved} 项，部分失败：${r.error}`);
-    else if (sources.length === 1) showMessage(`已把 ${name} 移到 ${target}`);
-    else showMessage(`已把 ${r.moved} 个文件移到 ${target}`);
+    if (r.error) showMessage(t("folders.movedPartial", { moved: r.moved, error: r.error }));
+    else if (sources.length === 1) showMessage(t("folders.movedOne", { name, target }));
+    else showMessage(t("folders.movedMany", { moved: r.moved, target }));
   } else if (r.error) {
     showMessage(r.error);
   }
@@ -187,6 +188,6 @@ export function removeRootFolder(path: string): void {
   // 等菜单关掉再摘：行会随树重建一起拆掉。
   setTimeout(() => {
     Folders.removeRoot(path);
-    showMessage(`已移除 ${Folders.nameOf(path)}`);
+    showMessage(t("folders.removedRoot", { name: Folders.nameOf(path) }));
   }, 16);
 }

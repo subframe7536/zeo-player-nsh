@@ -2,6 +2,7 @@
 // 同名 / 另存文件夹 + 文件名模板）、格式选项、覆盖开关、效果预览与执行结果。
 // 导出不改标签。选项随批量面板存活（关掉弹窗再开仍保留）。
 import { computed, signal, type Signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { MetaTools } from "zeo-native";
 import { TextButton } from "../../ui/components/Button";
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select } from "../../ui/components/Form";
@@ -39,11 +40,8 @@ const OPTS: Record<ExportWhat, Signal<ExportOpts>> = {
   cover: signal<ExportOpts>(defaults()),
 };
 
-const TITLE: Record<ExportWhat, string> = { lyrics: "导出歌词", cover: "导出封面" };
-const DESC: Record<ExportWhat, string> = {
-  lyrics: "把内嵌歌词写成外部文本文件（UTF-8，无 BOM），不改动标签。",
-  cover: "把内嵌封面保存成图片文件，不改动标签。",
-};
+const titleOf = (w: ExportWhat) => t(w === "lyrics" ? "meta.exportDialog.lyricsTitle" : "meta.exportDialog.coverTitle");
+const descOf = (w: ExportWhat) => t(w === "lyrics" ? "meta.exportDialog.lyricsDesc" : "meta.exportDialog.coverDesc");
 const COVER_FORMATS = MetaTools.coverFormats();
 
 export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose: () => void }) {
@@ -58,7 +56,7 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
   const preview = computed(() => MetaTools.exportPreview(json(), sample, firstLyrics()));
   const set = (patch: Partial<ExportOpts>) => opts.update((o) => ({ ...o, ...patch }));
   const pickFolder = async () => {
-    const dir = await MetaTools.pickDir("选择导出文件夹");
+    const dir = await MetaTools.pickDir(t("meta.exportDialog.pickFolderTitle"));
     if (dir != null) set({ folder: dir });
   };
   const run = () => {
@@ -78,31 +76,31 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <DialogHeader title={TITLE[what]} description={DESC[what]} />
+        <DialogHeader title={titleOf(what)} description={descOf(what)} />
         <View style={{ gap: 10 }}>
-          <WrapRow label="位置">
+          <WrapRow label={t("meta.exportDialog.location")}>
             <Select
-              current={opts().toFolder ? "另存到文件夹" : "与音频同目录（同名）"}
-              label="导出位置"
+              current={opts().toFolder ? t("meta.exportDialog.toFolder") : t("meta.exportDialog.sameDir")}
+              label={t("meta.exportDialog.locationLabel")}
               width={190}
               options={[
-                { label: "与音频同目录（同名）", pick: () => set({ toFolder: false }) },
-                { label: "另存到文件夹", pick: () => set({ toFolder: true }) },
+                { label: t("meta.exportDialog.sameDir"), pick: () => set({ toFolder: false }) },
+                { label: t("meta.exportDialog.toFolder"), pick: () => set({ toFolder: true }) },
               ]}
             />
           </WrapRow>
           <If when={opts().toFolder}>
             <View style={{ gap: 10 }}>
-              <WrapRow label="文件夹">
-                <TextButton variant="outline" size="sm" label="选择文件夹…" onPress={() => void pickFolder()} />
+              <WrapRow label={t("meta.exportDialog.folderLabel")}>
+                <TextButton variant="outline" size="sm" label={t("meta.exportDialog.pickFolder")} onPress={() => void pickFolder()} />
                 <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                  {opts().folder === "" ? "未选择" : opts().folder}
+                  {opts().folder === "" ? t("meta.exportDialog.notSelected") : opts().folder}
                 </Text>
               </WrapRow>
-              <WrapRow label="文件名">
+              <WrapRow label={t("meta.exportDialog.filenameLabel")}>
                 <TextInput
                   small
-                  accessibilityLabel="导出文件名模板"
+                  accessibilityLabel={t("meta.exportDialog.templateLabel")}
                   placeholder="{artist} - {title}"
                   value={opts().template}
                   style={{ flex: 1, minWidth: 160 }}
@@ -113,10 +111,10 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
           </If>
           {what === "lyrics" ? (
             <>
-              <WrapRow label="格式">
+              <WrapRow label={t("meta.exportDialog.formatLabel")}>
                 <Select
                   current={opts().txt ? "TXT" : "LRC"}
-                  label="歌词文件格式"
+                  label={t("meta.exportDialog.lyricsFormatLabel")}
                   width={96}
                   options={[
                     { label: "LRC", pick: () => set({ txt: false }) },
@@ -124,48 +122,48 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
                   ]}
                 />
               </WrapRow>
-              <WrapRow label="整理">
+              <WrapRow label={t("meta.exportDialog.cleanupLabel")}>
                 <CheckWithLabel
-                  label="去除时间戳"
+                  label={t("meta.exportDialog.stripTimestamps")}
                   checked={opts().stripTimestamps}
                   // 去掉时间戳后 LRC 没有意义，顺手切成 TXT。
                   onChange={(v) => opts.update((o) => ({ ...o, stripTimestamps: v, txt: o.txt || v }))}
                 />
                 <CheckWithLabel
-                  label="去除空行"
+                  label={t("meta.exportDialog.stripBlankLines")}
                   checked={opts().removeBlankLines}
                   onChange={(v) => set({ removeBlankLines: v })}
                 />
               </WrapRow>
             </>
           ) : (
-            <WrapRow label="图片格式">
+            <WrapRow label={t("meta.exportDialog.imageFormatLabel")}>
               <Select
                 current={COVER_FORMATS.find((f) => f.id === opts().coverFormat)?.label ?? ""}
-                label="封面图片格式"
+                label={t("meta.exportDialog.coverFormatLabel")}
                 width={150}
                 options={COVER_FORMATS.map((f) => ({ label: f.label, pick: () => set({ coverFormat: f.id }) }))}
               />
             </WrapRow>
           )}
-          <WrapRow label="已有文件">
-            <CheckWithLabel label="覆盖" checked={opts().overwrite} onChange={(v) => set({ overwrite: v })} />
+          <WrapRow label={t("meta.exportDialog.existingLabel")}>
+            <CheckWithLabel label={t("meta.exportDialog.overwrite")} checked={opts().overwrite} onChange={(v) => set({ overwrite: v })} />
           </WrapRow>
         </View>
         <View style={{ gap: 4 }}>
-          <SectionTitle title="预览" />
+          <SectionTitle title={t("meta.exportDialog.preview")} />
           <PreviewList lines={preview()} />
         </View>
         <If when={result() != null}>
           <Text style={{ fontSize: 12, color: mutedFg() }}>{result() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="ghost" size="default" label="完成" onPress={props.onClose} />
+          <TextButton variant="ghost" size="default" label={t("meta.exportDialog.done")} onPress={props.onClose} />
           <TextButton
             variant="default"
             size="default"
-            label={`导出 ${props.paths.length} 首`}
-            accessibilityLabel={`开始${TITLE[what]}`}
+            label={t("meta.exportDialog.exportBtn", { count: props.paths.length })}
+            accessibilityLabel={t("meta.exportDialog.startLabel", { title: titleOf(what) })}
             disabled={running()}
             onPress={run}
           />

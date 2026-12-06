@@ -1,6 +1,7 @@
 // 「音乐库 / 艺术家 / 专辑 / 标签」页（原 ui-view-browse 与 ui-views 的 library）：
 // 曲库曲目按键分组（分组在 Rust 里算），分组网格 + 详情列表。
 import { computed, effect, Image, List, type ListRef, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Browse, type GroupJs, Library } from "zeo-native";
 import { PillButton } from "../../ui/components/Button";
 import { CoverInitial } from "../../ui/components/Cover";
@@ -83,9 +84,9 @@ export function LibraryPage() {
           header={
             <View>
               <PageHeader
-                title="音乐库"
-                subtitle={`${totals().count} 首曲目 · ${formatTotal(totals().duration)}`}
-                actions={<PillButton glyph="play" label="播放全部" onPress={() => playList(untracked(ids), 0)} />}
+                title={t("nav.library")}
+                subtitle={t("browse.librarySubtitle", { count: totals().count, duration: formatTotal(totals().duration) })}
+                actions={<PillButton glyph="play" label={t("common.playAll")} onPress={() => playList(untracked(ids), 0)} />}
               />
               <TrackColumns cols={COLUMNS_LIBRARY} sort={sort} />
             </View>
@@ -180,7 +181,7 @@ function GroupGrid(props: {
 // --- 艺术家 ---------------------------------------------------------------------
 
 function albumsText(g: GroupJs): string {
-  return `${g.count} 首 · ${g.albumCount} 张专辑`;
+  return t("browse.artistMeta", { count: g.count, albums: g.albumCount });
 }
 
 /** 艺术家网格；选中时是艺术家详情（首页热门艺术家、艺术家链接可深链进来）。 */
@@ -195,8 +196,8 @@ export function ArtistsPage() {
             <GroupGrid
               testID="artist-grid"
               groups={groups}
-              title="艺术家"
-              subtitle={`${groups().length} 位艺术家`}
+              title={t("nav.artists")}
+              subtitle={t("browse.artistsCount", { count: groups().length })}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setArtistSel(untracked(g).key)}>
                   <If when={coversOn()}>
@@ -235,7 +236,7 @@ function ArtistDetail(props: { groupKey: string }) {
         cols={COLUMNS_LIBRARY}
         header={
           <Hero
-            eyebrow="艺术家"
+            eyebrow={t("browse.artistEyebrow")}
             art={
               coversOn() ? (
                 <Avatar class="shadow-xl" cover={group.cover ?? null} name={group.title} size={200} />
@@ -270,8 +271,8 @@ export function AlbumsPage() {
             <GroupGrid
               gridRef
               groups={groups}
-              title="专辑"
-              subtitle={`${groups().length} 张专辑`}
+              title={t("nav.albums")}
+              subtitle={t("browse.albumsCount", { count: groups().length })}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setAlbumSel(untracked(g).key)}>
                   <If when={coversOn()}>
@@ -307,7 +308,7 @@ function AlbumDetail(props: { groupKey: string }) {
     return Browse.groupIds("albums", props.groupKey);
   });
   const ids = sortedIds(base, sort);
-  const meta = [group.year != null ? String(group.year) : null, `${group.count} 首`, formatTotal(group.duration)]
+  const meta = [group.year != null ? String(group.year) : null, t("browse.albumMetaTracks", { count: group.count }), formatTotal(group.duration)]
     .filter((x) => x != null)
     .join(" · ");
   return (
@@ -317,7 +318,7 @@ function AlbumDetail(props: { groupKey: string }) {
         cols={COLUMNS_ALBUM}
         header={
           <Hero
-            eyebrow="专辑"
+            eyebrow={t("browse.albumEyebrow")}
             art={
               coversOn() ? (
                 <CoverInitial
@@ -364,7 +365,7 @@ export function GenresPage() {
       <If when={!libraryEmpty()} else={<NoLibrary />}>
         <If
           when={groups().length > 0}
-          else={<EmptyState icon="tag" title="没有流派标签" body="曲目的流派标签会出现在这里（按 ; 拆分）。" />}
+          else={<EmptyState icon="tag" title={t("browse.noTagsTitle")} body={t("browse.noTagsBody")} />}
         >
           <Each of={current() != null ? [current()!.key] : []}>
             {(key) => <GenreDetail groupKey={key()} group={() => current()} />}
@@ -391,8 +392,8 @@ function GenreDetail(props: { groupKey: string; group: () => GroupJs | null }) {
         <View>
           <PageHeader
             title={`# ${g().title}`}
-            subtitle={`${g().count} 首 · ${formatTotal(g().duration)}`}
-            actions={<PillButton glyph="play" label="播放" onPress={() => playList(untracked(ids), 0)} />}
+            subtitle={t("browse.librarySubtitle", { count: g().count, duration: formatTotal(g().duration) })}
+            actions={<PillButton glyph="play" label={t("common.play")} onPress={() => playList(untracked(ids), 0)} />}
           />
           <TrackColumns cols={COLUMNS_LIBRARY} sort={sort} />
         </View>

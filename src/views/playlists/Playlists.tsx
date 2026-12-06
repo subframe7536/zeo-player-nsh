@@ -1,5 +1,6 @@
 // 歌单页、侧栏歌单区与「新建歌单」菜单（原 ui-view-playlists 的 page.rs / menus.rs）。
 import { computed, Scroll, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { ContextMenu, Menu } from "nsh/base";
 import { Browse } from "zeo-native";
 import { IconButton, OutlineButton, PillButton } from "../../ui/components/Button";
@@ -33,7 +34,7 @@ export function AddPlaylistButton() {
       trigger={
         <View
           role="button"
-          accessibilityLabel="添加歌单"
+          accessibilityLabel={t("playlistsView.addPlaylist")}
           desktop={{ windowDrag: false }}
           hoverStyle={{ backgroundColor: alpha(primary(), 0.08) }}
           activeStyle={{ opacity: 0.6 }}
@@ -43,8 +44,8 @@ export function AddPlaylistButton() {
         </View>
       }
     >
-      <Item label="新建歌单" glyph="playlist" onSelect={() => newPlaylist(false)} />
-      <Item label="新建智能歌单" glyph="smart" onSelect={() => newPlaylist(true)} />
+      <Item label={t("playlistsView.newManual")} glyph="playlist" onSelect={() => newPlaylist(false)} />
+      <Item label={t("playlistsView.newSmart")} glyph="smart" onSelect={() => newPlaylist(true)} />
     </Menu>
   );
 }
@@ -62,7 +63,7 @@ export function PlaylistsSidebarList() {
               <View desktop={{ windowDrag: false }}>
                 <NavRow
                   glyph={glyph}
-                  label={name}
+                  label={favorite ? t("playlists.favorites") : name}
                   selected={nav().page === "playlist" && nav().playlistId === id}
                   onPress={() => {
                     setSearchOpen(false);
@@ -75,16 +76,16 @@ export function PlaylistsSidebarList() {
             if (favorite) return row;
             return (
               <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(180)} trigger={row}>
-                <Item label={kind === "smart" ? "编辑条件…" : "重命名…"} glyph="edit" onSelect={() => editPlaylist(id)} />
+                <Item label={kind === "smart" ? t("playlistsView.editRuleEllipsis") : t("playlistsView.renameEllipsis")} glyph="edit" onSelect={() => editPlaylist(id)} />
                 <Separator />
-                <Item label="删除歌单" glyph="trash" onSelect={() => confirmDelete(id)} />
+                <Item label={t("playlistsView.deletePlaylist")} glyph="trash" onSelect={() => confirmDelete(id)} />
               </ContextMenu>
             );
           }}
         </Each>
         <If when={playlists().every((p) => p.favorite)}>
           <Text style={{ fontSize: 12, lineHeight: 18, color: faint(), paddingHorizontal: 10, paddingVertical: 4 }}>
-            点 + 新建歌单，或在曲目上点右键添加。
+            {t("playlistsView.sidebarHint")}
           </Text>
         </If>
       </View>
@@ -108,8 +109,10 @@ export function PlaylistPage(props: { id: number }) {
   const favorite = () => list()?.favorite === true;
   const totals = computed(() => Browse.totals(ids()));
   const subtitle = () => {
-    const kind = smart() ? "智能歌单" : "歌单";
-    return totals().count === 0 ? kind : `${kind} · ${totals().count} 首 · ${formatTotal(totals().duration)}`;
+    const kind = smart() ? t("playlistsView.kindSmart") : t("playlistsView.kindManual");
+    return totals().count === 0
+      ? kind
+      : t("playlistsView.subtitleWithStats", { kind, count: totals().count, duration: formatTotal(totals().duration) });
   };
   const from = untracked(() => (list() && !smart() ? id : null));
   return (
@@ -120,32 +123,32 @@ export function PlaylistPage(props: { id: number }) {
         from={from}
         empty={
           smart() ? (
-            <EmptyState icon="smart" title="没有符合条件的曲目" body="调整条件后，符合的曲目会自动出现在这里。">
+            <EmptyState icon="smart" title={t("playlistsView.emptySmartTitle")} body={t("playlistsView.emptySmartBody")}>
               <View style={{ marginTop: 12 }}>
-                <OutlineButton glyph="edit" label="编辑条件" onPress={() => editPlaylist(id)} />
+                <OutlineButton glyph="edit" label={t("playlistsView.editRule")} onPress={() => editPlaylist(id)} />
               </View>
             </EmptyState>
           ) : favorite() ? (
-            <EmptyState icon="heart" title="还没有喜欢的曲目" body="点播放条上的心形按钮，喜欢的曲目会出现在这里。" />
+            <EmptyState icon="heart" title={t("playlistsView.emptyFavTitle")} body={t("playlistsView.emptyFavBody")} />
           ) : (
-            <EmptyState icon="playlist" title="歌单是空的" body="在任意曲目上点右键，选「添加到歌单」。" />
+            <EmptyState icon="playlist" title={t("playlistsView.emptyManualTitle")} body={t("playlistsView.emptyManualBody")} />
           )
         }
         header={
           <View>
             <PageHeader
-              title={list()?.name ?? ""}
+              title={favorite() ? t("playlists.favorites") : (list()?.name ?? "")}
               subtitle={subtitle()}
               actions={
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <If when={ids().length > 0}>
-                    <PillButton glyph="play" label="播放" onPress={() => playList(untracked(ids), 0)} />
+                    <PillButton glyph="play" label={t("common.play")} onPress={() => playList(untracked(ids), 0)} />
                   </If>
                   {/* 「我喜欢」只有「播放」，不能改名或删除。 */}
                   <If when={!favorite()}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <OutlineButton glyph="edit" label={smart() ? "编辑条件" : "重命名"} onPress={() => editPlaylist(id)} />
-                      <IconButton name="trash" size={16} label="删除歌单" tint={mutedFg()} onPress={() => confirmDelete(id)} />
+                      <OutlineButton glyph="edit" label={smart() ? t("playlistsView.editRule") : t("common.rename")} onPress={() => editPlaylist(id)} />
+                      <IconButton name="trash" size={16} label={t("playlistsView.deletePlaylist")} tint={mutedFg()} onPress={() => confirmDelete(id)} />
                     </View>
                   </If>
                 </View>

@@ -2,6 +2,7 @@
 // 卡片（封面 + 文件信息 + 封面保存目标）、在线匹配卡片、标签字段与歌词；保存走
 // `Tags.save`（原子写回 + 索引刷新 + 当前曲重载）。
 import { cleanup, computed, Scroll, signal, type Signal, Text, untracked, View, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { Button, Collapsible } from "nsh/base";
 import { Matcher, MetaTools, Tags, type CandidateJs } from "zeo-native";
 import { ButtonShell, glyphSize, IconButton, TextButton, Tip } from "../../ui/components/Button";
@@ -124,8 +125,8 @@ export function EditInfoDialog(props: { path: string }) {
     <Modal onClose={close}>
       <DialogContent width={580}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <DialogHeader title="编辑元数据" />
-          <IconButton name="close" size={16} label="关闭" tint={mutedFg()} onPress={close} />
+          <DialogHeader title={t("meta.editInfo.title")} />
+          <IconButton name="close" size={16} label={t("common.close")} tint={mutedFg()} onPress={close} />
         </View>
         {/* 单个滚动表单：固定 560 高，窗口太矮时收缩；内容内缩 4pt 免得聚焦环被裁。 */}
         <Scroll style={{ height: 560, minHeight: 160, flexShrink: 1 }}>
@@ -133,7 +134,7 @@ export function EditInfoDialog(props: { path: string }) {
             <FileCard draft={draft} info={info} />
             {cue ? (
               <Text style={{ fontSize: 12, lineHeight: 16, color: mutedFg() }}>
-                CUE 分轨曲目：修改专辑级字段或同名封面将同步影响同一 .cue 下的全部音轨；音轨号与歌词只读。
+                {t("meta.editInfo.cueHint")}
               </Text>
             ) : null}
             <MatchCard draft={draft} formGen={formGen} lyricsGen={lyricsGen} />
@@ -141,7 +142,7 @@ export function EditInfoDialog(props: { path: string }) {
             <LyricsBlock draft={draft} remount={lyricsGen} />
             <Labeled
               draft={draft}
-              label="注释"
+              label={t("meta.fields.comment")}
               dirty={() => fieldDirty(draft(), "Comment")}
               reset={() => {
                 draft.update((d) => resetFields(d, ["Comment"]));
@@ -152,7 +153,7 @@ export function EditInfoDialog(props: { path: string }) {
                 {() => (
                   <TextArea
                     height={TextAreaHeight.Fixed(100)}
-                    accessibilityLabel="注释"
+                    accessibilityLabel={t("meta.fields.comment")}
                     defaultValue={untracked(draft).values.Comment ?? ""}
                     readonly={draft().saving}
                     onChange={(e) => draft.update((d) => ({ ...d, values: { ...d.values, Comment: e.value } }))}
@@ -166,8 +167,8 @@ export function EditInfoDialog(props: { path: string }) {
           <Text style={{ fontSize: 12, lineHeight: 16, color: destructive() }}>{draft().error ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={close} />
-          <TextButton variant="default" size="default" label="保存" disabled={draft().saving || !valid(draft())} onPress={save} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={close} />
+          <TextButton variant="default" size="default" label={t("common.save")} disabled={draft().saving || !valid(draft())} onPress={save} />
         </DialogFooter>
       </DialogContent>
     </Modal>
@@ -189,10 +190,10 @@ function ModifiedBadge(props: { draft: Signal<TagDraft>; field: string; onReset:
         backgroundColor: alpha(primary(), 0.14),
       }}
     >
-      <Text style={{ fontSize: 10, lineHeight: 12, fontWeight: "500", color: primary() }}>已修改</Text>
+      <Text style={{ fontSize: 10, lineHeight: 12, fontWeight: "500", color: primary() }}>{t("meta.editInfo.modified")}</Text>
       <Button
-        accessibilityLabel={`还原${props.field}`}
-        tooltip={<Tip text="还原" />}
+        accessibilityLabel={t("meta.editInfo.resetField", { field: props.field })}
+        tooltip={<Tip text={t("meta.batch.undo")} />}
         onPress={() => {
           if (!untracked(props.draft).saving) props.onReset();
         }}
@@ -255,33 +256,33 @@ function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> })
       {input(label, id, { autoFocus })}
     </Labeled>
   );
-  const pair = (label: string, nl: string, n: string, tl: string, t: string) => (
-    <Labeled draft={draft} label={label} dirty={dirty(n, t)} reset={reset(n, t)}>
+  const pair = (label: string, nl: string, n: string, tl: string, tVal: string) => (
+    <Labeled draft={draft} label={label} dirty={dirty(n, tVal)} reset={reset(n, tVal)}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         {input(nl, n, { flex: true })}
         <Text style={{ fontSize: 13, lineHeight: 13, color: faint() }}>/</Text>
-        {input(tl, t, { flex: true, placeholder: "总数" })}
+        {input(tl, tVal, { flex: true, placeholder: t("meta.editInfo.totalPlaceholder") })}
       </View>
     </Labeled>
   );
   const row = (children: JSX.Element) => <View style={{ flexDirection: "row", gap: 12 }}>{children}</View>;
   return (
     <View style={{ gap: 14 }}>
-      {row(field("标题", "Title", true))}
+      {row(field(t("meta.fields.title"), "Title", true))}
       {row(
         <>
-          {field("艺术家", "Artist")}
-          {field("专辑艺术家", "AlbumArtist")}
+          {field(t("meta.fields.artist"), "Artist")}
+          {field(t("meta.fields.album_artist"), "AlbumArtist")}
         </>,
       )}
       {row(
         <>
-          {field("专辑", "Album")}
-          {field("作曲", "Composer")}
+          {field(t("meta.fields.album"), "Album")}
+          {field(t("meta.fields.composer"), "Composer")}
         </>,
       )}
       {row(
-        <Labeled draft={draft} label="标签" dirty={dirty("Genre")} reset={reset("Genre")}>
+        <Labeled draft={draft} label={t("meta.editInfo.genreLabel")} dirty={dirty("Genre")} reset={reset("Genre")}>
           <GenreInput
             large
             style={{ flex: undefined, minWidth: 0 }}
@@ -293,9 +294,9 @@ function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> })
       )}
       {row(
         <>
-          {field("年份", "Year")}
-          {pair("音轨", "音轨号", "Track", "音轨总数", "TrackTotal")}
-          {pair("碟号", "碟号", "Disc", "碟总数", "DiscTotal")}
+          {field(t("meta.fields.year"), "Year")}
+          {pair(t("meta.fields.trackPair"), t("meta.fields.track_number"), "Track", t("meta.fields.track_total"), "TrackTotal")}
+          {pair(t("meta.fields.discPair"), t("meta.fields.disc_number"), "Disc", t("meta.fields.discs_total"), "DiscTotal")}
         </>,
       )}
     </View>
@@ -306,14 +307,14 @@ function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> })
 function TargetRow(props: { label: string; file: boolean; fileName: string; set: (file: boolean) => void }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>保存到</Text>
+      <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.editInfo.saveTo")}</Text>
       <Select
-        current={props.file ? props.fileName : "内嵌标签"}
+        current={props.file ? props.fileName : t("meta.editInfo.embeddedTags")}
         label={props.label}
         width={110}
         options={[
           { label: props.fileName, pick: () => props.set(true) },
-          { label: "内嵌标签", pick: () => props.set(false) },
+          { label: t("meta.editInfo.embeddedTags"), pick: () => props.set(false) },
         ]}
       />
     </View>
@@ -337,10 +338,10 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
   const setCover = (c: CoverChange) =>
     draft.update((d) => (d.coverTarget ? { ...d, coverFile: c, error: null } : { ...d, cover: c, error: null }));
   const pick = async () => {
-    const file = await MetaTools.pickFile("选择封面图片", "图片", ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
+    const file = await MetaTools.pickFile(t("meta.single.pickCoverTitle"), t("meta.single.pickCoverFilter"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
     if (file == null) return;
     if (!MetaTools.coverOk(file)) {
-      draft.update((d) => ({ ...d, error: "不支持的图片格式（PNG / JPEG / WebP / BMP / GIF）" }));
+      draft.update((d) => ({ ...d, error: t("meta.single.unsupportedImageErr") }));
       return;
     }
     setCover({ kind: "replace", src: file });
@@ -348,15 +349,15 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
   const message = () =>
     cue
       ? draft().artExists
-        ? "CUE 封面存为同名图片（作用于同一 .cue 下全部音轨）；删除封面会删掉该文件。"
-        : "CUE 不支持内嵌封面；保存时新建同名图片（作用于同一 .cue 下全部音轨）。"
+        ? t("meta.editInfo.coverMsgCueExists")
+        : t("meta.editInfo.coverMsgCueNew")
       : fileMode()
         ? draft().artExists
-          ? "封面存为同名图片；删除封面会删掉这个文件。"
-          : "保存时新建同名图片文件。"
+          ? t("meta.editInfo.coverMsgFileExists")
+          : t("meta.editInfo.coverMsgFileNew")
         : draft().artExists
-          ? "保存后替换内嵌图片。已有同名图片时，「封面来源」本地优先会显示同名图片。"
-          : "保存后替换文件里的全部内嵌图片。";
+          ? t("meta.editInfo.coverMsgEmbExists")
+          : t("meta.editInfo.coverMsgEmbNew");
   const removeDisabled = () => {
     const d = draft();
     if (d.saving) return true;
@@ -385,7 +386,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
           <If when={coverDirty(draft())}>
             <ModifiedBadge
               draft={draft}
-              field="封面"
+              field={t("meta.fields.pictures")}
               onReset={() =>
                 draft.update((d) => (d.coverTarget ? { ...d, coverFile: null, error: null } : { ...d, cover: null, error: null }))
               }
@@ -395,26 +396,26 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: faint() }}>{info.dir}</Text>
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>{info.tech}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 }}>
-          <TextButton variant="outline" size="sm" label="更换封面…" onPress={() => void pick()} />
+          <TextButton variant="outline" size="sm" label={t("meta.editInfo.changeCover")} onPress={() => void pick()} />
           {/* 危险操作：ghost 外壳 + destructive 文字色。 */}
           <ButtonShell
             variant="ghost"
             size="sm"
-            accessibilityLabel="删除封面"
+            accessibilityLabel={t("meta.editInfo.deleteCover")}
             disabled={removeDisabled()}
             onPress={() => setCover({ kind: "remove" })}
           >
             <Icon name="trash" size={glyphSize("sm")} color={destructive()} />
-            <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: destructive() }}>删除封面</Text>
+            <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: destructive() }}>{t("meta.editInfo.deleteCover")}</Text>
           </ButtonShell>
           <View style={{ flex: 1 }} />
           {cue ? (
-            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>保存到：同名图片</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>{`${t("meta.editInfo.saveTo")}: ${t("meta.editInfo.sidecarImage")}`}</Text>
           ) : (
             <TargetRow
-              label="封面保存位置"
+              label={t("meta.editInfo.coverSaveLocation")}
               file={fileMode()}
-              fileName="同名图片"
+              fileName={t("meta.editInfo.sidecarImage")}
               set={(v) => draft.update((d) => ({ ...d, coverTarget: v }))}
             />
           )}
@@ -433,20 +434,20 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
   if (cue) {
     return (
       <View style={{ gap: 6 }}>
-        <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>歌词</Text>
-        <Text style={{ fontSize: 12, lineHeight: 16, color: faint() }}>CUE 分轨曲目不支持编辑歌词。</Text>
+        <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.fields.lyrics")}</Text>
+        <Text style={{ fontSize: 12, lineHeight: 16, color: faint() }}>{t("meta.editInfo.cueNoLyrics")}</Text>
       </View>
     );
   }
   const lrcExists = untracked(draft).lrcExists;
   const fileMode = () => draft().lrcTarget;
   const pick = async () => {
-    const file = await MetaTools.pickFile("选择歌词文件", "歌词", ["lrc", "txt"]);
+    const file = await MetaTools.pickFile(t("meta.single.pickLyricsTitle"), t("meta.single.pickLyricsFilter"), ["lrc", "txt"]);
     if (file == null) return;
     try {
       const text = MetaTools.readTextFile(file);
       if (text.trim() === "") {
-        draft.update((d) => ({ ...d, error: "歌词文件是空的" }));
+        draft.update((d) => ({ ...d, error: t("meta.single.lyricsEmptyErr") }));
         return;
       }
       draft.update((d) =>
@@ -460,20 +461,20 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
   const hint = () =>
     fileMode()
       ? lrcExists
-        ? "保存到同名 .lrc 文件；清空会删除它。"
-        : "保存时新建同名 .lrc 文件。"
+        ? t("meta.editInfo.lrcHintFileExists")
+        : t("meta.editInfo.lrcHintFileNew")
       : lrcExists
-        ? "检测到同名 .lrc——「歌词来源」本地优先时，播放页显示它而不是内嵌歌词。"
+        ? t("meta.editInfo.lrcHintEmb")
         : null;
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <View style={{ flexDirection: "row", alignItems: "center", height: 18, gap: 6 }}>
-          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>歌词</Text>
+          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.fields.lyrics")}</Text>
           <If when={lyricsDirty(draft())}>
             <ModifiedBadge
               draft={draft}
-              field="歌词"
+              field={t("meta.fields.lyrics")}
               onReset={() => {
                 draft.update((d) => (d.lrcTarget ? { ...d, lrcText: d.lrcOriginal, error: null } : resetFields(d, ["Lyrics"])));
                 props.remount.update((r) => r + 1);
@@ -482,11 +483,11 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
           </If>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <TextButton variant="outline" size="sm" label="从文件导入歌词…" disabled={draft().saving} onPress={() => void pick()} />
+          <TextButton variant="outline" size="sm" label={t("meta.single.importLyrics")} disabled={draft().saving} onPress={() => void pick()} />
           <TargetRow
-            label="歌词保存位置"
+            label={t("meta.editInfo.lyricsSaveLocation")}
             file={fileMode()}
-            fileName=".lrc 文件"
+            fileName={t("meta.editInfo.lrcFile")}
             set={(v) => draft.update((d) => ({ ...d, lrcTarget: v }))}
           />
         </View>
@@ -500,8 +501,8 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
           return (
             <TextArea
               height={TextAreaHeight.Fixed(200)}
-              accessibilityLabel="歌词"
-              placeholder="粘贴歌词文本（支持 LRC 时间轴）"
+              accessibilityLabel={t("meta.fields.lyrics")}
+              placeholder={t("meta.editInfo.lyricsPlaceholder")}
               defaultValue={file ? untracked(draft).lrcText : (untracked(draft).values.Lyrics ?? "")}
               readonly={draft().saving}
               onChange={(e) =>
@@ -548,7 +549,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
         if (list.length === 0) {
           candidates.set([]);
           expanded.set(false);
-          status.set("未找到匹配的在线曲目，可尝试调整关键词或切换数据源");
+          status.set(t("meta.editInfo.noOnlineMatch"));
           return;
         }
         for (const c of list.slice(0, 10)) {
@@ -576,7 +577,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
     });
     props.formGen.update((g) => g + 1);
     expanded.set(false);
-    status.set(`已回填来自 ${fill.sourceLabel} 的元数据，正在拉取封面与歌词…`);
+    status.set(t("meta.editInfo.fetchingAssets", { source: fill.sourceLabel }));
     const tok = ++lyricToken;
     if (fill.coverUrl != null) {
       void Matcher.download(fill.coverUrl, `cover-${c.key}`).then((dl) => {
@@ -590,9 +591,9 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
       if (lrc != null) {
         draft.update((d) => (d.lrcTarget ? { ...d, lrcText: lrc } : { ...d, values: { ...d.values, Lyrics: lrc } }));
         props.lyricsGen.update((g) => g + 1);
-        status.set(`已填充来自 ${fill.sourceLabel} 的元数据与歌词，请确认后点击「保存」`);
+        status.set(t("meta.editInfo.filledWithLyrics", { source: fill.sourceLabel }));
       } else {
-        status.set(`已填充来自 ${fill.sourceLabel} 的元数据（未获取到在线歌词），请确认后点击「保存」`);
+        status.set(t("meta.editInfo.filledNoLyrics", { source: fill.sourceLabel }));
       }
     });
   };
@@ -609,7 +610,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
     }));
     props.formGen.update((g) => g + 1);
     props.lyricsGen.update((g) => g + 1);
-    status.set("已重置为原始元数据");
+    status.set(t("meta.editInfo.resetDone"));
   };
   const visible = computed(() => searching() || status() != null || candidates().length > 0);
   return (
@@ -623,12 +624,12 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
         backgroundColor: alpha(muted(), 0.4),
       }}
     >
-      <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>在线搜索</Text>
+      <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>{t("meta.editInfo.onlineSearch")}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <TextInput
           small
-          accessibilityLabel="在线匹配关键词"
-          placeholder="输入歌名 / 艺术家关键词"
+          accessibilityLabel={t("meta.editInfo.onlineSearch")}
+          placeholder={t("meta.editInfo.searchPlaceholder")}
           defaultValue={untracked(keyword)}
           readonly={searching() || draft().saving}
           style={{ flex: 1, minWidth: 0 }}
@@ -637,7 +638,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
         />
         <Select
           current={SOURCES.find((s) => s.id === source())?.label ?? ""}
-          label="匹配数据源"
+          label={t("meta.editInfo.matchSource")}
           width={112}
           options={SOURCES.map((s) => ({
             label: s.label,
@@ -651,7 +652,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
           variant="default"
           size="sm"
           glyph="smart"
-          label="匹配"
+          label={t("meta.editInfo.matchBtn")}
           disabled={searching() || draft().saving || keyword().trim() === ""}
           onPress={run}
         />
@@ -675,26 +676,26 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 16, color: mutedFg() }}>
               {searching()
-                ? "正在搜索在线元数据…"
-                : (status() ?? `找到 ${candidates().length} 条候选，点击任一项回填表单`)}
+                ? t("meta.editInfo.searching")
+                : (status() ?? t("meta.editInfo.foundCandidates", { count: candidates().length }))}
             </Text>
             <If when={candidates().length > 0}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                 <IconButton
                   name="rotateCcw"
                   size={12}
-                  label="重置为原始元数据"
+                  label={t("meta.editInfo.resetOriginal")}
                   tint={mutedFg()}
-                  tip="重置为原始元数据"
+                  tip={t("meta.editInfo.resetOriginal")}
                   disabled={draft().saving || !hasAnyEdits(draft())}
                   onPress={reset}
                 />
                 <IconButton
                   name={expanded() ? "chevronUp" : "chevronDown"}
                   size={12}
-                  label="收起或展开候选"
+                  label={t("meta.editInfo.toggleCandidates")}
                   tint={mutedFg()}
-                  tip={expanded() ? "收起候选" : "展开候选"}
+                  tip={expanded() ? t("meta.editInfo.collapseCandidates") : t("meta.editInfo.expandCandidates")}
                   onPress={() => expanded.update((e) => !e)}
                 />
               </View>

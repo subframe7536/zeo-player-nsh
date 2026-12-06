@@ -345,7 +345,11 @@ pub fn sync() {
     let mut watcher = match notify::recommended_watcher(on_event) {
         Ok(w) => w,
         Err(error) => {
-            st.status.error = Some(format!("无法监视：{error}"));
+            st.status.error = Some(if zeo_types::prefs::is_zh() {
+                format!("无法监视：{error}")
+            } else {
+                format!("Cannot watch: {error}")
+            });
             return;
         }
     };

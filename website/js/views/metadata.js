@@ -5,6 +5,7 @@
  */
 
 import { DEFAULT_VISIBLE_COLUMNS, METADATA_COLUMNS, formatBytes, formatTime } from "../data.js";
+import { getLang, t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import { emit, getTrack, showToast, state, updateTrackFields } from "../state.js";
 import { coverPlaceholder } from "../components/cover.js";
@@ -39,7 +40,7 @@ function escapeHtml(str) {
 
 function cellText(track, key) {
   if (key === "lyricsPreview") {
-    return track.lyrics.length ? `${track.lyrics.length} 行 · ${track.lyrics[0].text}` : "";
+    return track.lyrics.length ? t("demo.meta.lyricsPreview", { count: track.lyrics.length, first: track.lyrics[0].text }) : "";
   }
   if (key === "rating") {
     const n = Number(track.rating || 0);
@@ -74,7 +75,7 @@ function getDisplayedTracks() {
         const nb = parseFloat(String(vb).replace(/[^\d.-]/g, "")) || 0;
         return (na - nb) * dir;
       }
-      return String(va).localeCompare(String(vb), "zh-CN") * dir;
+      return String(va).localeCompare(String(vb), getLang()) * dir;
     });
   }
   return list;
@@ -82,32 +83,32 @@ function getDisplayedTracks() {
 
 function renderColumnSelectorPopover() {
   if (!state.metaColSelectorOpen) return "";
-  const groups = ["基本信息", "人员与版权", "封面与歌词", "ReplayGain"];
+  const groups = ["demo.meta.groupBasic", "demo.meta.groupCredits", "demo.meta.groupCoverLyrics", "demo.meta.groupReplayGain"];
   const body = groups
-    .map((group) => {
-      const cols = METADATA_COLUMNS.filter((c) => c.group === group);
+    .map((groupKey) => {
+      const cols = METADATA_COLUMNS.filter((c) => c.groupKey === groupKey);
       const rows = cols
         .map((c) => {
           const checked = state.metaVisibleCols.has(c.key);
           return `
             <button type="button" class="z-col-opt" data-meta-col-toggle="${c.key}">
               <span class="z-checkbox${checked ? " is-checked" : ""}">${checked ? iconSvg("check", 11) : ""}</span>
-              <span class="z-col-opt-label">${c.title}</span>
+              <span class="z-col-opt-label">${t(`demo.meta.col.${c.key}`)}</span>
             </button>
           `;
         })
         .join("");
-      return `<div class="z-col-group-title">${group}</div>${rows}`;
+      return `<div class="z-col-group-title">${t(groupKey)}</div>${rows}`;
     })
     .join("");
 
   return `
-    <div class="z-col-popover" role="dialog" aria-label="选择显示列">
+    <div class="z-col-popover" role="dialog" aria-label="${t("demo.meta.selectCols")}">
       <div class="z-col-popover-head">
-        <span>选择显示列</span>
+        <span>${t("demo.meta.selectCols")}</span>
         <div class="z-col-popover-actions">
-          <button type="button" class="z-ghost-xs" data-meta-cols-preset="all">全选</button>
-          <button type="button" class="z-ghost-xs" data-meta-cols-preset="default">默认</button>
+          <button type="button" class="z-ghost-xs" data-meta-cols-preset="all">${t("demo.meta.allCols")}</button>
+          <button type="button" class="z-ghost-xs" data-meta-cols-preset="default">${t("demo.meta.defaultCols")}</button>
         </div>
       </div>
       <div class="z-col-popover-body">${body}</div>
@@ -138,9 +139,9 @@ function renderInspector(displayed) {
       <div class="z-field-row">
         <span class="z-field-label">${label}</span>
         <div class="z-pair-inputs">
-          <input type="text" class="z-input z-field-input z-input-pair" name="${keyA}" value="${escapeHtml(valA)}" aria-label="${label}号" />
+          <input type="text" class="z-input z-field-input z-input-pair" name="${keyA}" value="${escapeHtml(valA)}" aria-label="${t("demo.meta.pairNumAria", { label })}" />
           <span class="z-pair-slash">/</span>
-          <input type="text" class="z-input z-field-input z-input-pair" name="${keyB}" value="${escapeHtml(valB)}" aria-label="${label}总数" />
+          <input type="text" class="z-input z-field-input z-input-pair" name="${keyB}" value="${escapeHtml(valB)}" aria-label="${t("demo.meta.pairTotalAria", { label })}" />
         </div>
       </div>
     `;
@@ -152,24 +153,24 @@ function renderInspector(displayed) {
         <button type="button"
           class="z-star-btn${ratingVal >= n ? " is-filled" : ""}"
           data-meta-star="${t.id}:${n}"
-          aria-label="评分 ${n} 星">${ratingVal >= n ? "★" : "☆"}</button>
+          aria-label="${t("demo.meta.rateStarAria", { n })}">${ratingVal >= n ? "★" : "☆"}</button>
       `
       )
       .join("");
 
     const techItems = [
-      ["品质", t.quality || t.codec],
-      ["编码", t.codec],
-      ["标签类型", tagTypeFor(t)],
-      ["采样率", t.sampleRate ? `${(t.sampleRate / 1000).toFixed(1)} kHz` : "—"],
-      ["位深", t.bitDepth ? `${t.bitDepth} bit` : "—"],
-      ["比特率", t.bitRate ? `${t.bitRate} kbps` : "—"],
-      ["声道", t.channels ? String(t.channels) : "—"],
-      ["时长", formatTime(t.duration)],
-      ["大小", formatBytes(t.sizeBytes)],
-      ["修改时间", "2025-11-18 14:22"],
-      ["入库时间", "2025-11-20 09:15"],
-      ["文件夹", `/Music/${t.album || "本地曲库"}`],
+      [t("demo.meta.techQuality"), t.quality || t.codec],
+      [t("demo.meta.techCodec"), t.codec],
+      [t("demo.meta.techTagType"), tagTypeFor(t)],
+      [t("demo.meta.techSampleRate"), t.sampleRate ? `${(t.sampleRate / 1000).toFixed(1)} kHz` : "—"],
+      [t("demo.meta.techBitDepth"), t.bitDepth ? `${t.bitDepth} bit` : "—"],
+      [t("demo.meta.techBitRate"), t.bitRate ? `${t.bitRate} kbps` : "—"],
+      [t("demo.meta.techChannels"), t.channels ? String(t.channels) : "—"],
+      [t("demo.meta.techDuration"), formatTime(t.duration)],
+      [t("demo.meta.techSize"), formatBytes(t.sizeBytes)],
+      [t("demo.meta.techMtime"), "2025-11-18 14:22"],
+      [t("demo.meta.techAdded"), "2025-11-20 09:15"],
+      [t("demo.meta.techFolder"), `/Music/${t.album || t("demo.meta.localLibraryFallback")}`],
     ];
     const techRows = techItems
       .map(
@@ -177,7 +178,7 @@ function renderInspector(displayed) {
         <div class="z-tech-row">
           <span class="z-tech-lbl">${label}</span>
           <span class="z-tech-val" title="${escapeHtml(val)}">${escapeHtml(val)}</span>
-          <button type="button" class="z-icon-btn z-icon-btn-xs z-tech-copy" data-meta-copy="${escapeHtml(val)}" title="复制${label}" aria-label="复制${label}">
+          <button type="button" class="z-icon-btn z-icon-btn-xs z-tech-copy" data-meta-copy="${escapeHtml(val)}" title="${t("demo.meta.copyLabel", { label })}" aria-label="${t("demo.meta.copyLabel", { label })}">
             ${iconSvg("copy", 11)}
           </button>
         </div>
@@ -186,86 +187,86 @@ function renderInspector(displayed) {
       .join("");
 
     return `
-      <aside class="z-meta-panel" aria-label="单曲元数据编辑">
+      <aside class="z-meta-panel" aria-label="${t("demo.meta.singlePanelAria")}">
         <div class="z-meta-panel-head">
           <div class="z-meta-panel-head-left">
             ${t.isCue ? '<span class="z-badge z-badge-cue">CUE</span>' : ""}
             <div class="z-meta-panel-title" title="${escapeHtml(t.fileName)}">${escapeHtml(t.fileName)}</div>
-            <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-tool="内联重命名" title="重命名" aria-label="重命名">
+            <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-tool="${t("demo.meta.toolInlineRename")}" title="${t("demo.meta.renameTitle")}" aria-label="${t("demo.meta.renameTitle")}">
               ${iconSvg("edit", 12)}
             </button>
           </div>
           <div class="z-meta-panel-actions">
-            <button type="button" class="z-btn-primary-xs" data-meta-save-single="${t.id}">保存</button>
-            <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-clear-sel aria-label="关闭面板">
+            <button type="button" class="z-btn-primary-xs" data-meta-save-single="${t.id}">${t("demo.meta.save")}</button>
+            <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-clear-sel aria-label="${t("demo.meta.closePanel")}">
               ${iconSvg("close", 13)}
             </button>
           </div>
         </div>
         <form class="z-meta-panel-body" data-meta-form="single" data-track-id="${t.id}">
           <div class="z-meta-section">
-            <div class="z-meta-sec-title">基本信息</div>
+            <div class="z-meta-sec-title">${t("demo.meta.groupBasic")}</div>
             <div class="z-meta-fields">
-              ${textRow("title", "标题", t.title)}
-              ${textRow("artist", "艺术家", t.artist)}
-              ${textRow("album", "专辑", t.album)}
-              ${textRow("albumArtist", "专辑艺术家", t.albumArtist)}
-              ${textRow("genre", "流派", t.genre)}
-              ${narrowRow("year", "年份", t.year, 68)}
-              ${pairRow("音轨", "trackNumber", t.trackNumber, "trackTotal", t.trackTotal)}
-              ${pairRow("碟号", "discNumber", t.discNumber, "discsTotal", t.discsTotal)}
+              ${textRow("title", t("demo.meta.col.title"), t.title)}
+              ${textRow("artist", t("demo.meta.col.artist"), t.artist)}
+              ${textRow("album", t("demo.meta.col.album"), t.album)}
+              ${textRow("albumArtist", t("demo.meta.col.albumArtist"), t.albumArtist)}
+              ${textRow("genre", t("demo.meta.col.genre"), t.genre)}
+              ${narrowRow("year", t("demo.meta.col.year"), t.year, 68)}
+              ${pairRow(t("demo.meta.fieldTrack"), "trackNumber", t.trackNumber, "trackTotal", t.trackTotal)}
+              ${pairRow(t("demo.meta.fieldDisc"), "discNumber", t.discNumber, "discsTotal", t.discsTotal)}
               <div class="z-field-row z-field-row-cover">
-                <span class="z-field-label">封面</span>
+                <span class="z-field-label">${t("demo.meta.coverLabel")}</span>
                 <div class="z-cover-edit-row">
                   ${coverPlaceholder({ size: 76, radius: 8 })}
                   <div class="z-cover-edit-btns">
-                    <button type="button" class="z-outline-sm" data-meta-tool="更换封面图片">更换图片…</button>
-                    <button type="button" class="z-outline-sm" data-meta-remove-cover="${t.id}">移除封面</button>
+                    <button type="button" class="z-outline-sm" data-meta-tool="${t("demo.meta.toolReplaceCover")}">${t("demo.meta.replaceCover")}</button>
+                    <button type="button" class="z-outline-sm" data-meta-remove-cover="${t.id}">${t("demo.meta.removeCover")}</button>
                   </div>
                 </div>
               </div>
               <label class="z-field-row z-field-row-top">
-                <span class="z-field-label z-field-label-top">歌词</span>
+                <span class="z-field-label z-field-label-top">${t("demo.meta.col.lyricsPreview")}</span>
                 <textarea class="z-textarea z-textarea-lyrics" name="lyricsText" rows="5">${escapeHtml(formatLyricsText(t))}</textarea>
               </label>
               <div class="z-field-row">
                 <span class="z-field-label"></span>
-                <button type="button" class="z-outline-sm" data-meta-tool="从文件导入歌词">从文件导入歌词…</button>
+                <button type="button" class="z-outline-sm" data-meta-tool="${t("demo.meta.toolImportLyrics")}">${t("demo.meta.importLyrics")}</button>
               </div>
               <label class="z-field-row z-field-row-top">
-                <span class="z-field-label z-field-label-top">注释</span>
+                <span class="z-field-label z-field-label-top">${t("demo.meta.col.comment")}</span>
                 <textarea class="z-textarea z-textarea-comment" name="comment" rows="2">${escapeHtml(t.comment)}</textarea>
               </label>
             </div>
           </div>
 
           <div class="z-meta-section">
-            <div class="z-meta-sec-title">人员与版权</div>
+            <div class="z-meta-sec-title">${t("demo.meta.groupCredits")}</div>
             <div class="z-meta-fields">
-              ${textRow("composer", "作曲", t.composer)}
-              ${textRow("conductor", "指挥", t.conductor)}
-              ${textRow("lyricist", "作词", t.lyricist)}
-              ${textRow("publisher", "发行商", t.publisher)}
-              ${textRow("copyright", "版权", t.copyright)}
+              ${textRow("composer", t("demo.meta.col.composer"), t.composer)}
+              ${textRow("conductor", t("demo.meta.col.conductor"), t.conductor)}
+              ${textRow("lyricist", t("demo.meta.col.lyricist"), t.lyricist)}
+              ${textRow("publisher", t("demo.meta.col.publisher"), t.publisher)}
+              ${textRow("copyright", t("demo.meta.col.copyright"), t.copyright)}
               <div class="z-field-row">
-                <span class="z-field-label">评分</span>
+                <span class="z-field-label">${t("demo.meta.col.rating")}</span>
                 <div class="z-stars-row">${starsHtml}</div>
               </div>
             </div>
           </div>
 
           <div class="z-meta-section">
-            <div class="z-meta-sec-title">ReplayGain</div>
+            <div class="z-meta-sec-title">${t("demo.meta.groupReplayGain")}</div>
             <div class="z-meta-fields">
-              ${narrowRow("trackReplayGain", "音轨增益", t.trackReplayGain, 88)}
-              ${narrowRow("trackReplayPeak", "音轨峰值", t.trackReplayPeak, 88)}
-              ${narrowRow("albumReplayGain", "专辑增益", t.albumReplayGain, 88)}
-              ${narrowRow("albumReplayPeak", "专辑峰值", t.albumReplayPeak, 88)}
+              ${narrowRow("trackReplayGain", t("demo.meta.col.trackReplayGain"), t.trackReplayGain, 88)}
+              ${narrowRow("trackReplayPeak", t("demo.meta.col.trackReplayPeak"), t.trackReplayPeak, 88)}
+              ${narrowRow("albumReplayGain", t("demo.meta.col.albumReplayGain"), t.albumReplayGain, 88)}
+              ${narrowRow("albumReplayPeak", t("demo.meta.col.albumReplayPeak"), t.albumReplayPeak, 88)}
             </div>
           </div>
 
           <div class="z-meta-section">
-            <div class="z-meta-sec-title">音频参数</div>
+            <div class="z-meta-sec-title">${t("demo.meta.groupAudio")}</div>
             <div class="z-tech-grid">${techRows}</div>
           </div>
         </form>
@@ -281,15 +282,15 @@ function renderInspector(displayed) {
   };
   const sharedPlaceholder = (key) => {
     const first = selectedTracks[0]?.[key] ?? "";
-    return selectedTracks.every((t) => (t[key] ?? "") === first) ? "保持不变" : "多个值（输入以统一覆盖）";
+    return selectedTracks.every((t) => (t[key] ?? "") === first) ? t("demo.meta.keepUnchanged") : t("demo.meta.multiValues");
   };
 
   const batchFields = [
-    ["artist", "艺术家"],
-    ["album", "专辑"],
-    ["genre", "流派"],
-    ["year", "年份"],
-    ["comment", "注释"],
+    ["artist", t("demo.meta.col.artist")],
+    ["album", t("demo.meta.col.album")],
+    ["genre", t("demo.meta.col.genre")],
+    ["year", t("demo.meta.col.year")],
+    ["comment", t("demo.meta.col.comment")],
   ]
     .map(
       ([key, label]) => `
@@ -302,18 +303,18 @@ function renderInspector(displayed) {
     .join("");
 
   return `
-    <aside class="z-meta-panel" aria-label="批量元数据编辑">
+    <aside class="z-meta-panel" aria-label="${t("demo.meta.batchPanelAria")}">
       <div class="z-meta-panel-head">
-        <div class="z-meta-panel-title">批量编辑 · 已选 ${selIds.length} 首</div>
+        <div class="z-meta-panel-title">${t("demo.meta.batchTitle", { count: selIds.length })}</div>
         <div class="z-meta-panel-actions">
-          <button type="button" class="z-btn-primary-xs" data-meta-save-batch>应用</button>
-          <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-clear-sel aria-label="关闭面板">
+          <button type="button" class="z-btn-primary-xs" data-meta-save-batch>${t("demo.meta.apply")}</button>
+          <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-clear-sel aria-label="${t("demo.meta.closePanel")}">
             ${iconSvg("close", 14)}
           </button>
         </div>
       </div>
       <form class="z-meta-panel-body" data-meta-form="batch">
-        <p class="z-meta-batch-hint">填写需要统一修改的字段，留空项将保持每首曲目原有标签不变。</p>
+        <p class="z-meta-batch-hint">${t("demo.meta.batchHint")}</p>
         <div class="z-meta-fields">${batchFields}</div>
       </form>
     </aside>
@@ -337,7 +338,7 @@ export function renderMetadataView() {
             style="width:${w}px;min-width:${w}px;max-width:${w}px;text-align:${c.align}"
             data-meta-sort="${c.key}">
           <div class="z-mt-th-inner z-align-${c.align}">
-            <span>${c.title}</span>
+            <span>${t(`demo.meta.col.${c.key}`)}</span>
             ${arrow}
           </div>
           <span class="z-col-resizer" data-meta-resize="${c.key}" aria-hidden="true"></span>
@@ -370,8 +371,8 @@ export function renderMetadataView() {
     <div class="z-page z-meta-page">
       <div class="z-page-header">
         <div class="z-page-header-left">
-          <h3 class="z-page-title">元数据</h3>
-          <p class="z-page-subtitle">${state.tracks.length} 首曲目 · 已选 ${state.metaSelected.size} 首</p>
+          <h3 class="z-page-title">${t("demo.meta.title")}</h3>
+          <p class="z-page-subtitle">${t("demo.meta.subtitle", { total: state.tracks.length, sel: state.metaSelected.size })}</p>
         </div>
       </div>
 
@@ -381,8 +382,8 @@ export function renderMetadataView() {
           <input type="text"
             class="z-input z-meta-filter-input"
             value="${escapeHtml(state.metaFilter)}"
-            placeholder="筛选文件名、标题、艺术家、专辑、标签"
-            aria-label="筛选元数据" />
+            placeholder="${t("demo.meta.filterPlaceholder")}"
+            aria-label="${t("demo.meta.filterAria")}" />
         </div>
 
         <div class="z-col-selector-wrap">
@@ -390,25 +391,25 @@ export function renderMetadataView() {
             class="z-outline-btn${state.metaColSelectorOpen ? " is-open" : ""}"
             data-meta-action="toggle-cols">
             ${iconSvg("columns", 14)}
-            <span>显示列 (${state.metaVisibleCols.size}/${METADATA_COLUMNS.length})</span>
+            <span>${t("demo.meta.columnsBtn", { shown: state.metaVisibleCols.size, total: METADATA_COLUMNS.length })}</span>
             ${iconSvg("chevronDown", 12)}
           </button>
           ${renderColumnSelectorPopover()}
         </div>
 
-        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="自动匹配元数据" title="自动匹配元数据" aria-label="自动匹配元数据">
+        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="${t("demo.meta.toolMatch")}" title="${t("demo.meta.toolMatch")}" aria-label="${t("demo.meta.toolMatch")}">
           ${iconSvg("smart", 14)}
         </button>
-        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="乱码修复" title="乱码修复" aria-label="乱码修复">
+        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="${t("demo.meta.toolEncoding")}" title="${t("demo.meta.toolEncoding")}" aria-label="${t("demo.meta.toolEncoding")}">
           ${iconSvg("spellCheck", 14)}
         </button>
-        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="批量重命名" title="批量重命名" aria-label="批量重命名">
+        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="${t("demo.meta.toolRename")}" title="${t("demo.meta.toolRename")}" aria-label="${t("demo.meta.toolRename")}">
           ${iconSvg("fileRename", 14)}
         </button>
-        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="转换格式" title="转换格式" aria-label="转换格式">
+        <button type="button" class="z-outline-icon-btn" ${hasSel ? "" : "disabled"} data-meta-tool="${t("demo.meta.toolConvert")}" title="${t("demo.meta.toolConvert")}" aria-label="${t("demo.meta.toolConvert")}">
           ${iconSvg("convert", 14)}
         </button>
-        <button type="button" class="z-outline-icon-btn" data-meta-tool="标签历史" title="标签历史" aria-label="标签历史">
+        <button type="button" class="z-outline-icon-btn" data-meta-tool="${t("demo.meta.toolHistory")}" title="${t("demo.meta.toolHistory")}" aria-label="${t("demo.meta.toolHistory")}">
           ${iconSvg("history", 14)}
         </button>
 
@@ -418,12 +419,12 @@ export function renderMetadataView() {
           <span class="z-checkbox${allSelected ? " is-checked" : someSelected ? " is-indeterminate" : ""}">
             ${allSelected ? iconSvg("check", 11) : someSelected ? iconSvg("minus", 11) : ""}
           </span>
-          <span>全选</span>
+          <span>${t("demo.meta.selectAll")}</span>
         </button>
 
         ${
           hasSel
-            ? `<button type="button" class="z-ghost-xs" data-meta-clear-sel>${iconSvg("close", 12)}<span>取消选择</span></button>`
+            ? `<button type="button" class="z-ghost-xs" data-meta-clear-sel>${iconSvg("close", 12)}<span>${t("demo.meta.deselectAll")}</span></button>`
             : ""
         }
       </div>
@@ -535,8 +536,8 @@ export function bindMetadataEvents(container) {
 
     const rmCover = e.target.closest("[data-meta-remove-cover]");
     if (rmCover) {
-      updateTrackFields([rmCover.dataset.metaRemoveCover], { pictures: "无" });
-      showToast("已移除内嵌封面标记");
+      updateTrackFields([rmCover.dataset.metaRemoveCover], { pictures: t("demo.meta.noPictures") });
+      showToast(t("demo.meta.toastRemovedCover"));
       return;
     }
 
@@ -546,14 +547,14 @@ export function bindMetadataEvents(container) {
       if (navigator.clipboard && val) {
         navigator.clipboard.writeText(val).catch(() => {});
       }
-      showToast(`已复制：${val}`);
+      showToast(t("demo.meta.toastCopied", { val }));
       return;
     }
 
     const toolBtn = e.target.closest("[data-meta-tool]");
     if (toolBtn) {
       const label = toolBtn.dataset.metaTool;
-      showToast(`${label}：在桌面端支持预览差异、写回标签与快照还原`);
+      showToast(t("demo.meta.toastTool", { label }));
       return;
     }
 
@@ -565,7 +566,7 @@ export function bindMetadataEvents(container) {
       const patch = {};
       for (const [k, v] of fd.entries()) patch[k] = String(v).trim();
       updateTrackFields([saveSingle.dataset.metaSaveSingle], patch);
-      showToast("已保存标签修改");
+      showToast(t("demo.meta.toastSaved"));
       return;
     }
 
@@ -579,11 +580,11 @@ export function bindMetadataEvents(container) {
         if (val) patch[k] = val;
       }
       if (Object.keys(patch).length === 0) {
-        showToast("未填写需要覆盖的字段");
+        showToast(t("demo.meta.toastBatchEmpty"));
         return;
       }
       updateTrackFields([...state.metaSelected], patch);
-      showToast(`已批量应用到 ${state.metaSelected.size} 首曲目`);
+      showToast(t("demo.meta.toastBatchApplied", { count: state.metaSelected.size }));
       return;
     }
 

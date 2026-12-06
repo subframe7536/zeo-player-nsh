@@ -8,6 +8,7 @@
  */
 
 import { formatAudioSpecs, formatTime } from "../data.js";
+import { t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import {
   closeFullPlayer,
@@ -88,7 +89,7 @@ function renderWaveform(track, animateGrow = false) {
     .join("");
 
   return `
-    <div class="z-wave-scrub" data-np-wave role="slider" aria-label="波形播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(frac * 100)}">
+    <div class="z-wave-scrub" data-np-wave role="slider" aria-label="${t("demo.nowPlaying.waveAria")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(frac * 100)}">
       <div class="z-wave-layer z-wave-dim">${barSpans}</div>
       <div class="z-wave-layer z-wave-lit" data-np-wave-lit style="clip-path:inset(0 ${(100 - frac * 100).toFixed(2)}% 0 0)">${barSpans}</div>
     </div>
@@ -121,14 +122,14 @@ function renderLyricsColumn(track) {
         </div>
         <div class="z-lyrics-blur" aria-hidden="true"></div>
       </div>
-      <div class="z-offset-rail" aria-label="歌词时间偏移">
-        <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="offset-plus" title="提前 0.5 秒" aria-label="歌词提前 0.5 秒">
+      <div class="z-offset-rail" aria-label="${t("demo.nowPlaying.offsetAria")}">
+        <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="offset-plus" title="${t("demo.nowPlaying.offsetPlusTitle")}" aria-label="${t("demo.nowPlaying.offsetPlusAria")}">
           ${iconSvg("plus", 13)}
         </button>
-        <button type="button" class="z-offset-val" data-np-action="offset-reset" title="点击重置偏移">
+        <button type="button" class="z-offset-val" data-np-action="offset-reset" title="${t("demo.nowPlaying.offsetResetTitle")}">
           ${fmtOffset(state.lyricsOffsetMs)}
         </button>
-        <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="offset-minus" title="延后 0.5 秒" aria-label="歌词延后 0.5 秒">
+        <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="offset-minus" title="${t("demo.nowPlaying.offsetMinusTitle")}" aria-label="${t("demo.nowPlaying.offsetMinusAria")}">
           ${iconSvg("minus", 13)}
         </button>
       </div>
@@ -150,7 +151,7 @@ export function renderNowPlayingMarkup(animateGrow = false) {
       <div class="z-np-scrim"></div>
     </div>
 
-    <button type="button" class="z-np-close-btn" data-np-action="close" title="收起 (Esc)" aria-label="收起全屏播放">
+    <button type="button" class="z-np-close-btn" data-np-action="close" title="${t("demo.nowPlaying.closeTitle")}" aria-label="${t("demo.nowPlaying.closeAria")}">
       ${iconSvg("chevronDown", 18)}
     </button>
 
@@ -164,7 +165,7 @@ export function renderNowPlayingMarkup(animateGrow = false) {
 
             <div class="z-np-title-row">
               <div class="z-np-title">${track.title}</div>
-              <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="more" title="更多" aria-label="更多操作">
+              <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="more" title="${t("demo.nowPlaying.moreTitle")}" aria-label="${t("demo.nowPlaying.moreAria")}">
                 ${iconSvg("more", 15)}
               </button>
             </div>
@@ -196,33 +197,33 @@ export function renderNowPlayingMarkup(animateGrow = false) {
             <button type="button"
               class="z-np-dark-btn z-np-dark-side${loopActive ? " is-bright" : ""}"
               data-np-action="loop"
-              title="循环模式"
-              aria-label="循环模式">
+              title="${t("demo.nowPlaying.loop")}"
+              aria-label="${t("demo.nowPlaying.loop")}">
               ${iconSvg(loopIconName(), 16)}
             </button>
-            <button type="button" class="z-np-dark-btn z-np-dark-skip" data-np-action="prev" title="上一首" aria-label="上一首">
+            <button type="button" class="z-np-dark-btn z-np-dark-skip" data-np-action="prev" title="${t("demo.player.prev")}" aria-label="${t("demo.player.prev")}">
               ${iconSvg("prevLine", 18)}
             </button>
-            <button type="button" class="z-np-dark-btn z-np-dark-play" data-np-action="play" title="播放/暂停" aria-label="播放或暂停">
+            <button type="button" class="z-np-dark-btn z-np-dark-play" data-np-action="play" title="${t("demo.player.playPause")}" aria-label="${t("demo.player.playPauseAria")}">
               ${iconSvg(state.playing ? "pause" : "play", 28)}
             </button>
-            <button type="button" class="z-np-dark-btn z-np-dark-skip" data-np-action="next" title="下一首" aria-label="下一首">
+            <button type="button" class="z-np-dark-btn z-np-dark-skip" data-np-action="next" title="${t("demo.player.next")}" aria-label="${t("demo.player.next")}">
               ${iconSvg("nextLine", 18)}
             </button>
             <button type="button"
               class="z-np-dark-btn z-np-dark-side z-np-like${track.liked ? " is-liked" : ""}"
               data-np-action="like"
-              title="喜欢"
-              aria-label="喜欢">
+              title="${t("demo.player.like")}"
+              aria-label="${t("demo.player.like")}">
               ${iconSvg(track.liked ? "heartFilled" : "heart", 16)}
             </button>
           </div>
 
           <div class="z-np-vol-row">
-            <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="mute" title="静音" aria-label="静音">
+            <button type="button" class="z-np-dark-btn z-np-dark-sm" data-np-action="mute" title="${t("demo.player.mute")}" aria-label="${t("demo.player.mute")}">
               ${volumeIcon(15)}
             </button>
-            ${renderSlider({ frac: volFrac, label: "音量", attrs: "data-np-vol", className: "z-np-slider" })}
+            ${renderSlider({ frac: volFrac, label: t("demo.player.volumeAria"), attrs: "data-np-vol", className: "z-np-slider" })}
             <span class="z-np-vol-pct" data-np-vol-pct>${Math.round(volFrac * 100)}</span>
           </div>
         </div>
@@ -376,7 +377,7 @@ export function bindNowPlayingEvents(overlayEl) {
       state.lyricsOffsetMs = 0;
       nudgeLyricsOffset(0);
     } else if (act === "more") {
-      showToast("支持查看文件位置、编辑曲目信息与切换波形/普通进度条");
+      showToast(t("demo.nowPlaying.moreToast"));
     }
   });
 

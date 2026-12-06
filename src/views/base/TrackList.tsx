@@ -1,5 +1,6 @@
 // 曲目列表（虚拟化）与详情页头、空曲库态（原 ui-views-base 的 lib.rs）。
 import { computed, List, type ListRef, signal, Text, untracked, View, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
 import { Library } from "zeo-native";
 import { PillButton } from "../../ui/components/Button";
@@ -30,11 +31,11 @@ export function NoLibrary() {
   return (
     <EmptyState
       icon="folder"
-      title="还没有音乐文件夹"
-      body="添加一个包含音乐文件（MP3、FLAC、M4A、OGG 等）的文件夹，Zeo Player 会扫描并整理它们。"
+      title={t("trackList.noLibraryTitle")}
+      body={t("trackList.noLibraryBody")}
     >
       <View style={{ marginTop: 12 }}>
-        <PillButton glyph="plus" label="添加文件夹…" onPress={() => openSettings("library")} />
+        <PillButton glyph="plus" label={t("trackList.addFolder")} onPress={() => openSettings("library")} />
       </View>
     </EmptyState>
   );
@@ -133,7 +134,7 @@ export function PinnedTrackList(props: {
       <If when={showLocate()}>
         <View
           role="button"
-          accessibilityLabel="定位到当前播放"
+          accessibilityLabel={t("trackList.locatePlaying")}
           // 与浮动播放条同款底色：半透明 + 背景模糊（Windows 不画模糊）。
           class="shadow-md transition-colors backdrop-blur-[24px]"
           onPress={() => {
@@ -183,14 +184,14 @@ export function Hero(props: HeroProps) {
     <View desktop={{ windowDrag: true }} style={{ paddingHorizontal: PAGE_X, paddingBottom: PAGE_HEADER_PB, gap: 16 }}>
       <View desktop={{ windowDrag: false }} style={{ alignSelf: "flex-start", marginLeft: -8 }}>
         <Button
-          accessibilityLabel="返回"
+          accessibilityLabel={t("common.back")}
           onPress={() => props.onBack()}
           hoverStyle={{ backgroundColor: hover() }}
           activeStyle={{ opacity: 0.6 }}
           style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 28, paddingLeft: 4, paddingRight: 10, borderRadius: 8 }}
         >
           <Icon name="chevronLeft" size={16} color={mutedFg()} />
-          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>返回</Text>
+          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("common.back")}</Text>
         </Button>
       </View>
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 24 }}>
@@ -208,7 +209,7 @@ export function Hero(props: HeroProps) {
           </Text>
           <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: mutedFg(), marginTop: 6 }}>{props.meta}</Text>
           <View desktop={{ windowDrag: false }} style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
-            <PillButton glyph="play" label="播放" onPress={() => props.onPlay()} />
+            <PillButton glyph="play" label={t("common.play")} onPress={() => props.onPlay()} />
           </View>
         </View>
       </View>

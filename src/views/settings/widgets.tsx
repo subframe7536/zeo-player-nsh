@@ -1,6 +1,7 @@
 // 设置页的共用部件（原 ui-view-settings 的 widgets.rs、nav.rs 的搜索框、playback.rs
 // 的数字输入）：一节的标题行、开关行、草稿制数字输入、结果说明。
 import { computed, effect, signal, Text, untracked, View, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { Input } from "nsh/base";
 import { IconButton } from "../../ui/components/Button";
 import { Switch } from "../../ui/components/Form";
@@ -147,15 +148,15 @@ export function SearchField(props: {
         <Icon name="search" size={13} color={accent() ? primary() : faint()} />
       </View>
       <Input
-        accessibilityLabel="搜索设置"
-        placeholder="搜索"
+        accessibilityLabel={t("settings.searchLabel")}
+        placeholder={t("settings.searchPlaceholder")}
         value={props.query()}
         onChange={(e) => props.setQuery(e.value)}
         style={{ flex: 1, minWidth: 0, height: 26, paddingHorizontal: 6, fontSize: 13, color: fg() }}
       />
       <If when={props.query() !== ""}>
         <View style={{ flexShrink: 0 }}>
-          <IconButton name="close" size={10} label="清除搜索" tint={faint()} onPress={() => props.setQuery("")} />
+          <IconButton name="close" size={10} label={t("settings.clearSearch")} tint={faint()} onPress={() => props.setQuery("")} />
         </View>
       </If>
       {props.trailing}

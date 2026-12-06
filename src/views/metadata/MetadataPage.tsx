@@ -2,6 +2,7 @@
 // 右侧单选 / 批量编辑面板；工具栏有批量自动匹配 / 乱码修复 / 批量重命名 / 转换格式 /
 // 标签历史入口。表格值直接取曲库索引（开页不扫盘）。
 import { computed, effect, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Library, MetaTable } from "zeo-native";
 import { TextButton } from "../../ui/components/Button";
 import { Checkbox } from "../../ui/components/Checkbox";
@@ -89,7 +90,7 @@ export function MetadataPage() {
     <View style={{ flex: 1, minWidth: 0 }}>
       <If when={!libraryEmpty()} else={<NoLibrary />}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <PageHeader title="元数据" subtitle={`${count()} 首曲目 · 已选 ${metaSelected().size} 首`} />
+          <PageHeader title={t("nav.metadata")} subtitle={t("meta.subtitle", { count: count(), selected: metaSelected().size })} />
           <View
             style={{
               flexDirection: "row",
@@ -100,25 +101,25 @@ export function MetadataPage() {
             }}
           >
             <SearchBox
-              label="筛选"
-              placeholder="筛选文件名、标题、艺术家、专辑、标签"
+              label={t("meta.filterLabel")}
+              placeholder={t("meta.filterPlaceholder")}
               width={narrow() ? 92 : 260}
               initial={untracked(metaFilter)}
               onChange={(v) => metaFilter.set(v)}
             />
             <ColumnSelector visible={visibleCols} setVisible={setVisibleCols} />
-            <ToolButton glyph="smart" label="批量自动匹配" disabled={!hasSelection()} onPress={() => metaTool.set("match")} />
-            <ToolButton glyph="spellCheck" label="乱码修复" disabled={!hasSelection()} onPress={() => metaTool.set("encoding")} />
-            <ToolButton glyph="fileRename" label="批量重命名" disabled={!hasSelection()} onPress={() => metaTool.set("rename")} />
-            <ToolButton glyph="convert" label="转换格式" disabled={!hasSelection()} onPress={() => metaTool.set("convert")} />
-            <ToolButton glyph="history" label="标签历史" onPress={() => metaTool.set("history")} />
+            <ToolButton glyph="smart" label={t("meta.tools.match")} disabled={!hasSelection()} onPress={() => metaTool.set("match")} />
+            <ToolButton glyph="spellCheck" label={t("meta.tools.encoding")} disabled={!hasSelection()} onPress={() => metaTool.set("encoding")} />
+            <ToolButton glyph="fileRename" label={t("meta.tools.rename")} disabled={!hasSelection()} onPress={() => metaTool.set("rename")} />
+            <ToolButton glyph="convert" label={t("meta.tools.convert")} disabled={!hasSelection()} onPress={() => metaTool.set("convert")} />
+            <ToolButton glyph="history" label={t("meta.tools.history")} onPress={() => metaTool.set("history")} />
             <View desktop={{ windowDrag: true }} style={{ flex: 1, minWidth: 0, alignSelf: "stretch" }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               {/* 「全选」不放表头格：工具栏的复选框在真机 / headless 都稳。 */}
               <Checkbox
                 checked={selState().all}
                 indeterminate={selState().some}
-                label="全选"
+                label={t("meta.selectAll")}
                 onChange={(next) => {
                   const list = untracked(paths);
                   metaSelected.update((set) => {
@@ -131,7 +132,7 @@ export function MetadataPage() {
               />
               {/* 窄窗口省掉「全选」文字只留复选框。 */}
               <If when={!narrow()}>
-                <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>全选</Text>
+                <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.selectAll")}</Text>
               </If>
             </View>
             <If when={hasSelection()}>
@@ -139,8 +140,8 @@ export function MetadataPage() {
                 variant="ghost"
                 size="xs"
                 glyph="close"
-                label={narrow() ? "取消" : "取消选择"}
-                accessibilityLabel="取消选择"
+                label={narrow() ? t("meta.deselectShort") : t("meta.deselectAll")}
+                accessibilityLabel={t("meta.deselectAll")}
                 onPress={clearMetaSelection}
               />
             </If>

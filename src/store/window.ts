@@ -7,6 +7,7 @@ import { Player, Shell } from "zeo-native";
 import { forgetCovers } from "./covers";
 import { playback, shownPlaying, toggle } from "./engine";
 import { type CloseAction, config, setConfig } from "./library";
+import { activeLocale } from "./i18n";
 
 /** 点了关闭、等用户选择「托盘 / 退出」。 */
 export const closePrompt = signal(false);
@@ -68,18 +69,31 @@ export function answerClose(action: CloseAction): void {
   else if (action === "quit") Shell.quit();
 }
 
-// 托盘图标与菜单跟着当前曲目与播放状态（不读进度：否则每 100 ms 重设整个托盘）。
+// 托盘图标与菜单跟着当前曲目、播放状态与语言（不读进度：否则每 100 ms 重设整个托盘）。
 const trayKey = computed(
   () => {
     const p = playback();
-    return { title: p.title, artist: p.artist, playing: shownPlaying(), hasTrack: p.path != null };
+    return {
+      title: p.title,
+      artist: p.artist,
+      playing: shownPlaying(),
+      hasTrack: p.path != null,
+      locale: activeLocale(),
+    };
   },
   {
     equals: (a, b) =>
-      a.title === b.title && a.artist === b.artist && a.playing === b.playing && a.hasTrack === b.hasTrack,
+      a.title === b.title &&
+      a.artist === b.artist &&
+      a.playing === b.playing &&
+      a.hasTrack === b.hasTrack &&
+      a.locale === b.locale,
   },
 );
-effect(() => Shell.setTray(trayKey()));
+effect(() => {
+  const { title, artist, playing, hasTrack } = trayKey();
+  Shell.setTray({ title, artist, playing, hasTrack });
+});
 
 /** 启动显示的等待上限（毫秒）：首屏状态迟迟落不定也按时显示。 */
 const REVEAL_MAX_MS = 1500;

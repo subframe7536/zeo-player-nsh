@@ -1,6 +1,7 @@
 // 歌单状态：从 SQLite（Rust `Playlists`）读出，存储版本变了重读；「我喜欢」
 // 置顶补建、喜欢 / 取消喜欢、加入 / 移除（原 ui-store 的 playlists.rs）。
 import { computed, signal, untracked } from "nsh";
+import { t } from "nsh/i18n";
 import { AlertDialog } from "nsh/base";
 import { Playlists, type PlaylistJs } from "zeo-native";
 import { dedup, defaultRule, ensureFavorites, FAVORITES_NAME, type Playlist, type Rule, ruleFromJson, ruleToJson } from "../playlists";
@@ -104,7 +105,7 @@ export const editor = signal<Draft | null>(null);
 
 /** 打开新建弹窗（`smart`：智能歌单；`add`：建好后加入的曲目）。 */
 export function newPlaylist(smart: boolean, add: string[] = []): void {
-  editor.set({ id: null, name: smart ? "智能歌单" : "新歌单", rule: smart ? defaultRule() : null, add });
+  editor.set({ id: null, name: smart ? t("playlists.newSmart") : t("playlists.newManual"), rule: smart ? defaultRule() : null, add });
 }
 
 /** 打开编辑弹窗（「我喜欢」不能改名）。 */
@@ -117,7 +118,7 @@ export function editPlaylist(id: number): void {
 /** 保存弹窗里的草稿；新建的歌单会打开。返回歌单 id。 */
 export function saveDraft(draft: Draft): number {
   const trimmed = draft.name.trim();
-  const name = trimmed !== "" ? trimmed : draft.rule ? "智能歌单" : "新歌单";
+  const name = trimmed !== "" ? trimmed : draft.rule ? t("playlists.newSmart") : t("playlists.newManual");
   let id: number;
   if (draft.id != null && playlist(draft.id)) {
     id = draft.id;
@@ -150,12 +151,11 @@ export function confirmDelete(id: number): void {
   const p = playlist(id);
   if (!p) return;
   void AlertDialog.show({
-    title: `删除「${p.name}」？`,
-    description:
-      p.kind === "smart" ? "只删除歌单本身，曲库里的文件不受影响。" : "歌单里的曲目只会从歌单中移除，文件不受影响。",
+    title: t("playlists.deleteTitle", { name: p.name }),
+    description: p.kind === "smart" ? t("playlists.deleteSmartDesc") : t("playlists.deleteManualDesc"),
     actions: [
-      { id: "cancel", label: "取消", role: "cancel" },
-      { id: "delete", label: "删除", role: "destructive" },
+      { id: "cancel", label: t("common.cancel"), role: "cancel" },
+      { id: "delete", label: t("common.delete"), role: "destructive" },
     ],
   }).then((r) => {
     if (r.action === "delete") deletePlaylist(id);

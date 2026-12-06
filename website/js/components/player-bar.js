@@ -5,6 +5,7 @@
  */
 
 import { formatTime } from "../data.js";
+import { t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import {
   cycleLoopMode,
@@ -59,10 +60,10 @@ function renderQueuePopover() {
     .join("");
 
   return `
-    <div class="z-queue-popover" role="dialog" aria-label="播放队列">
+    <div class="z-queue-popover" role="dialog" aria-label="${t("demo.player.queueAria")}">
       <div class="z-queue-head">
-        <span>播放队列 (${state.queueIds.length})</span>
-        <button type="button" class="z-icon-btn z-icon-btn-xs" data-bar-action="toggle-queue" aria-label="关闭队列">
+        <span>${t("demo.player.queueTitle", { count: state.queueIds.length })}</span>
+        <button type="button" class="z-icon-btn z-icon-btn-xs" data-bar-action="toggle-queue" aria-label="${t("demo.player.closeQueue")}">
           ${iconSvg("close", 13)}
         </button>
       </div>
@@ -81,13 +82,13 @@ export function renderPlayerBar() {
     <div class="z-bar-dock">
       <div class="z-bar">
         <div class="z-bar-left">
-          <button type="button" class="z-bar-cover-btn" data-bar-action="expand" aria-label="展开全屏播放" title="展开全屏播放">
+          <button type="button" class="z-bar-cover-btn" data-bar-action="expand" aria-label="${t("demo.player.expandAria")}" title="${t("demo.player.expandAria")}">
             ${coverPlaceholder({ size: 48, radius: 8, className: "z-bar-cover" })}
             <span class="z-bar-cover-overlay">${iconSvg("expand", 18)}</span>
           </button>
           <div class="z-bar-meta">
-            <div class="z-bar-title">${track ? track.title : "未在播放"}</div>
-            <div class="z-bar-artist">${track ? track.artist : "从曲库选一首开始"}</div>
+            <div class="z-bar-title">${track ? track.title : t("demo.player.notPlaying")}</div>
+            <div class="z-bar-artist">${track ? track.artist : t("demo.player.pickTrack")}</div>
           </div>
         </div>
 
@@ -96,55 +97,55 @@ export function renderPlayerBar() {
             <button type="button"
               class="z-icon-btn${loopActive ? " is-accent" : ""}"
               data-bar-action="loop"
-              title="循环模式（顺序 / 单曲 / 随机）"
-              aria-label="切换循环模式">
+              title="${t("demo.player.loopTitle")}"
+              aria-label="${t("demo.player.loopAria")}">
               ${iconSvg(loopIconName(), 14)}
             </button>
-            <button type="button" class="z-icon-btn z-icon-btn-fg" data-bar-action="prev" title="上一首" aria-label="上一首">
+            <button type="button" class="z-icon-btn z-icon-btn-fg" data-bar-action="prev" title="${t("demo.player.prev")}" aria-label="${t("demo.player.prev")}">
               ${iconSvg("prevLine", 15)}
             </button>
-            <button type="button" class="z-play-btn" data-bar-action="play" title="播放/暂停" aria-label="播放或暂停">
+            <button type="button" class="z-play-btn" data-bar-action="play" title="${t("demo.player.playPause")}" aria-label="${t("demo.player.playPauseAria")}">
               ${iconSvg(state.playing ? "pause" : "play", 22)}
             </button>
-            <button type="button" class="z-icon-btn z-icon-btn-fg" data-bar-action="next" title="下一首" aria-label="下一首">
+            <button type="button" class="z-icon-btn z-icon-btn-fg" data-bar-action="next" title="${t("demo.player.next")}" aria-label="${t("demo.player.next")}">
               ${iconSvg("nextLine", 15)}
             </button>
             <button type="button"
               class="z-icon-btn z-like-btn${track?.liked ? " is-liked" : ""}"
               data-bar-action="like"
-              title="喜欢"
-              aria-label="喜欢当前曲目">
+              title="${t("demo.player.like")}"
+              aria-label="${t("demo.player.likeAria")}">
               ${iconSvg(track?.liked ? "heartFilled" : "heart", 14)}
             </button>
           </div>
 
           <div class="z-bar-progress">
             <span class="z-time" data-bar-cur>${formatTime(state.currentTime)}</span>
-            ${renderSlider({ frac, label: "播放进度", attrs: 'data-slider="progress"' })}
+            ${renderSlider({ frac, label: t("demo.player.progressAria"), attrs: 'data-slider="progress"' })}
             <span class="z-time z-time-end" data-bar-dur>${formatTime(track?.duration || 0)}</span>
           </div>
         </div>
 
         <div class="z-bar-right">
           <div class="z-bar-vol-wrap">
-            <button type="button" class="z-icon-btn" data-bar-action="mute" title="静音" aria-label="静音">
+            <button type="button" class="z-icon-btn" data-bar-action="mute" title="${t("demo.player.mute")}" aria-label="${t("demo.player.mute")}">
               ${volumeIcon(16)}
             </button>
-            ${renderSlider({ frac: volFrac, label: "音量", attrs: 'data-slider="volume"', className: "z-vol-slider" })}
+            ${renderSlider({ frac: volFrac, label: t("demo.player.volumeAria"), attrs: 'data-slider="volume"', className: "z-vol-slider" })}
           </div>
 
           <div class="z-queue-anchor">
             <button type="button"
               class="z-icon-btn${state.queueOpen ? " is-active" : ""}"
               data-bar-action="toggle-queue"
-              title="播放队列"
-              aria-label="播放队列">
+              title="${t("demo.player.queueAria")}"
+              aria-label="${t("demo.player.queueAria")}">
               ${iconSvg("queue", 15)}
             </button>
             ${renderQueuePopover()}
           </div>
 
-          <button type="button" class="z-icon-btn" data-bar-action="expand" title="全屏播放" aria-label="全屏播放">
+          <button type="button" class="z-icon-btn" data-bar-action="expand" title="${t("demo.player.fullScreen")}" aria-label="${t("demo.player.fullScreen")}">
             ${iconSvg("expand", 14)}
           </button>
         </div>

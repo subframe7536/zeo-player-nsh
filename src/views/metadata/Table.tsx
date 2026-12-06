@@ -2,6 +2,7 @@
 // 的列配置（固定文件名 + 23 个标签列）、可见窗口的单元格文本、行选择交互、
 // 表头排序与 app 侧的列宽拖动（`resizableColumns` 关掉，见 upstream.md）。
 import { computed, Scroll, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { DataTable, type DataTableAlign, type DataTableColumn, type DataTablePress, Popover } from "nsh/base";
 import { MetaTable } from "zeo-native";
 import { RADIUS_MD, TextButton } from "../../ui/components/Button";
@@ -12,35 +13,35 @@ import { libraryVersion, metaAnchor, metaColWidths, metaSelected, metaSort } fro
 
 /** 标签列：key、标题、宽（pt）、对齐。 */
 export const COLUMNS: [string, string, number, DataTableAlign][] = [
-  ["file_name", "文件名", 200, "start"],
-  ["title", "标题", 180, "start"],
-  ["artist", "艺术家", 150, "start"],
-  ["album", "专辑", 160, "start"],
-  ["album_artist", "专辑艺术家", 140, "start"],
-  ["genre", "流派", 120, "start"],
-  ["year", "年份", 75, "end"],
-  ["track_number", "音轨号", 70, "end"],
-  ["track_total", "音轨总数", 70, "end"],
-  ["disc_number", "碟号", 65, "end"],
-  ["discs_total", "碟总数", 65, "end"],
-  ["composer", "作曲", 130, "start"],
-  ["conductor", "指挥", 120, "start"],
-  ["lyricist", "作词", 120, "start"],
-  ["publisher", "发行商", 130, "start"],
-  ["comment", "注释", 150, "start"],
-  ["lyrics", "歌词", 160, "start"],
-  ["copyright", "版权", 140, "start"],
-  ["rating", "评分", 85, "center"],
-  ["pictures", "封面状态", 80, "center"],
-  ["track_replay_gain", "音轨增益", 85, "end"],
-  ["track_replay_peak", "音轨峰值", 80, "end"],
-  ["album_replay_gain", "专辑增益", 85, "end"],
-  ["album_replay_peak", "专辑峰值", 80, "end"],
+  ["file_name", "meta.fields.file_name", 200, "start"],
+  ["title", "meta.fields.title", 180, "start"],
+  ["artist", "meta.fields.artist", 150, "start"],
+  ["album", "meta.fields.album", 160, "start"],
+  ["album_artist", "meta.fields.album_artist", 140, "start"],
+  ["genre", "meta.fields.genre", 120, "start"],
+  ["year", "meta.fields.year", 75, "end"],
+  ["track_number", "meta.fields.track_number", 70, "end"],
+  ["track_total", "meta.fields.track_total", 70, "end"],
+  ["disc_number", "meta.fields.disc_number", 65, "end"],
+  ["discs_total", "meta.fields.discs_total", 65, "end"],
+  ["composer", "meta.fields.composer", 130, "start"],
+  ["conductor", "meta.fields.conductor", 120, "start"],
+  ["lyricist", "meta.fields.lyricist", 120, "start"],
+  ["publisher", "meta.fields.publisher", 130, "start"],
+  ["comment", "meta.fields.comment", 150, "start"],
+  ["lyrics", "meta.fields.lyrics", 160, "start"],
+  ["copyright", "meta.fields.copyright", 140, "start"],
+  ["rating", "meta.fields.rating", 85, "center"],
+  ["pictures", "meta.fields.pictures", 80, "center"],
+  ["track_replay_gain", "meta.fields.track_replay_gain", 85, "end"],
+  ["track_replay_peak", "meta.fields.track_replay_peak", 80, "end"],
+  ["album_replay_gain", "meta.fields.album_replay_gain", 85, "end"],
+  ["album_replay_peak", "meta.fields.album_replay_peak", 80, "end"],
 ];
 
 export const COLUMN_GROUPS: [string, string[]][] = [
   [
-    "基本信息",
+    "meta.table.groupBasic",
     [
       "file_name",
       "title",
@@ -55,17 +56,20 @@ export const COLUMN_GROUPS: [string, string[]][] = [
       "discs_total",
     ],
   ],
-  ["人员与版权", ["composer", "conductor", "lyricist", "publisher", "copyright"]],
-  ["封面与歌词", ["rating", "pictures", "lyrics", "comment"]],
+  ["meta.table.groupCredits", ["composer", "conductor", "lyricist", "publisher", "copyright"]],
+  ["meta.table.groupCoverLyrics", ["rating", "pictures", "lyrics", "comment"]],
   ["ReplayGain", ["track_replay_gain", "track_replay_peak", "album_replay_gain", "album_replay_peak"]],
 ];
 
 /** 默认列：「基本信息」与「封面与歌词」（共 15 列）。 */
 export function defaultColumns(): string[] {
-  return COLUMN_GROUPS.filter(([g]) => g === "基本信息" || g === "封面与歌词").flatMap(([, keys]) => keys);
+  return COLUMN_GROUPS.filter(([g]) => g === "meta.table.groupBasic" || g === "meta.table.groupCoverLyrics").flatMap(([, keys]) => keys);
 }
 
-const titleOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[1] ?? key;
+const titleOf = (key: string) => {
+  const k = COLUMNS.find(([id]) => id === key)?.[1];
+  return k ? t(k as Parameters<typeof t>[0]) : key;
+};
 const widthOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[2] ?? 120;
 
 /** 表格行点击选择：shift 连续范围（替换）；⌘ / Ctrl 切换；无修饰点唯一已选行取消；
@@ -149,7 +153,7 @@ export function MetaDataTable(props: TableProps) {
     <View style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
       <DataTable
         style={{ flex: 1 }}
-        accessibilityLabel="元数据表"
+        accessibilityLabel={t("meta.table.label")}
         classes={{
           header: "bg-card border-b border-border",
           headerContent: "h-full self-stretch",
@@ -183,7 +187,7 @@ export function MetaDataTable(props: TableProps) {
         }}
         empty={
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>没有匹配的曲目</Text>
+            <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.table.empty")}</Text>
           </View>
         }
         onRowPress={(p: DataTablePress) =>
@@ -332,7 +336,7 @@ export function ColumnSelector(props: { visible: () => string[]; setVisible: (co
   const trigger = (
     <View
       role="button"
-      accessibilityLabel="列显示设置"
+      accessibilityLabel={t("meta.table.columnsButton")}
       desktop={{ windowDrag: false }}
       hoverStyle={{ backgroundColor: hover() }}
       activeStyle={{ opacity: 0.8 }}
@@ -351,7 +355,7 @@ export function ColumnSelector(props: { visible: () => string[]; setVisible: (co
     >
       <Icon name="columns" size={14} color={mutedFg()} />
       <Text style={{ fontSize: 13, lineHeight: 13, color: fg() }}>
-        {`显示列 (${props.visible().length}/${COLUMNS.length})`}
+        {t("meta.table.columnsShown", { shown: props.visible().length, total: COLUMNS.length })}
       </Text>
       <Icon name="chevronDown" size={12} color={mutedFg()} />
     </View>
@@ -399,13 +403,13 @@ export function ColumnSelector(props: { visible: () => string[]; setVisible: (co
               justifyContent: "space-between",
             }}
           >
-            <Text style={{ fontSize: 12, lineHeight: 12, fontWeight: "600", color: mutedFg() }}>选择显示列</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, fontWeight: "600", color: mutedFg() }}>{t("meta.table.columnsTitle")}</Text>
             <View style={{ flexDirection: "row", gap: 4 }}>
-              <TextButton variant="ghost" size="xs" label="默认" onPress={() => props.setVisible(defaultColumns())} />
+              <TextButton variant="ghost" size="xs" label={t("meta.table.default")} onPress={() => props.setVisible(defaultColumns())} />
               <TextButton
                 variant="ghost"
                 size="xs"
-                label="全选"
+                label={t("meta.selectAll")}
                 onPress={() => props.setVisible(COLUMNS.map(([k]) => k))}
               />
             </View>
@@ -424,7 +428,9 @@ function ColumnList(props: { visible: () => string[]; toggle: (key: string) => v
         {COLUMN_GROUPS.map(([group, keys]) => (
           <>
             <View style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 }}>
-              <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", color: mutedFg() }}>{group}</Text>
+              <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", color: mutedFg() }}>
+                {group.startsWith("meta.") ? t(group as Parameters<typeof t>[0]) : group}
+              </Text>
             </View>
             {keys.map((key) => (
               <View

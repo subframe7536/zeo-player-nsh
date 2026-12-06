@@ -16,6 +16,8 @@ function makeWave(seed, count = 64) {
   return out;
 }
 
+import { t } from "./i18n.js";
+
 export const INITIAL_TRACKS = [
   {
     id: "t1",
@@ -471,40 +473,40 @@ export const INITIAL_TRACKS = [
 ];
 
 export const PLAYLISTS = [
-  { id: "liked", name: "我喜欢的音乐", smart: false, icon: "heart" },
-  { id: "hires", name: "Hi-Res 无损精选", smart: true, icon: "smart" },
-  { id: "night", name: "深夜工作学习", smart: false, icon: "playlist" },
+  { id: "liked", nameKey: "demo.sidebar.plLiked", smart: false, icon: "heart" },
+  { id: "hires", nameKey: "demo.sidebar.plHires", smart: true, icon: "smart" },
+  { id: "night", nameKey: "demo.sidebar.plNight", smart: false, icon: "playlist" },
 ];
 
 export const METADATA_COLUMNS = [
-  { key: "fileName", title: "文件名", width: 196, align: "left", fixed: true, group: "基本信息" },
-  { key: "title", title: "标题", width: 160, align: "left", group: "基本信息" },
-  { key: "artist", title: "艺术家", width: 136, align: "left", group: "基本信息" },
-  { key: "album", title: "专辑", width: 148, align: "left", group: "基本信息" },
-  { key: "albumArtist", title: "专辑艺术家", width: 128, align: "left", group: "基本信息" },
-  { key: "genre", title: "流派", width: 118, align: "left", group: "基本信息" },
-  { key: "year", title: "年份", width: 72, align: "right", numeric: true, group: "基本信息" },
-  { key: "trackNumber", title: "音轨号", width: 68, align: "right", numeric: true, group: "基本信息" },
-  { key: "trackTotal", title: "音轨总数", width: 72, align: "right", numeric: true, group: "基本信息" },
-  { key: "discNumber", title: "碟号", width: 62, align: "right", numeric: true, group: "基本信息" },
-  { key: "discsTotal", title: "碟总数", width: 66, align: "right", numeric: true, group: "基本信息" },
-  { key: "composer", title: "作曲", width: 112, align: "left", group: "人员与版权" },
-  { key: "conductor", title: "指挥", width: 100, align: "left", group: "人员与版权" },
-  { key: "lyricist", title: "作词", width: 112, align: "left", group: "人员与版权" },
-  { key: "publisher", title: "发行商", width: 120, align: "left", group: "人员与版权" },
-  { key: "copyright", title: "版权", width: 132, align: "left", group: "人员与版权" },
-  { key: "rating", title: "评分", width: 82, align: "center", numeric: true, group: "封面与歌词" },
-  { key: "pictures", title: "封面状态", width: 116, align: "center", group: "封面与歌词" },
-  { key: "lyricsPreview", title: "歌词", width: 150, align: "left", group: "封面与歌词" },
-  { key: "comment", title: "注释", width: 136, align: "left", group: "封面与歌词" },
-  { key: "trackReplayGain", title: "音轨增益", width: 88, align: "right", numeric: true, group: "ReplayGain" },
-  { key: "trackReplayPeak", title: "音轨峰值", width: 82, align: "right", numeric: true, group: "ReplayGain" },
-  { key: "albumReplayGain", title: "专辑增益", width: 88, align: "right", numeric: true, group: "ReplayGain" },
-  { key: "albumReplayPeak", title: "专辑峰值", width: 82, align: "right", numeric: true, group: "ReplayGain" },
+  { key: "fileName", width: 196, align: "left", fixed: true, groupKey: "demo.meta.groupBasic" },
+  { key: "title", width: 160, align: "left", groupKey: "demo.meta.groupBasic" },
+  { key: "artist", width: 136, align: "left", groupKey: "demo.meta.groupBasic" },
+  { key: "album", width: 148, align: "left", groupKey: "demo.meta.groupBasic" },
+  { key: "albumArtist", width: 128, align: "left", groupKey: "demo.meta.groupBasic" },
+  { key: "genre", width: 118, align: "left", groupKey: "demo.meta.groupBasic" },
+  { key: "year", width: 72, align: "right", numeric: true, groupKey: "demo.meta.groupBasic" },
+  { key: "trackNumber", width: 68, align: "right", numeric: true, groupKey: "demo.meta.groupBasic" },
+  { key: "trackTotal", width: 72, align: "right", numeric: true, groupKey: "demo.meta.groupBasic" },
+  { key: "discNumber", width: 62, align: "right", numeric: true, groupKey: "demo.meta.groupBasic" },
+  { key: "discsTotal", width: 66, align: "right", numeric: true, groupKey: "demo.meta.groupBasic" },
+  { key: "composer", width: 112, align: "left", groupKey: "demo.meta.groupCredits" },
+  { key: "conductor", width: 100, align: "left", groupKey: "demo.meta.groupCredits" },
+  { key: "lyricist", width: 112, align: "left", groupKey: "demo.meta.groupCredits" },
+  { key: "publisher", width: 120, align: "left", groupKey: "demo.meta.groupCredits" },
+  { key: "copyright", width: 132, align: "left", groupKey: "demo.meta.groupCredits" },
+  { key: "rating", width: 82, align: "center", numeric: true, groupKey: "demo.meta.groupCoverLyrics" },
+  { key: "pictures", width: 116, align: "center", groupKey: "demo.meta.groupCoverLyrics" },
+  { key: "lyricsPreview", width: 150, align: "left", groupKey: "demo.meta.groupCoverLyrics" },
+  { key: "comment", width: 136, align: "left", groupKey: "demo.meta.groupCoverLyrics" },
+  { key: "trackReplayGain", width: 88, align: "right", numeric: true, groupKey: "demo.meta.groupReplayGain" },
+  { key: "trackReplayPeak", width: 82, align: "right", numeric: true, groupKey: "demo.meta.groupReplayGain" },
+  { key: "albumReplayGain", width: 88, align: "right", numeric: true, groupKey: "demo.meta.groupReplayGain" },
+  { key: "albumReplayPeak", width: 82, align: "right", numeric: true, groupKey: "demo.meta.groupReplayGain" },
 ];
 
 export const DEFAULT_VISIBLE_COLUMNS = new Set(
-  METADATA_COLUMNS.filter((c) => c.group === "基本信息" || c.group === "封面与歌词").map((c) => c.key)
+  METADATA_COLUMNS.filter((c) => c.groupKey === "demo.meta.groupBasic" || c.groupKey === "demo.meta.groupCoverLyrics").map((c) => c.key)
 );
 
 export const HOME_STATS = {
@@ -525,9 +527,9 @@ export function formatTotalDuration(totalSec) {
   if (mins >= 60) {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    return `${h} 小时 ${m} 分钟`;
+    return t("demo.duration.hoursMinutes", { h, m });
   }
-  return `${mins} 分钟`;
+  return t("demo.duration.minutes", { m: mins });
 }
 
 export function formatBytes(bytes) {

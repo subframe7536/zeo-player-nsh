@@ -1,6 +1,7 @@
 // 曲目的右键菜单（原 ui-views-base 的 track_menu.rs）：播放、添加到歌单、标签、
 // 从歌单移除、编辑元数据、在访达中显示、重命名、删除记录 / 删除文件。
 import { Text, untracked, View, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { ContextMenu, MenuItem, MenuSeparator, Submenu } from "nsh/base";
 import { Folders, Library, Shell, Tags } from "zeo-native";
 import { askDeleteFiles } from "./FileDialogs";
@@ -67,8 +68,8 @@ function SubmenuTrigger(props: { glyph: IconName; label: string }) {
 /** 「添加到歌单」子菜单：新建歌单…，再列出全部手动歌单。`paths` 在选中时取。 */
 export function AddToSubmenu(props: { paths: () => string[] }) {
   return (
-    <Submenu trigger={<SubmenuTrigger glyph="plus" label="添加到歌单" />}>
-      <Item label="新建歌单…" glyph="plus" onSelect={() => newPlaylist(false, props.paths())} />
+    <Submenu trigger={<SubmenuTrigger glyph="plus" label={t("trackMenu.addToPlaylist")} />}>
+      <Item label={t("trackMenu.newPlaylist")} glyph="plus" onSelect={() => newPlaylist(false, props.paths())} />
       {(() => {
         const manual = playlists().filter((p) => p.kind === "manual");
         return (
@@ -76,7 +77,7 @@ export function AddToSubmenu(props: { paths: () => string[] }) {
             {manual.length > 0 ? <Separator /> : null}
             {manual.map((p) => (
               <Item
-                label={p.name}
+                label={p.favorite ? t("playlists.favorites") : p.name}
                 glyph={p.favorite ? "heart" : "playlist"}
                 onSelect={() => addToPlaylist(p.id, props.paths())}
               />
@@ -92,8 +93,8 @@ export function AddToSubmenu(props: { paths: () => string[] }) {
  * 点它从这些曲目去掉，否则给没有的曲目加上（写回流派字段）。 */
 export function TagSubmenu(props: { paths: () => string[] }) {
   return (
-    <Submenu trigger={<SubmenuTrigger glyph="tag" label="标签" />}>
-      <Item label="新建标签…" glyph="plus" onSelect={() => newTagPaths.set(props.paths())} />
+    <Submenu trigger={<SubmenuTrigger glyph="tag" label={t("trackMenu.tags")} />}>
+      <Item label={t("trackMenu.newTag")} glyph="plus" onSelect={() => newTagPaths.set(props.paths())} />
       {(() => {
         // 子菜单打开时才挂载（菜单按需挂载），这里扫曲库不进行渲染。
         const tags = Library.knownTags();
@@ -145,13 +146,13 @@ export function TrackMenu(props: TrackMenuProps) {
   };
   return (
     <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(220)} trigger={props.children}>
-      <Item label="播放" glyph="play" onSelect={() => props.play()} />
+      <Item label={t("common.play")} glyph="play" onSelect={() => props.play()} />
       <Separator />
       <AddToSubmenu paths={multi} />
       <TagSubmenu paths={multi} />
       {props.from != null ? (
         <Item
-          label="从歌单中移除"
+          label={t("trackMenu.removeFromPlaylist")}
           glyph="close"
           onSelect={() => {
             const id = props.from!;
@@ -167,7 +168,7 @@ export function TrackMenu(props: TrackMenuProps) {
           return (
             <>
               <Separator />
-              <Item label="自动匹配元数据…" glyph="smart" onSelect={() => openBatchMatch(paths)} />
+              <Item label={t("trackMenu.autoMatch")} glyph="smart" onSelect={() => openBatchMatch(paths)} />
             </>
           );
         }
@@ -175,7 +176,7 @@ export function TrackMenu(props: TrackMenuProps) {
           <>
             <Separator />
             <Item
-              label="编辑元数据…"
+              label={t("trackMenu.editMeta")}
               glyph="edit"
               onSelect={() => {
                 const p = untracked(props.path);
@@ -192,7 +193,7 @@ export function TrackMenu(props: TrackMenuProps) {
             />
             {props.rename ? (
               <Item
-                label="重命名文件…"
+                label={t("trackMenu.renameFile")}
                 glyph="edit"
                 onSelect={() => {
                   const p = untracked(props.path);
@@ -205,7 +206,7 @@ export function TrackMenu(props: TrackMenuProps) {
       })()}
       <Separator />
       <Item
-        label="从曲库中删除"
+        label={t("trackMenu.removeFromLibrary")}
         glyph="close"
         onSelect={() => {
           const paths = multi();
@@ -213,7 +214,7 @@ export function TrackMenu(props: TrackMenuProps) {
         }}
       />
       <Item
-        label="删除文件…"
+        label={t("trackMenu.deleteFiles")}
         glyph="trash"
         onSelect={() => {
           const paths = multi();

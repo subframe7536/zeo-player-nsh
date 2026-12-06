@@ -63,9 +63,19 @@ fn cover_of(c: CoverJs) -> Result<CoverEdit, String> {
     match c.kind.as_str() {
         "remove" => Ok(CoverEdit::Remove),
         _ => {
-            let src = c.src.ok_or("缺少封面图片")?;
-            let mime = write::cover_mime(Path::new(&src)).ok_or("不支持的图片格式")?;
-            let data = std::fs::read(&src).map_err(|e| format!("读取图片失败: {e}"))?;
+            let src = c.src.ok_or_else(|| {
+                zeo_types::prefs::tr("缺少封面图片", "Missing cover image").to_owned()
+            })?;
+            let mime = write::cover_mime(Path::new(&src)).ok_or_else(|| {
+                zeo_types::prefs::tr("不支持的图片格式", "Unsupported image format").to_owned()
+            })?;
+            let data = std::fs::read(&src).map_err(|e| {
+                if zeo_types::prefs::is_zh() {
+                    format!("读取图片失败: {e}")
+                } else {
+                    format!("Failed to read image: {e}")
+                }
+            })?;
             Ok(CoverEdit::Replace { data, mime })
         }
     }
@@ -123,12 +133,16 @@ fn edits_summary<'a>(edits: impl IntoIterator<Item = &'a TagEdits>) -> String {
     if names.len() > 4 {
         let rest = names.len() - 3;
         names.truncate(3);
-        names.push(format!("等 {} 项", rest + 3));
+        names.push(if zeo_types::prefs::is_zh() {
+            format!("等 {} 项", rest + 3)
+        } else {
+            format!("and {} more", rest + 3)
+        });
     }
     if cover {
-        names.push("封面".to_owned());
+        names.push(zeo_types::prefs::tr("封面", "Cover").to_owned());
     }
-    names.join("、")
+    names.join(zeo_types::prefs::tr("、", ", "))
 }
 
 /// 写回之前给文件拍快照：只含这次要动的字段的旧值，动封面才带旧封面。
@@ -477,7 +491,11 @@ impl Tags {
         if items.is_empty() {
             return BatchSaved::default();
         }
-        let label = if on { "添加标签" } else { "移除标签" };
+        let label = if on {
+            zeo_types::prefs::tr("添加标签", "Add genre")
+        } else {
+            zeo_types::prefs::tr("移除标签", "Remove genre")
+        };
         blocking(move || save_batch(items, label))
             .await
             .unwrap_or_default()
@@ -555,7 +573,7 @@ impl Tags {
             if items.is_empty() {
                 BatchSaved::default()
             } else {
-                save_batch(items, "还原")
+                save_batch(items, zeo_types::prefs::tr("还原", "Restore"))
             }
         })
         .await

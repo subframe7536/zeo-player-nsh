@@ -1,6 +1,7 @@
 // 命令面板（原 ui-view-command-palette）：浮动快捷搜索弹窗，可导航页面、执行常用
 // 操作（播放 / 暂停、下一首、设置等）、搜索艺术家与曲目并直接播放。
 import { computed, signal, Text, untracked, View, windowSize } from "nsh";
+import { t } from "nsh/i18n";
 import { Command, type CommandEntry, type CommandItem, Dialog } from "nsh/base";
 import { Browse } from "zeo-native";
 import type { KeyAction } from "../../keybinds";
@@ -24,27 +25,27 @@ function matches(q: string, label: string, keywords: string[]): boolean {
   return label.toLowerCase().includes(q) || keywords.some((k) => k.toLowerCase().includes(q));
 }
 
-const NAV: [string, string, string[], KeyAction][] = [
-  ["nav:home", "首页", ["home", "shouye"], "nav_home"],
-  ["nav:library", "音乐库", ["library", "music", "yinyueku", "gequ", "歌曲"], "nav_library"],
-  ["nav:artists", "艺术家", ["artist", "singer", "yishujia", "geshou", "歌手"], "nav_artists"],
-  ["nav:albums", "专辑", ["album", "zhuanji"], "nav_albums"],
-  ["nav:metadata", "元数据", ["metadata", "tag", "yuanshuju", "biaoqian", "标签"], "nav_metadata"],
-  ["nav:folders", "文件夹", ["folder", "wenjianjia", "mulu", "目录"], "nav_folders"],
-  ["nav:genres", "标签 / 流派", ["tag", "genre", "liupai"], "nav_genres"],
+const NAV: [string, "nav.home" | "nav.library" | "nav.artists" | "nav.albums" | "nav.metadata" | "nav.folders" | "nav.genres", string[], KeyAction][] = [
+  ["nav:home", "nav.home", ["home", "shouye", "首页"], "nav_home"],
+  ["nav:library", "nav.library", ["library", "music", "yinyueku", "gequ", "歌曲", "音乐库"], "nav_library"],
+  ["nav:artists", "nav.artists", ["artist", "singer", "yishujia", "geshou", "歌手", "艺术家"], "nav_artists"],
+  ["nav:albums", "nav.albums", ["album", "zhuanji", "专辑"], "nav_albums"],
+  ["nav:metadata", "nav.metadata", ["metadata", "tag", "yuanshuju", "biaoqian", "标签", "元数据"], "nav_metadata"],
+  ["nav:folders", "nav.folders", ["folder", "wenjianjia", "mulu", "目录", "文件夹"], "nav_folders"],
+  ["nav:genres", "nav.genres", ["tag", "genre", "liupai", "标签", "流派"], "nav_genres"],
 ];
 
-const ACTIONS: [string, string | null, string[], KeyAction | null][] = [
-  ["action:settings", "偏好设置", ["settings", "shezhi", "preferences", "config"], "settings_open"],
-  ["action:play_pause", null, ["play", "pause", "bofang", "zanting"], "toggle"],
-  ["action:next", "下一首", ["next", "xiayishou"], "next"],
-  ["action:prev", "上一首", ["prev", "previous", "shangyishou"], "prev"],
-  ["action:like", "喜欢当前曲目", ["like", "favorite", "xihuan", "shoucang", "喜欢"], "like"],
-  ["action:loop", "切换循环模式", ["loop", "repeat", "shuffle", "xunhuan", "suiji"], "loop_mode"],
-  ["action:mute", "静音 / 取消静音", ["mute", "volume", "jingyin", "yinliang"], "mute"],
-  ["action:fullscreen", "全屏播放", ["fullscreen", "nowplaying", "quanpin", "bofangye"], "full_screen"],
-  ["action:scan", "扫描更新曲库", ["scan", "refresh", "rescan", "saomiao", "gengxin"], null],
-  ["action:welcome", "欢迎指南", ["welcome", "guide", "tour", "huanying", "zhinan", "引导", "新手"], null],
+const ACTIONS: [string, "keybinds.actions.settings_open" | "keybinds.actions.next" | "keybinds.actions.prev" | "keybinds.actions.like" | "keybinds.actions.loop_mode" | "keybinds.actions.mute" | "keybinds.actions.full_screen" | "palette.scanLibrary" | "palette.welcomeGuide" | null, string[], KeyAction | null][] = [
+  ["action:settings", "keybinds.actions.settings_open", ["settings", "shezhi", "preferences", "config", "设置", "偏好设置"], "settings_open"],
+  ["action:play_pause", null, ["play", "pause", "bofang", "zanting", "播放", "暂停"], "toggle"],
+  ["action:next", "keybinds.actions.next", ["next", "xiayishou", "下一首"], "next"],
+  ["action:prev", "keybinds.actions.prev", ["prev", "previous", "shangyishou", "上一首"], "prev"],
+  ["action:like", "keybinds.actions.like", ["like", "favorite", "xihuan", "shoucang", "喜欢"], "like"],
+  ["action:loop", "keybinds.actions.loop_mode", ["loop", "repeat", "shuffle", "xunhuan", "suiji", "循环"], "loop_mode"],
+  ["action:mute", "keybinds.actions.mute", ["mute", "volume", "jingyin", "yinliang", "静音", "音量"], "mute"],
+  ["action:fullscreen", "keybinds.actions.full_screen", ["fullscreen", "nowplaying", "quanpin", "bofangye", "全屏"], "full_screen"],
+  ["action:scan", "palette.scanLibrary", ["scan", "refresh", "rescan", "saomiao", "gengxin", "扫描", "更新"], null],
+  ["action:welcome", "palette.welcomeGuide", ["welcome", "guide", "tour", "huanying", "zhinan", "引导", "新手", "欢迎"], null],
 ];
 
 const GLYPHS: Record<string, IconName> = {
@@ -112,7 +113,7 @@ function IconTile(props: { glyph: IconName }) {
  * 键位或分类徽标）。 */
 function ItemView(props: { entry: CommandEntry }) {
   const e = props.entry;
-  if (e.group === "曲目" || e.id.startsWith("track:")) {
+  if (e.id.startsWith("track:")) {
     const [artist = "", album = "", , dur = ""] = e.keywords;
     const sub = artist !== "" && album !== "" ? `${artist} · ${album}` : artist || album;
     return (
@@ -129,7 +130,11 @@ function ItemView(props: { entry: CommandEntry }) {
     );
   }
   const glyph: IconName = GLYPHS[e.id] ?? (e.id.startsWith("artist:") ? "mic" : "search");
-  const badge = e.group === "页面" ? "页面" : e.group === "艺术家" ? "艺术家" : "操作";
+  const badge = e.id.startsWith("nav:")
+    ? t("palette.groupPage")
+    : e.id.startsWith("artist:")
+      ? t("palette.groupArtist")
+      : t("palette.groupAction");
   return (
     <View style={{ flex: 1, minWidth: 0, height: 32, flexDirection: "row", alignItems: "center", gap: 10 }}>
       <IconTile glyph={glyph} />
@@ -182,27 +187,32 @@ export function CommandPalette() {
     const q = query().trim().toLowerCase();
     const keys = keybinds();
     const list: CommandItem[] = [];
-    for (const [id, label, kws, action] of NAV) {
+    const pageGroup = t("palette.groupPage");
+    const actionGroup = t("palette.groupAction");
+    const artistGroup = t("palette.groupArtist");
+    const trackGroup = t("palette.groupTrack");
+    for (const [id, labelKey, kws, action] of NAV) {
+      const label = labelKey === "nav.genres" ? `${t("nav.tags")} / ${t("keybinds.actions.nav_genres").replace(/^.*[:：]\s*/, "")}` : t(labelKey);
       if (!matches(q, label, kws)) continue;
       const key = keys.get(action) ?? "";
-      list.push({ id, label, group: "页面", keywords: kws, shortcut: key !== "" ? key : null });
+      list.push({ id, label, group: pageGroup, keywords: kws, shortcut: key !== "" ? key : null });
     }
     const playing = shownPlaying();
-    for (const [id, fixed, kws, action] of ACTIONS) {
-      const label = fixed ?? (playing ? "暂停播放" : "开始播放");
+    for (const [id, fixedKey, kws, action] of ACTIONS) {
+      const label = fixedKey ? t(fixedKey) : playing ? t("palette.pausePlayback") : t("palette.startPlayback");
       if (!matches(q, label, kws)) continue;
       const key = action ? (keys.get(action) ?? "") : "";
-      list.push({ id, label, group: "操作", keywords: kws, shortcut: key !== "" ? key : null });
+      list.push({ id, label, group: actionGroup, keywords: kws, shortcut: key !== "" ? key : null });
     }
     for (const name of Browse.searchArtists(query(), 5)) {
-      list.push({ id: `artist:${name}`, label: name, group: "艺术家" });
+      list.push({ id: `artist:${name}`, label: name, group: artistGroup });
     }
-    for (const t of hits()) {
+    for (const tHit of hits()) {
       list.push({
-        id: `track:${t.id}`,
-        label: t.title,
-        group: "曲目",
-        keywords: [t.artist, t.album, t.fileName, formatTime(t.duration)],
+        id: `track:${tHit.id}`,
+        label: tHit.title,
+        group: trackGroup,
+        keywords: [tHit.artist, tHit.album, tHit.fileName, formatTime(tHit.duration)],
       });
     }
     return list;
@@ -259,8 +269,8 @@ export function CommandPalette() {
         >
           <Command
             autoFocus
-            placeholder="搜索音乐、艺术家、专辑、页面与操作..."
-            accessibilityLabel="命令面板"
+            placeholder={t("palette.placeholder")}
+            accessibilityLabel={t("palette.label")}
             searchPrefix={
               <View style={{ flexShrink: 0, marginLeft: 14, marginRight: 2 }}>
                 <Icon name="search" size={15} color={faint()} />
@@ -297,9 +307,9 @@ export function CommandPalette() {
             empty={
               <View style={{ paddingVertical: 36, alignItems: "center", justifyContent: "center", gap: 8 }}>
                 <Icon name="search" size={22} color={faint()} />
-                <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>未找到匹配的结果</Text>
+                <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>{t("palette.empty")}</Text>
                 <Text style={{ fontSize: 11, lineHeight: 11, color: faint() }}>
-                  尝试搜索曲目标题、艺术家、专辑、页面或操作
+                  {t("palette.placeholder")}
                 </Text>
               </View>
             }
@@ -317,12 +327,12 @@ export function CommandPalette() {
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <ShortcutPill k="↑↓" label="导航" />
-                  <ShortcutPill k="↵" label="选择" />
-                  <ShortcutPill k="Esc" label="关闭" />
+                  <ShortcutPill k="↑↓" label={t("palette.nav")} />
+                  <ShortcutPill k="↵" label={t("palette.select")} />
+                  <ShortcutPill k="Esc" label={t("common.close")} />
                 </View>
                 {items().length > 0 ? (
-                  <Text style={{ fontSize: 11, lineHeight: 11, color: faint() }}>{`${items().length} 项结果`}</Text>
+                  <Text style={{ fontSize: 11, lineHeight: 11, color: faint() }}>{t("palette.resultsCount", { count: items().length })}</Text>
                 ) : (
                   <View />
                 )}

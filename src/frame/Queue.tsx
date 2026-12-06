@@ -1,6 +1,7 @@
 // 播放队列：播放条上的按钮打开的 popover（shadcn Popover 的外观），在按钮上方、
 // 右边对齐。列出当前队列，正在播放的一首高亮；点一行跳到那首。
 import { computed, List, type Signal, Text, untracked, View, windowSize } from "nsh";
+import { t } from "nsh/i18n";
 import { Button, Popover } from "nsh/base";
 import { Library, Player } from "zeo-native";
 import { IconButton, RADIUS_MD, Tip } from "../ui/components/Button";
@@ -56,8 +57,8 @@ export function QueueButton(props: { open: Signal<boolean> }) {
       trigger={
         <View
           role="button"
-          accessibilityLabel="播放队列"
-          tooltip={<Tip text="播放队列" />}
+          accessibilityLabel={t("queue.title")}
+          tooltip={<Tip text={t("queue.title")} />}
           class="transition-colors duration-150"
           style={{
             width: 32,
@@ -96,19 +97,19 @@ function QueuePanel(props: { open: Signal<boolean> }) {
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}>
         <View style={{ flex: 1, gap: STACK_GAP }}>
-          <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>播放队列</Text>
+          <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>{t("queue.title")}</Text>
           <Text class="tabular-nums" style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-            {count() === 0 ? "没有曲目" : `第 ${Math.max(current(), 0) + 1} / ${count()} 首`}
+            {count() === 0 ? t("queue.emptyCount") : t("queue.position", { current: Math.max(current(), 0) + 1, total: count() })}
           </Text>
         </View>
         <IconButton
           name={loopIcon(playback().loopMode)}
           size={14}
-          label="循环模式（顺序 / 单曲 / 随机）"
+          label={t("player.loopMode")}
           tint={fg()}
           onPress={cycleLoopMode}
         />
-        <IconButton name="close" size={13} label="关闭播放队列" tint={mutedFg()} onPress={() => props.open.set(false)} />
+        <IconButton name="close" size={13} label={t("queue.close")} tint={mutedFg()} onPress={() => props.open.set(false)} />
       </View>
       <View style={{ height: 1, backgroundColor: border() }} />
       <List
@@ -121,8 +122,8 @@ function QueuePanel(props: { open: Signal<boolean> }) {
         empty={
           <View style={{ height: 160, alignItems: "center", justifyContent: "center", gap: 8 }}>
             <Icon name="queue" size={26} color={faint()} />
-            <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>队列是空的</Text>
-            <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>从曲库播放一首，它所在的列表就成为队列</Text>
+            <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("queue.emptyTitle")}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>{t("queue.emptyHint")}</Text>
           </View>
         }
       >

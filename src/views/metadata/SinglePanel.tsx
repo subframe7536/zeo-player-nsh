@@ -3,6 +3,7 @@
 // 只在挂载时生效），字段值先用曲库索引（第 0 帧秒开），后台读到文件里的完整值后
 // 补齐没被改过的字段。
 import { cleanup, Clipboard, computed, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { MetaTable, MetaTools, type FullRow, Tags } from "zeo-native";
 import { ButtonShell, foreground, glyphSize, IconButton, RADIUS_MD, TextButton, Tip } from "../../ui/components/Button";
 import { Cover } from "../../ui/components/Cover";
@@ -135,18 +136,18 @@ export function SinglePanel(props: { path: string; fresh: boolean; onClose: () =
         <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, gap: 12, overflow: "hidden" }}>
           {cue ? (
             <Text style={{ fontSize: 12, lineHeight: 16, color: mutedFg() }}>
-              CUE 分轨曲目：修改专辑级字段会同步更新同一 .cue 下的全部音轨，封面直接修改同名外部图片，部分字段只读。
+              {t("meta.single.cueNote")}
             </Text>
           ) : null}
           <View style={{ gap: 18 }}>
-            <Section title="基本信息">
-              <FieldRow label="标题" id="Title" draft={draft} ready={ready} />
-              <FieldRow label="艺术家" id="Artist" draft={draft} ready={ready} />
-              <FieldRow label="专辑" id="Album" draft={draft} ready={ready} />
-              <FieldRow label="专辑艺术家" id="AlbumArtist" draft={draft} ready={ready} />
+            <Section title={t("meta.table.groupBasic")}>
+              <FieldRow label={t("meta.fields.title")} id="Title" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.artist")} id="Artist" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.album")} id="Album" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.album_artist")} id="AlbumArtist" draft={draft} ready={ready} />
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <View style={{ width: 72, paddingTop: 8 }}>
-                  <LabelCell label="标签" />
+                  <LabelCell label={t("meta.fields.genre")} />
                 </View>
                 <If when={ready()} else={<LoadingInput small />}>
                   <GenreInput
@@ -156,27 +157,27 @@ export function SinglePanel(props: { path: string; fresh: boolean; onClose: () =
                   />
                 </If>
               </View>
-              <NumberRow label="年份" ids={["Year"]} width={64} draft={draft} ready={ready} />
-              <NumberRow label="音轨" ids={["Track", "TrackTotal"]} labels={["音轨号", "音轨总数"]} width={56} draft={draft} ready={ready} />
-              <NumberRow label="碟号" ids={["Disc", "DiscTotal"]} labels={["碟号", "碟总数"]} width={56} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.year")} ids={["Year"]} width={64} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.trackPair")} ids={["Track", "TrackTotal"]} labels={[t("meta.fields.track_number"), t("meta.fields.track_total")]} width={56} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.discPair")} ids={["Disc", "DiscTotal"]} labels={[t("meta.fields.disc_number"), t("meta.fields.discs_total")]} width={56} draft={draft} ready={ready} />
               <CoverRow draft={draft} ready={ready} />
-              <MultiRow label="歌词" id="Lyrics" min={140} max={260} draft={draft} ready={ready} remount={lyricsRemount} />
+              <MultiRow label={t("meta.fields.lyrics")} id="Lyrics" min={140} max={260} draft={draft} ready={ready} remount={lyricsRemount} />
               <ImportLyricsRow draft={draft} remount={lyricsRemount} />
-              <MultiRow label="注释" id="Comment" min={64} max={120} draft={draft} ready={ready} />
+              <MultiRow label={t("meta.fields.comment")} id="Comment" min={64} max={120} draft={draft} ready={ready} />
             </Section>
-            <Section title="人员与版权">
-              <FieldRow label="作曲" id="Composer" draft={draft} ready={ready} />
-              <FieldRow label="指挥" id="Conductor" draft={draft} ready={ready} />
-              <FieldRow label="作词" id="Lyricist" draft={draft} ready={ready} />
-              <FieldRow label="发行商" id="Publisher" draft={draft} ready={ready} />
-              <FieldRow label="版权" id="Copyright" draft={draft} ready={ready} />
+            <Section title={t("meta.table.groupCredits")}>
+              <FieldRow label={t("meta.fields.composer")} id="Composer" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.conductor")} id="Conductor" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.lyricist")} id="Lyricist" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.publisher")} id="Publisher" draft={draft} ready={ready} />
+              <FieldRow label={t("meta.fields.copyright")} id="Copyright" draft={draft} ready={ready} />
               <RatingRow draft={draft} ready={ready} />
             </Section>
             <Section title="ReplayGain">
-              <NumberRow label="音轨增益" ids={["TrackGain"]} width={88} draft={draft} ready={ready} />
-              <NumberRow label="音轨峰值" ids={["TrackPeak"]} width={88} draft={draft} ready={ready} />
-              <NumberRow label="专辑增益" ids={["AlbumGain"]} width={88} draft={draft} ready={ready} />
-              <NumberRow label="专辑峰值" ids={["AlbumPeak"]} width={88} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.track_replay_gain")} ids={["TrackGain"]} width={88} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.track_replay_peak")} ids={["TrackPeak"]} width={88} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.album_replay_gain")} ids={["AlbumGain"]} width={88} draft={draft} ready={ready} />
+              <NumberRow label={t("meta.fields.album_replay_peak")} ids={["AlbumPeak"]} width={88} draft={draft} ready={ready} />
             </Section>
             <TechSection path={path} full={full} />
           </View>
@@ -302,7 +303,7 @@ function MultiRow(props: {
               overflow: "hidden",
             }}
           >
-            <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: faint() }}>加载中...</Text>
+            <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: faint() }}>{t("meta.loading")}</Text>
           </View>
         }
       >
@@ -327,12 +328,12 @@ function MultiRow(props: {
 function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<number> }) {
   const cue = Tags.isCue(untracked(props.draft).path);
   const pick = async () => {
-    const file = await MetaTools.pickFile("选择歌词文件", "歌词", ["lrc", "txt"]);
+    const file = await MetaTools.pickFile(t("meta.single.pickLyricsTitle"), t("meta.single.pickLyricsFilter"), ["lrc", "txt"]);
     if (file == null) return;
     try {
       const text = MetaTools.readTextFile(file);
       if (text.trim() === "") {
-        props.draft.update((d) => ({ ...d, error: "歌词文件是空的" }));
+        props.draft.update((d) => ({ ...d, error: t("meta.single.lyricsEmptyErr") }));
         return;
       }
       props.draft.update((d) => ({ ...d, values: { ...d.values, Lyrics: text }, saved: false, error: null }));
@@ -346,7 +347,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
       <TextButton
         variant="outline"
         size="sm"
-        label="从文件导入歌词…"
+        label={t("meta.single.importLyrics")}
         disabled={cue || props.draft().saving}
         onPress={() => void pick()}
       />
@@ -361,7 +362,7 @@ function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) 
   const star = (n: number, filled: boolean, interactive: boolean) => (
     <View
       role={interactive ? "button" : undefined}
-      accessibilityLabel={interactive ? `评分 ${n} 星` : undefined}
+      accessibilityLabel={interactive ? t("meta.single.rateStar", { n }) : undefined}
       onPress={
         interactive
           ? () => edit(props.draft, "Rating", untracked(props.draft).values.Rating === String(n) ? "" : String(n))
@@ -375,14 +376,14 @@ function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) 
   );
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <LabelCell label="评分" />
+      <LabelCell label={t("meta.fields.rating")} />
       <If
         when={props.ready()}
         else={<View style={{ flexDirection: "row", gap: 2 }}>{[1, 2, 3, 4, 5].map((n) => star(n, false, false))}</View>}
       >
         {cue ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: 0.55 }}>
-            <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>CUE 不支持评分</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>{t("meta.single.cueNoRating")}</Text>
           </View>
         ) : (
           <View style={{ flexDirection: "row", gap: 2 }}>{[1, 2, 3, 4, 5].map((n) => star(n, rating() >= n, true))}</View>
@@ -405,28 +406,28 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const busy = () => !props.ready() || d().saving;
   const pick = async () => {
     if (!untracked(props.ready)) return;
-    const file = await MetaTools.pickFile("选择封面图片", "图片", ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
+    const file = await MetaTools.pickFile(t("meta.single.pickCoverTitle"), t("meta.single.pickCoverFilter"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
     if (file == null) return;
     if (!MetaTools.coverOk(file)) {
-      props.draft.update((x) => ({ ...x, error: "不支持的图片格式（PNG / JPEG / WebP / BMP / GIF）" }));
+      props.draft.update((x) => ({ ...x, error: t("meta.single.unsupportedImageErr") }));
       return;
     }
     props.draft.update((x) => ({ ...x, cover: { kind: "replace", src: file }, saved: false, error: null }));
   };
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <LabelCell label="封面" />
+      <LabelCell label={t("meta.fields.pictures")} />
       <Cover src={src()} size={80} radius={8} />
       <View style={{ gap: 6 }}>
-        <TextButton variant="outline" size="sm" label="更换图片…" disabled={busy()} onPress={() => void pick()} />
+        <TextButton variant="outline" size="sm" label={t("meta.single.replaceCover")} disabled={busy()} onPress={() => void pick()} />
         <TextButton
           variant="outline"
           size="sm"
-          label="移除封面"
+          label={t("meta.single.removeCover")}
           disabled={busy()}
           onPress={() => props.draft.update((x) => ({ ...x, cover: { kind: "remove" }, saved: false }))}
         />
-        {cue ? <Text style={{ fontSize: 11, lineHeight: 13, color: faint() }}>直接修改同名外部图片</Text> : null}
+        {cue ? <Text style={{ fontSize: 11, lineHeight: 13, color: faint() }}>{t("meta.single.cueCoverHint")}</Text> : null}
       </View>
     </View>
   );
@@ -489,7 +490,7 @@ function SingleHeader(props: {
                 <IconButton
                   name="edit"
                   size={12}
-                  label="重命名"
+                  label={t("common.rename")}
                   tint={mutedFg()}
                   disabled={cue || !props.ready() || busy()}
                   onPress={() => {
@@ -500,13 +501,13 @@ function SingleHeader(props: {
                 />
               </View>
               <SaveButton draft={props.draft} ready={props.ready} />
-              <IconButton name="close" size={12} label="关闭" tint={mutedFg()} onPress={props.onClose} />
+              <IconButton name="close" size={12} label={t("common.close")} tint={mutedFg()} onPress={props.onClose} />
             </>
           }
         >
           <TextInput
             small
-            accessibilityLabel="文件名"
+            accessibilityLabel={t("meta.fields.file_name")}
             autoFocus
             defaultValue={untracked(nameInput)}
             readonly={busy()}
@@ -521,14 +522,14 @@ function SingleHeader(props: {
           />
           {ext != null ? <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>{`.${ext}`}</Text> : null}
           <If when={err() != null}>
-            <View accessible accessibilityLabel="重命名失败" tooltip={<Tip text={err() ?? ""} />} style={{ flexShrink: 0 }}>
+            <View accessible accessibilityLabel={t("meta.single.renameFailed")} tooltip={<Tip text={err() ?? ""} />} style={{ flexShrink: 0 }}>
               <Icon name="info" size={14} color={destructive()} />
             </View>
           </If>
           <IconButton
             name="check"
             size={12}
-            label="完成重命名"
+            label={t("meta.single.finishRename")}
             tint={mutedFg()}
             disabled={busy() || err() != null}
             onPress={commit}
@@ -536,7 +537,7 @@ function SingleHeader(props: {
           <IconButton
             name="close"
             size={12}
-            label="取消重命名"
+            label={t("meta.single.cancelRename")}
             tint={mutedFg()}
             disabled={busy()}
             onPress={() => {
@@ -578,23 +579,23 @@ function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean })
     <Each of={[look()]}>
       {(l) =>
         l() === "saving" ? (
-          <TextButton variant="default" size="xs" label="保存中…" accessibilityLabel="保存" disabled onPress={() => {}} />
+          <TextButton variant="default" size="xs" label={t("meta.single.saving")} accessibilityLabel={t("common.save")} disabled onPress={() => {}} />
         ) : l() === "saved" ? (
-          <ButtonShell variant="default" size="xs" accessibilityLabel="已保存" disabled>
+          <ButtonShell variant="default" size="xs" accessibilityLabel={t("meta.single.saved")} disabled>
             <Icon name="check" size={glyphSize("xs")} color={foreground("default")} />
           </ButtonShell>
         ) : l() === "failed" ? (
           <TextButton
             variant="destructive"
             size="xs"
-            label="保存失败"
-            accessibilityLabel="保存"
+            label={t("meta.single.saveFailed")}
+            accessibilityLabel={t("common.save")}
             tip={d().error ?? ""}
             disabled={blocked()}
             onPress={save}
           />
         ) : (
-          <TextButton variant="default" size="xs" label="保存" accessibilityLabel="保存" disabled={blocked()} onPress={save} />
+          <TextButton variant="default" size="xs" label={t("common.save")} accessibilityLabel={t("common.save")} disabled={blocked()} onPress={save} />
         )
       }
     </Each>
@@ -609,26 +610,26 @@ function TechSection(props: { path: string; full: () => FullRow | null }) {
     return i > 0 ? props.path.slice(0, i) : "";
   })();
   return (
-    <Section title="音频参数">
+    <Section title={t("meta.single.audioSection")}>
       {lines.length > 0 ? (
         <>
           {lines.slice(0, 2).map((l) => (
             <TechLine label={l.label} value={() => l.value} />
           ))}
-          <TechLine label="标签类型" value={() => props.full()?.tagType ?? "无"} />
+          <TechLine label={t("meta.single.tagType")} value={() => props.full()?.tagType ?? t("meta.single.none")} />
           {lines.slice(2).map((l) => (
             <TechLine label={l.label} value={() => l.value} />
           ))}
         </>
       ) : null}
       <TechLine
-        label="入库时间"
+        label={t("meta.single.addedAt")}
         value={() => {
           const at = props.full()?.addedAt;
           return at != null ? MetaTools.formatDatetime(at) : "—";
         }}
       />
-      <TechLine label="文件夹" value={() => folder} />
+      <TechLine label={t("meta.single.folder")} value={() => folder} />
     </Section>
   );
 }
@@ -642,7 +643,7 @@ function TechLine(props: { label: string; value: () => string }) {
       <ButtonShell
         variant="ghost"
         size="icon-xs"
-        accessibilityLabel={`复制${props.label}`}
+        accessibilityLabel={t("meta.single.copyField", { label: props.label })}
         onPress={() => void Clipboard.writeText(untracked(props.value))}
       >
         <Icon name="copy" size={11} color={mutedFg()} />

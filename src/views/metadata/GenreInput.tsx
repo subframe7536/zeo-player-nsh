@@ -1,6 +1,7 @@
 // 流派（标签）输入：多选 combobox + 标签 chips（原 ui-view-metadata 的 panel/genre.rs，
 // 「编辑元数据」弹窗同款）。草稿里流派仍是 "a; b" 形式，写回格式不变。
 import { computed, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Combobox, type SelectEntry, type SelectItem } from "nsh/base";
 import { Library } from "zeo-native";
 import { RADIUS_MD } from "../../ui/components/Button";
@@ -19,13 +20,16 @@ export function splitGenres(raw: string): string[] {
 
 /** 下拉项：输入带首尾空白时把原始查询附在 `title` 里（列表按原始查询做子串过滤），
  * `value` 保持 trim 后的文本；渲染时由 `entryLabel` 还原干净文案。 */
+const ADD_PREFIX = "\0add:";
+
 export function buildGenreItems(rawQuery: string, known: string[]): SelectItem[] {
   const q = rawQuery.trim();
   const outerWs = rawQuery !== q;
   const ql = q.toLowerCase();
   const items: SelectItem[] = [];
   if (q !== "" && !known.some((g) => g.toLowerCase() === ql)) {
-    items.push({ value: q, title: outerWs ? `添加“${q}” ${rawQuery}` : `添加“${q}”` });
+    const label = t("meta.addGenrePrefix", { value: q });
+    items.push({ value: q, title: outerWs ? `${ADD_PREFIX}${label} ${rawQuery}` : `${ADD_PREFIX}${label}` });
   }
   for (const g of known) {
     const title = outerWs && q !== "" && g.toLowerCase().includes(ql) ? `${g} ${rawQuery}` : g;
@@ -35,7 +39,7 @@ export function buildGenreItems(rawQuery: string, known: string[]): SelectItem[]
 }
 
 function entryLabel(e: SelectEntry): string {
-  return e.title.startsWith("添加“") ? `添加“${e.value}”` : e.value;
+  return e.title.startsWith(ADD_PREFIX) ? t("meta.addGenrePrefix", { value: e.value }) : e.value;
 }
 
 export interface GenreInputProps {
@@ -93,8 +97,8 @@ export function GenreInput(props: GenreInputProps) {
           set(list);
           query.set("");
         }}
-        placeholder="回车添加"
-        accessibilityLabel="标签"
+        placeholder={t("meta.genrePlaceholder")}
+        accessibilityLabel={t("meta.editInfo.genreLabel")}
         disabled={props.disabled?.() ?? false}
         placement="bottom"
         align="start"
@@ -153,9 +157,9 @@ export function GenreInput(props: GenreInputProps) {
             <TriggerChevron />
           </View>
         }
-        empty={<Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>没有可添加的标签</Text>}
+        empty={<Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>{t("meta.emptyGenreAdd")}</Text>}
       />
-      <Text style={{ fontSize: 11, lineHeight: 15, color: mutedFg() }}>{`流派：${genres().join("; ")}`}</Text>
+      <Text style={{ fontSize: 11, lineHeight: 15, color: mutedFg() }}>{t("meta.genreSummary", { genres: genres().join("; ") })}</Text>
     </View>
   );
 }
@@ -178,7 +182,7 @@ function GenreChip(props: { name: string; onRemove: () => void }) {
       <Text style={{ fontSize: 12, lineHeight: 12, color: fg() }}>{props.name}</Text>
       <View
         role="button"
-        accessibilityLabel="移除流派"
+        accessibilityLabel={t("meta.removeGenre")}
         onPress={props.onRemove}
         hoverStyle={{ backgroundColor: hover() }}
         style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", borderRadius: 4 }}

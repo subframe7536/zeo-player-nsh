@@ -1,5 +1,6 @@
 // 新建 / 编辑歌单的弹窗与智能歌单的条件编辑器（原 ui-view-playlists 的 editor.rs）。
 import { computed, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Select as BaseSelect } from "nsh/base";
 import { Browse, Library } from "zeo-native";
 import {
@@ -43,16 +44,23 @@ export function EditorDialog() {
   const save = () => saveDraft(untracked(draft));
   const initial = untracked(draft);
   const smart = initial.rule != null;
-  const heading = initial.id == null ? (smart ? "新建智能歌单" : "新建歌单") : smart ? "编辑智能歌单" : "重命名歌单";
+  const isNew = initial.id == null;
+  const heading = isNew
+    ? smart
+      ? t("playlistsView.editor.newSmartTitle")
+      : t("playlistsView.editor.newManualTitle")
+    : smart
+      ? t("playlistsView.editor.editSmartTitle")
+      : t("playlistsView.editor.renameTitle");
   return (
     <Modal onClose={close}>
       <DialogContent width={smart ? 640 : 425}>
-        <DialogHeader title={heading} description={smart ? "按条件从曲库自动聚合，曲库变化时跟着更新。" : null} />
+        <DialogHeader title={heading} description={smart ? t("playlistsView.editor.smartDesc") : null} />
         <TextInput
-          accessibilityLabel="歌单名称"
+          accessibilityLabel={t("playlistsView.editor.namePlaceholder")}
           autoFocus
           defaultValue={initial.name}
-          placeholder="歌单名称"
+          placeholder={t("playlistsView.editor.namePlaceholder")}
           style={{ width: "100%" }}
           onChange={(e) => draft.update((d) => ({ ...d, name: e.value }))}
           // 只在回车 / 「保存」时提交：名称框自动聚焦，点规则里任何一个输入框都会让它
@@ -61,8 +69,8 @@ export function EditorDialog() {
         />
         {smart ? <RuleEditor draft={draft} /> : null}
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={close} />
-          <TextButton variant="default" size="default" label={heading.startsWith("新建") ? "创建" : "保存"} onPress={save} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={close} />
+          <TextButton variant="default" size="default" label={isNew ? t("common.create") : t("common.save")} onPress={save} />
         </DialogFooter>
       </DialogContent>
     </Modal>
@@ -85,17 +93,17 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
   return (
     <View style={{ gap: 12, flexShrink: 1, minHeight: 0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ ...MUTED_14, color: mutedFg() }}>符合以下</Text>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("folders.matchPrefix")}</Text>
         <TabList>
-          {chip("全部", true)}
-          {chip("任一", false)}
+          {chip(t("folders.matchAll"), true)}
+          {chip(t("folders.matchAny"), false)}
         </TabList>
-        <Text style={{ ...MUTED_14, color: mutedFg() }}>条件</Text>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("folders.matchSuffix")}</Text>
         <TextButton
           variant="ghost"
           size="sm"
           glyph="plus"
-          label="添加条件"
+          label={t("folders.addCondition")}
           onPress={() => change((r) => ({ ...r, conditions: [...r.conditions, defaultCondition()] }))}
         />
         <View style={{ flex: 1 }} />
@@ -103,7 +111,7 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
           class="tabular-nums transition-colors duration-300"
           style={{ ...MUTED_14, fontWeight: "500", color: primary() }}
         >
-          {`匹配 ${matched()} 首`}
+          {t("folders.matchedCount", { count: matched() })}
         </Text>
       </View>
       <Scroll style={{ flexShrink: 1, maxHeight: 300 }}>
@@ -116,21 +124,21 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
       </Scroll>
       <View style={{ height: 1, backgroundColor: border() }} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ ...MUTED_14, color: mutedFg() }}>排序</Text>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("playlistsView.editor.sort")}</Text>
         <Select
           current={sortLabel(rule().sort)}
-          label="排序"
+          label={t("playlistsView.editor.sort")}
           width={170}
           options={ALL_SORTS.map((o) => ({ label: sortLabel(o), pick: () => change((r) => ({ ...r, sort: o })) }))}
         />
         <View style={{ width: 12 }} />
-        <Text style={{ ...MUTED_14, color: mutedFg() }}>最多</Text>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("playlistsView.editor.limit")}</Text>
         <TextInput
           small
-          accessibilityLabel="数量上限"
+          accessibilityLabel={t("playlistsView.editor.limit")}
           keyboardType="number-pad"
           defaultValue={untracked(rule).limit != null ? String(untracked(rule).limit) : ""}
-          placeholder="不限"
+          placeholder={t("playlistsView.editor.limitPlaceholder")}
           style={{ width: 80 }}
           onChange={(e) => {
             const n = Number.parseInt(e.value.trim(), 10);
@@ -138,7 +146,7 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
             change((r) => ({ ...r, limit }));
           }}
         />
-        <Text style={{ ...MUTED_14, color: mutedFg() }}>首</Text>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>{t("playlistsView.editor.tracksUnit")}</Text>
       </View>
     </View>
   );
@@ -188,7 +196,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
   }));
   const unit = () => {
     const c = props.get();
-    return fieldKind(c.field) === "date" ? "天内" : fieldUnit(c.field);
+    return fieldKind(c.field) === "date" ? t("playlistsView.editor.inLastDays") : fieldUnit(c.field);
   };
   const invalid = () => {
     const c = props.get();
@@ -200,22 +208,22 @@ export function ConditionEditor(props: ConditionEditorProps) {
       case "text":
         return f === "format" ? "mp3 / flac / wav" : "";
       case "number":
-        return f === "duration" ? "3:30" : "数值";
+        return f === "duration" ? "3:30" : t("playlistsView.editor.numberPlaceholder");
       case "date":
-        return "天数";
+        return t("playlistsView.editor.daysPlaceholder");
     }
   };
   return (
     // 行比输入框高 8 pt：聚焦环（3 pt）才不会被滚动区裁掉。
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 4 }}>
-      {props.remove ? <IconButton name="close" size={16} label="删除条件" tint={mutedFg()} onPress={() => props.remove!()} /> : null}
-      <Select current={fieldLabel(props.get().field)} label="字段" width={120} options={fieldOptions} />
+      {props.remove ? <IconButton name="close" size={16} label={t("playlistsView.editor.removeCondition")} tint={mutedFg()} onPress={() => props.remove!()} /> : null}
+      <Select current={fieldLabel(props.get().field)} label={t("playlistsView.editor.field")} width={120} options={fieldOptions} />
       {/* 比较方式随字段变：字段换了整个下拉重建。 */}
       <Each of={[field()]}>
         {(f) => (
           <Select
             current={opLabel(props.get().op)}
-            label="条件"
+            label={t("playlistsView.editor.operator")}
             width={110}
             options={fieldOps(f()).map((o) => ({ label: opLabel(o), pick: () => props.change((c) => ({ ...c, op: o })) }))}
           />
@@ -230,7 +238,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
             ) : (
               <TextInput
                 small
-                accessibilityLabel="值"
+                accessibilityLabel={t("playlistsView.editor.value")}
                 value={props.get().value}
                 placeholder={placeholder()}
                 style={{ flex: 1, minWidth: 80 }}
@@ -241,7 +249,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
         </Each>
       </View>
       <Text style={{ width: 70, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: invalid() ? destructive() : faint() }}>
-        {invalid() ? "无效" : unit()}
+        {invalid() ? t("playlistsView.editor.invalid") : unit()}
       </Text>
     </View>
   );
@@ -261,9 +269,9 @@ function TagSelect(props: { current: () => string; pick: (v: string) => void }) 
       items={tags().map((t) => ({ value: t, title: t }))}
       value={props.current() !== "" ? props.current() : null}
       searchable
-      searchPlaceholder="搜索标签"
-      searchAccessibilityLabel="搜索标签"
-      accessibilityLabel="值"
+      searchPlaceholder={t("playlistsView.editor.searchTag")}
+      searchAccessibilityLabel={t("playlistsView.editor.searchTag")}
+      accessibilityLabel={t("playlistsView.editor.value")}
       placement="bottom"
       align="start"
       offset={4}
@@ -287,11 +295,11 @@ function TagSelect(props: { current: () => string; pick: (v: string) => void }) 
       empty={
         <View style={{ height: 48, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-            {tags().length === 0 ? "曲库里还没有标签" : "没有匹配的标签"}
+            {tags().length === 0 ? t("playlistsView.editor.noTags") : t("playlistsView.editor.noMatchingTags")}
           </Text>
         </View>
       }
-      trigger={<SelectTrigger current={props.current()} label="值" width={0} placeholder="选择标签" />}
+      trigger={<SelectTrigger current={props.current()} label={t("playlistsView.editor.value")} width={0} placeholder={t("playlistsView.editor.pickTag")} />}
     />
   );
 }

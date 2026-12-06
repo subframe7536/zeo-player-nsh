@@ -4,6 +4,7 @@
  */
 
 import { formatBytes, formatTime, formatTotalDuration } from "../data.js";
+import { t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import { playTrack, state, toggleLike, togglePlay } from "../state.js";
 import { coverPlaceholder, qualityBadgeHtml } from "../components/cover.js";
@@ -23,7 +24,7 @@ export function renderLibraryView() {
 
       return `
         <div class="z-track-row z-lib-track-row${current ? " is-selected" : ""}" data-lib-row="${t.id}" role="button" tabindex="0">
-          <button type="button" class="z-idx-btn" data-lib-play="${t.id}" aria-label="${playing ? "暂停" : "播放"} ${t.title}">
+          <button type="button" class="z-idx-btn" data-lib-play="${t.id}" aria-label="${playing ? t("demo.library.pauseAria") : t("demo.library.playAria")} ${t.title}">
             ${idleCell}
             ${hoverCell}
           </button>
@@ -38,7 +39,7 @@ export function renderLibraryView() {
           <div class="z-track-album">${t.album}</div>
           <div class="z-track-size">${formatBytes(t.sizeBytes)}</div>
           <div class="z-track-dur">${formatTime(t.duration)}</div>
-          <button type="button" class="z-icon-btn z-like-btn${t.liked ? " is-liked" : ""}" data-lib-like="${t.id}" aria-label="喜欢">
+          <button type="button" class="z-icon-btn z-like-btn${t.liked ? " is-liked" : ""}" data-lib-like="${t.id}" aria-label="${t("demo.library.likeAria")}">
             ${iconSvg(t.liked ? "heartFilled" : "heart", 14)}
           </button>
         </div>
@@ -50,13 +51,13 @@ export function renderLibraryView() {
     <div class="z-page z-library-page">
       <div class="z-page-header">
         <div class="z-page-header-left">
-          <h3 class="z-page-title">音乐库</h3>
-          <p class="z-page-subtitle">${tracks.length} 首曲目 · ${formatTotalDuration(totalSec)}</p>
+          <h3 class="z-page-title">${t("demo.library.title")}</h3>
+          <p class="z-page-subtitle">${t("demo.library.subtitle", { count: tracks.length, duration: formatTotalDuration(totalSec) })}</p>
         </div>
         <div class="z-page-header-actions">
           <button type="button" class="z-pill-btn z-pill-primary" data-lib-action="play-all">
             ${iconSvg("play", 14)}
-            <span>播放全部</span>
+            <span>${t("demo.library.playAll")}</span>
           </button>
         </div>
       </div>
@@ -64,10 +65,10 @@ export function renderLibraryView() {
       <div class="z-track-head z-lib-track-head">
         <div class="z-th-num">#</div>
         <div class="z-th-cover"></div>
-        <div class="z-th-title">标题</div>
-        <div class="z-th-album">专辑</div>
-        <div class="z-th-size">大小</div>
-        <div class="z-th-dur">时长</div>
+        <div class="z-th-title">${t("demo.library.colTitle")}</div>
+        <div class="z-th-album">${t("demo.library.colAlbum")}</div>
+        <div class="z-th-size">${t("demo.library.colSize")}</div>
+        <div class="z-th-dur">${t("demo.library.colDuration")}</div>
         <div class="z-th-like"></div>
       </div>
 

@@ -12,10 +12,12 @@ pub use tray::simulate_tray;
 pub use window::*;
 
 /// 「在文件管理器中显示」的文字。
-#[cfg(target_os = "windows")]
-pub const REVEAL_LABEL: &str = "在资源管理器中显示";
-#[cfg(not(target_os = "windows"))]
-pub const REVEAL_LABEL: &str = "在访达中显示";
+pub fn reveal_label() -> &'static str {
+    #[cfg(target_os = "windows")]
+    return zeo_types::prefs::tr("在资源管理器中显示", "Show in Explorer");
+    #[cfg(not(target_os = "windows"))]
+    return zeo_types::prefs::tr("在访达中显示", "Reveal in Finder");
+}
 
 /// 在系统文件管理器里选中文件。
 pub fn reveal(path: &str) {

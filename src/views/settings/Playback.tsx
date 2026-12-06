@@ -1,6 +1,7 @@
 // 设置 →「播放」各节（原 ui-view-settings 的 playback.rs）：淡入淡出、播放统计、
 // 设备变化时暂停、ReplayGain、均衡器。
 import { signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Player } from "zeo-native";
 import { TextButton } from "../../ui/components/Button";
 import { Select, Switch } from "../../ui/components/Form";
@@ -14,10 +15,10 @@ import { ControlRow, DraftField, IntField, PrefRow, SettingSection } from "./wid
 export function FadeSection() {
   return (
     <SettingSection
-      title="淡入淡出"
-      body="播放、暂停与切歌时音量渐变，自然接曲无缝衔接；0 为关闭，最大 5000。"
+      title={t("settings.playback.fadeTitle")}
+      body={t("settings.playback.fadeBody")}
       action={
-        <IntField label="淡入淡出时长" unit="毫秒" max={5000} get={() => config().fade_ms} set={(v) => setConfig("fade_ms", v)} />
+        <IntField label={t("settings.playback.fadeLabel")} unit={t("settings.playback.fadeUnit")} max={5000} get={() => config().fade_ms} set={(v) => setConfig("fade_ms", v)} />
       }
     />
   );
@@ -26,20 +27,20 @@ export function FadeSection() {
 /** 播放统计：听过多少算一次播放。 */
 export function StatsSection() {
   return (
-    <SettingSection title="播放统计" body="两个条件任一满足即计一次播放；填 0 停用该条件，全 0 则开播即计。">
-      <ControlRow title="最少播放百分比" desc="听到整首的这个比例即计一次。">
+    <SettingSection title={t("settings.playback.statsTitle")} body={t("settings.playback.statsBody")}>
+      <ControlRow title={t("settings.playback.minPercentTitle")} desc={t("settings.playback.minPercentDesc")}>
         <IntField
-          label="最少播放百分比"
+          label={t("settings.playback.minPercentTitle")}
           unit="%"
           max={100}
           get={() => config().stats_min_percent}
           set={(v) => setConfig("stats", [v, untracked(config).stats_min_secs])}
         />
       </ControlRow>
-      <ControlRow title="最少播放时长" desc="实际播出这么多秒即计一次（拖动不计）。">
+      <ControlRow title={t("settings.playback.minSecsTitle")} desc={t("settings.playback.minSecsDesc")}>
         <IntField
-          label="最少播放时长"
-          unit="秒"
+          label={t("settings.playback.minSecsTitle")}
+          unit={t("settings.library.sec", { n: "" }).trim()}
           max={3600}
           get={() => config().stats_min_secs}
           set={(v) => setConfig("stats", [untracked(config).stats_min_percent, v])}
@@ -53,12 +54,12 @@ export function StatsSection() {
 export function DeviceSection() {
   return (
     <SettingSection
-      title="设备变化时暂停"
-      body="关闭后在新默认设备上继续播放；全断开时总会暂停。"
+      title={t("settings.playback.deviceTitle")}
+      body={t("settings.playback.deviceDesc")}
       action={
         <Switch
           checked={config().pause_on_device_change}
-          label="设备变化时暂停"
+          label={t("settings.playback.deviceTitle")}
           onChange={(v) => setConfig("pause_on_device_change", v)}
         />
       }
@@ -101,12 +102,12 @@ function DbRow(props: { title: string; desc: string; label: string; get: () => n
 /** ReplayGain：按标签把不同曲目 / 专辑拉到统一响度。 */
 export function ReplayGainSection() {
   const modes: [ReplayGain["mode"], string, string][] = [
-    ["off", "关闭", "不调整响度"],
-    ["track", "按曲目", "每首各自拉平"],
-    ["album", "按专辑", "同张专辑同响度"],
+    ["off", t("settings.playback.rgOff"), t("settings.playback.rgOffHint")],
+    ["track", t("settings.playback.rgTrack"), t("settings.playback.rgTrackHint")],
+    ["album", t("settings.playback.rgAlbum"), t("settings.playback.rgAlbumHint")],
   ];
   return (
-    <SettingSection title="ReplayGain" body="按曲目标签统一响度（只读已有标签，不扫描计算）。">
+    <SettingSection title={t("settings.playback.rgTitle")} body={t("settings.playback.rgBody")}>
       <RadioGroupCards>
         {modes.map(([mode, label, hint]) => (
           <RadioCard on={rg().mode === mode} label={label} hint={hint} pick={() => editReplayGain({ mode })} />
@@ -115,22 +116,22 @@ export function ReplayGainSection() {
       <If when={rg().mode !== "off"}>
         <View style={{ gap: 16 }}>
           <DbRow
-            title="预放大"
-            desc="在标签增益上叠加的固定增益。"
-            label="ReplayGain 预放大"
+            title={t("settings.playback.rgPreamp")}
+            desc={t("settings.playback.rgPreampDesc")}
+            label={t("settings.playback.rgPreamp")}
             get={() => rg().preamp_db}
             set={(db) => editReplayGain({ preamp_db: db })}
           />
           <DbRow
-            title="无标签曲目"
-            desc="没有 ReplayGain 标签的曲目使用这个增益。"
-            label="ReplayGain 无标签增益"
+            title={t("settings.playback.rgNoTag")}
+            desc={t("settings.playback.rgNoTagDesc")}
+            label={t("settings.playback.rgNoTag")}
             get={() => rg().fallback_db}
             set={(db) => editReplayGain({ fallback_db: db })}
           />
           <PrefRow
-            title="防止削波"
-            desc="按标签里的峰值限制增益，避免爆音。"
+            title={t("settings.playback.rgClip")}
+            desc={t("settings.playback.rgClipDesc")}
             checked={rg().clip_protect}
             onChange={(on) => editReplayGain({ clip_protect: on })}
           />
@@ -158,7 +159,7 @@ const snapDb = (db: number) => Math.round(db * 2) / 2;
 
 /** 当前各段值匹配的预设名；都不匹配时是「自定义」。 */
 function presetName(bands: number[]): string {
-  return PRESETS.find((p) => p.bands.every((b, i) => Math.abs(b - bands[i]) < 1e-6))?.name ?? "自定义";
+  return PRESETS.find((p) => p.bands.every((b, i) => Math.abs(b - bands[i]) < 1e-6))?.name ?? t("settings.playback.eqCustom");
 }
 
 /** 拖推子时的写入：只跟引擎与内存（不广播配置），抬起时 `editEq` 收尾。 */
@@ -230,16 +231,16 @@ function DbScale() {
 export function EqSection() {
   return (
     <SettingSection
-      title="均衡器"
-      body="按频段提升或衰减音量，拖动立即生效。"
-      action={<Switch checked={eq().enabled} label="均衡器" onChange={(on) => editEq((c) => ({ ...c, enabled: on }))} />}
+      title={t("settings.playback.eqTitle")}
+      body={t("settings.playback.eqBody")}
+      action={<Switch checked={eq().enabled} label={t("settings.playback.eqTitle")} onChange={(on) => editEq((c) => ({ ...c, enabled: on }))} />}
     >
       <If when={eq().enabled}>
         <View style={{ gap: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Select
               current={presetName(eq().bands)}
-              label="预设"
+              label={t("settings.playback.eqPreset")}
               width={160}
               options={PRESETS.map((p) => ({ label: p.name, pick: () => editEq((c) => ({ ...c, bands: [...p.bands] })) }))}
             />
@@ -247,18 +248,18 @@ export function EqSection() {
             <TextButton
               variant="ghost"
               size="sm"
-              label="重置"
+              label={t("settings.playback.eqReset")}
               onPress={() => editEq((c) => ({ ...c, preamp_db: 0, bands: new Array(10).fill(0) }))}
             />
           </View>
           <View style={{ flexDirection: "row", width: "100%", gap: 10 }}>
             <DbScale />
             <View style={{ flex: 1, flexDirection: "row" }}>
-              <EqFader label="前级" a11y="均衡器 前级" get={() => eq().preamp_db} set={(c, db) => ({ ...c, preamp_db: db })} />
+              <EqFader label={t("settings.playback.eqPreamp")} a11y={t("settings.playback.eqBandA11y", { band: t("settings.playback.eqPreamp") })} get={() => eq().preamp_db} set={(c, db) => ({ ...c, preamp_db: db })} />
               {EQ_LABELS.map((label, i) => (
                 <EqFader
                   label={label}
-                  a11y={`均衡器 ${label}`}
+                  a11y={t("settings.playback.eqBandA11y", { band: label })}
                   get={() => eq().bands[i]}
                   set={(c, db) => {
                     const bands = [...c.bands];

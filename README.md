@@ -1,61 +1,62 @@
 # Zeo Player
 
-本地桌面音乐播放器，通过 [nsh](https://nsh.dev) 构建的原生应用，支持 macOS 和 Windows。
+English | [简体中文](README_CN.md)
 
-支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack、APE，以及 CUE 分轨（整轨镜像 + `.cue` 自动拆成单曲）。
+A local-first desktop music player built as a native app with [nsh](https://nsh.dev) for macOS and Windows.
 
-官网：https://subframe7536.github.io/zeo-player-nsh/
+Supports MP3, FLAC, WAV, AIFF, M4A (AAC / ALAC), AAC, OGG (Vorbis / Opus), Opus, WavPack, APE, and CUE sheets.
 
-## 功能
+Website: https://subframe7536.github.io/zeo-player-nsh/
 
-### 曲库和标签
+## Features
 
-- **元数据表格**：通过多维表格管理全库的元数据，几万首歌滚动也流畅；列可显隐、拖宽、排序，单选或批量修改直接写回文件，不影响正在播的歌
-- **在线补全**：支持多数据源智能聚合；编辑单曲时可搜索回填，多选也支持批量匹配（含封面与歌词）；批量匹配的数据源、策略与写入字段会记住，也可在 设置 → 其他 → 在线匹配 预先配置
-- **元数据整理工具**：按模板批量改名（如 `{track:02d} - {artist} - {title}`，同名 `.lrc` 和封面跟着改）；自动修复 GBK / Big5 / Shift-JIS / EUC-KR 等乱码；批量导出内嵌歌词与封面，或从 `.lrc` / `.txt` 导入歌词
-- **格式转换**：把选中的曲目转成 FLAC / ALAC / WAV / AIFF / MP3 / AAC / Opus / Ogg Vorbis，可选码率或位深、输出到原目录或指定文件夹，标签和封面一起带过去；需要安装 [ffmpeg](https://ffmpeg.org)（自动检测，也可在 设置 → 其他 → FFmpeg 指定路径）
-- **元数据历史**：保留最近 30 次标签写回的快照（含封面），随时一键还原
-- **自动同步与智能歌单**：监听音乐文件夹的增删与移动，自动同步播放记录和歌单都还在；支持按艺术家、专辑、流派、采样率等条件建智能歌单
-- **CUE 分轨**：整轨镜像（FLAC / APE / WAV 等）配 `.cue` 时自动拆成单曲入库，曲名、艺术家、专辑、ReplayGain 取自 CUE，编码自动识别；CUE 分轨曲目只读（改标签 / 改名请直接编辑 `.cue`）
-- **列表排序**：音乐库、歌单、专辑、艺术家、标签与文件夹的曲目列表点列头即可按标题 / 专辑 / 格式 / 大小 / 时长升降序排列
-- **右键打标签**：曲目右键菜单的「标签」里直接勾选 / 取消已有标签，或新建标签当场打上（写入流派字段，支持多选，可在元数据历史里还原）
-- **自动分割艺术家和流派**：把流派字段分割成多个标签，自动分组，支持自定义分隔符
+### Library & Tags
 
-### 播放
+- **Metadata Table**: Manage metadata across your entire library in a multi-column table that scrolls smoothly even with tens of thousands of tracks. Show/hide, resize, sort, and filter columns; edit single or multiple tracks directly into files without interrupting playback.
+- **Online Matching**: Smart multi-source aggregation for looking up and filling tags on single tracks or in batch, including covers and lyrics.
+- **Metadata Tools**: Batch rename by template; auto-fix garbled text encodings (GBK / Big5 / Shift-JIS / EUC-KR); batch import and export lyrics and covers.
+- **Format Conversion**: Convert audio files to other formats using [ffmpeg](https://ffmpeg.org).
+- **Metadata History**: Keeps snapshots of the last 30 tag writes (including covers) for one-click rollback.
+- **Smart Playlists**: Build auto-updating smart playlists from rules on artist, album, genre, sample rate, and more.
+- **CUE Sheets**: Automatically splits single-image audio files paired with a `.cue` into tracks with automatic encoding detection, reading fields automatically with partial edit support.
+- **Artist & Genre Splitting**: Split genre fields into multiple tags with automatic grouping, customizable separators, and direct right-click editing.
 
-- **无缝切换**：一首歌自然播完前预载下一首，中间没有停顿
-- **10 段均衡器**：31 Hz–16 kHz，拖动平滑不爆音，支持防削波
-- **音量优化**：暂停和切歌时音量淡出淡入，ReplayGain 统一响度，随机播放按黄金比例摊开同一艺术家，拔下耳机或断开蓝牙自动暂停
+### Playback
 
-### 界面和系统
+- **Gapless Playback**: Preloads the next track before the current one finishes for seamless transitions.
+- **10-Band Equalizer**: 31 Hz–16 kHz with smooth adjustment and headroom clipping protection.
+- **Shuffle Algorithm**: Optimized shuffle that minimizes consecutive tracks from the same artist.
+- **Volume Optimization**: Smooth fade-in/fade-out on pause and track changes, ReplayGain loudness normalization, and auto-pause when headphones or Bluetooth disconnect.
 
-- **全屏播放**：背景跟随封面主色过渡，配波形进度条（可在 设置 → 外观 换成普通进度条）和逐行歌词，歌词偏移可按单曲微调
-- **键盘支持**：`⌘K` / `Ctrl+K` 呼出命令面板搜歌或跳设置；应用内与全局快捷键全部可重绑，撞键会有提示
-- **丰富主题**：浅色、深色或跟随系统，主题色可选黑白、跟随封面或自定义取色，界面字体也能自由切换
-- **融入系统**：菜单栏 / 托盘常驻，支持 macOS Now Playing 与 Windows SMTC 封面通知，应用更新支持系统代理和自定义地址
+### Interface & System
 
-## 下载
+- **Full-Screen Player**: Transitions smoothly with dominant cover colors, featuring a waveform progress bar, line-by-line synced lyrics, and per-track lyric offset adjustment.
+- **Keyboard Support**: Press `⌘K` / `Ctrl+K` to open the Command Palette for searching tracks or jumping to settings; customize both in-app and global shortcuts.
+- **Themes & Fonts**: Light, dark, or system appearance; neutral, cover-reactive, preset, or custom hex accent colors; customizable UI font family.
+- **System Integration**: Menu bar / system tray support, macOS Now Playing and Windows SMTC artwork notifications, plus in-app updates with system proxy and custom mirror support.
 
-前往 [GitHub Releases](https://github.com/subframe7536/zeo-player-nsh/releases/latest) 下载：
+## Download
 
-- **macOS**：Apple Silicon，macOS 12+（`.dmg`）
-- **Windows**：x64，Windows 10 / 11（`.exe`）
+Download from [GitHub Releases](https://github.com/subframe7536/zeo-player-nsh/releases/latest):
 
-## 尚未支持
+- **macOS**: Apple Silicon, macOS 12+ (`.dmg`)
+- **Windows**: x64, Windows 10 / 11 (`.exe`)
 
-逐字歌词、Linux 版。
+## Not Yet Supported
 
-## 开发
+Word-by-word (karaoke) lyrics, Linux builds.
 
-需要最新稳定版 [Rust](https://rustup.rs)（2024 edition）和 [NSH CLI](https://nsh.dev)（stable 频道）。界面是 TSX（`App.tsx` 与 `src/`），播放、曲库、标签等领域层是 Rust（`crates/`），两者经应用自己的原生模块 `ext/zeo-native` 连接。
+## Development
+
+Requires the latest stable [Rust](https://rustup.rs) (2024 edition) and [NSH CLI](https://nsh.dev) (stable channel). The UI is written in TSX (`App.tsx` and `src/`), domain logic (playback, library, metadata, etc.) lives in Rust (`crates/`), connected via the app's native module `ext/zeo-native`.
 
 ```sh
-nsh run                        # 开发运行
-nsh check .                    # Rust 编译检查 + TS 类型检查
-nsh test                       # TS 单元测试与无头界面测试（tests/*.test.tsx）
-cargo test --workspace         # Rust 单元测试
-nsh package . --target macos   # 打包 macOS .app
-nsh package . --target windows # 打包 Windows 安装包
+nsh run                        # Run in dev mode with hot reload
+nsh check .                    # Rust check + TypeScript check
+nsh test                       # TS unit tests + headless UI tests (tests/*.test.tsx)
+cargo test --workspace         # Rust unit tests
+nsh package . --target macos   # Package macOS .app
+nsh package . --target windows # Package Windows installer
 ```
 
-改代码前请先看 [AGENTS.md](AGENTS.md)，里面有目录结构和开发约定。
+Please read [AGENTS.md](AGENTS.md) before making code changes for architecture notes and conventions.

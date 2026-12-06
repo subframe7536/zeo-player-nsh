@@ -2,6 +2,7 @@
 // （数据源 / 智能聚合 / 严格匹配）、后台匹配与候选展开微调、写入字段与覆盖策略，
 // 经 `Matcher.apply` 原子写回并记录标签历史。
 import { cleanup, computed, Scroll, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Collapsible, Tab } from "nsh/base";
 import { Matcher, type BatchItemJs, type CandidateJs } from "zeo-native";
 import { IconButton, RADIUS_MD, TextButton } from "../../ui/components/Button";
@@ -51,7 +52,7 @@ export function CandidateRow(props: {
   return (
     <View
       role="button"
-      accessibilityLabel={`选择候选 ${c.title}`}
+      accessibilityLabel={t("meta.matchDialog.selectCandidate", { title: c.title })}
       onPress={props.onPress}
       hoverStyle={{ backgroundColor: hover() }}
       style={{
@@ -75,8 +76,8 @@ export function CandidateRow(props: {
             {c.title}
           </Text>
           <Badge label={c.source} />
-          {c.best ? <Badge label="最佳" accent /> : null}
-          {!c.best && c.durationClose ? <Badge label="时长一致" /> : null}
+          {c.best ? <Badge label={t("meta.matchDialog.best")} accent /> : null}
+          {!c.best && c.durationClose ? <Badge label={t("meta.matchDialog.durationClose")} /> : null}
         </View>
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 14, color: mutedFg() }}>{c.sub}</Text>
       </View>
@@ -91,7 +92,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
   const total = props.paths.length;
   const stage = signal<Stage>("idle");
   const tab = signal<FilterTab>("all");
-  const progressText = signal(`已选 ${total} 首曲目，配置数据源后点击「开始匹配」`);
+  const progressText = signal(t("meta.matchDialog.idleHint", { count: total }));
   const ratio = signal(0);
   const rows = signal<PreviewRow[]>([]);
   const expanded = signal<Set<number>>(new Set());
@@ -113,14 +114,14 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
 
   const start = async () => {
     if (untracked(matchPrefs).batch_sources.length === 0) {
-      note.set("请至少选择一个数据源");
+      note.set(t("meta.matchDialog.noSource"));
       return;
     }
     stopMatch?.();
     rows.set([]);
     expanded.set(new Set());
     ratio.set(0);
-    progressText.set(`准备匹配 0 / ${total} 首…`);
+    progressText.set(t("meta.matchDialog.preparing", { total }));
     note.set(null);
     stage.set("matching");
     stopMatch = await Matcher.batch(props.paths, (e) => {
@@ -131,7 +132,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
         return;
       }
       ratio.set(e.total === 0 ? 1 : e.done / e.total);
-      progressText.set(`已处理 ${e.done} / ${e.total} · 命中 ${e.matched} · 待确认 ${e.review} · 未命中 ${e.missed}`);
+      progressText.set(t("meta.matchDialog.progress", { done: e.done, total: e.total, matched: e.matched, review: e.review, missed: e.missed }));
       const item = e.item;
       if (item) rows.update((l) => [...l, { item, checked: item.status === "matched", selected: item.selected ?? null }]);
     });
@@ -142,18 +143,18 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
       .filter((r) => r.checked && r.selected != null)
       .map((r) => [r.item.path, r.item.candidates[r.selected!].raw]);
     if (plans.length === 0) {
-      note.set("没有勾选可写入的匹配项");
+      note.set(t("meta.matchDialog.noneChecked"));
       return;
     }
     stage.set("applying");
     note.set(null);
     ratio.set(0);
-    progressText.set(`正在下载封面与歌词 0 / ${plans.length}…`);
+    progressText.set(t("meta.matchDialog.downloading", { total: plans.length }));
     stopApply = await Matcher.apply(plans, (e) => {
       if (!alive) return;
       if (!e.finished) {
         ratio.set(e.total === 0 ? 1 : e.done / e.total);
-        progressText.set(`正在准备写盘资源 ${e.done} / ${e.total}…`);
+        progressText.set(t("meta.matchDialog.preparingWrite", { done: e.done, total: e.total }));
         return;
       }
       if (e.note == null) props.onClose();
@@ -232,36 +233,36 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
   return (
     <Modal onClose={close}>
       <DialogContent width={680} style={{ gap: 12 }}>
-        <CornerClose label="关闭批量自动匹配" onPress={close} />
+        <CornerClose label={t("meta.matchDialog.close")} onPress={close} />
         <DialogHeader
-          title="批量自动匹配元数据"
-          description="从在线音乐库自动搜索并匹配标签、封面与歌词；先预览确认后再原子写盘，可在标签历史中撤销。"
+          title={t("meta.matchDialog.title")}
+          description={t("meta.matchDialog.description")}
         />
         <View style={{ gap: 10 }}>
           {card(
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <SectionTitle title="数据源" style={{ width: 48 }} />
+                <SectionTitle title={t("meta.matchDialog.sources")} style={{ width: 48 }} />
                 <MatchSources style={{ flex: 1, minWidth: 0 }} />
               </View>
               <View style={{ height: 1, width: "100%", backgroundColor: alpha(border(), 0.5) }} />
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <SectionTitle title="策略" style={{ width: 48 }} />
+                  <SectionTitle title={t("meta.matchDialog.strategy")} style={{ width: 48 }} />
                   <MatchStrategy />
                 </View>
                 <Each of={[stage()]}>
                   {(s) =>
                     s() === "matching" ? (
-                      <TextButton variant="outline" size="sm" label="停止匹配" onPress={() => stopMatch?.()} />
+                      <TextButton variant="outline" size="sm" label={t("meta.matchDialog.stop")} onPress={() => stopMatch?.()} />
                     ) : s() === "idle" ? (
-                      <TextButton variant="default" size="sm" glyph="smart" label={`开始匹配 (${total})`} onPress={() => void start()} />
+                      <TextButton variant="default" size="sm" glyph="smart" label={t("meta.matchDialog.start", { count: total })} onPress={() => void start()} />
                     ) : (
                       <TextButton
                         variant="outline"
                         size="sm"
                         glyph="refresh"
-                        label="重新匹配"
+                        label={t("meta.matchDialog.rematch")}
                         disabled={stage() === "applying"}
                         onPress={() => void start()}
                       />
@@ -278,10 +279,10 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
           </If>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <TabList>
-              {tabItem("all", "全部")}
-              {tabItem("matched", "已命中")}
-              {tabItem("review", "待确认")}
-              {tabItem("missed", "未命中")}
+              {tabItem("all", t("meta.matchDialog.tabAll"))}
+              {tabItem("matched", t("meta.matchDialog.tabMatched"))}
+              {tabItem("review", t("meta.matchDialog.tabReview"))}
+              {tabItem("missed", t("meta.matchDialog.tabMissed"))}
             </TabList>
             <If
               when={busy()}
@@ -290,7 +291,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                   <TextButton
                     variant="ghost"
                     size="xs"
-                    label={selectable().checked < selectable().total ? "全选可写项" : "取消全选"}
+                    label={selectable().checked < selectable().total ? t("meta.matchDialog.selectAllWritable") : t("meta.matchDialog.deselectAll")}
                     onPress={toggleAll}
                   />
                 </If>
@@ -308,14 +309,18 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                 <View style={{ height: 244, width: "100%", alignItems: "center", justifyContent: "center", gap: 6 }}>
                   <Icon name="smart" size={22} color={faint()} />
                   <Text style={{ fontSize: 13, lineHeight: 15, fontWeight: "500", color: fg() }}>
-                    {stage() === "idle" ? `已选 ${total} 首曲目` : stage() === "matching" ? "正在搜索在线音乐库…" : "当前分类下暂无曲目"}
+                    {stage() === "idle"
+                      ? t("meta.matchDialog.emptyIdle", { count: total })
+                      : stage() === "matching"
+                        ? t("meta.matchDialog.emptyMatching")
+                        : t("meta.matchDialog.emptyFiltered")}
                   </Text>
                   <Text style={{ fontSize: 12, lineHeight: 14, color: mutedFg() }}>
                     {stage() === "idle"
-                      ? "配置上方数据源后点击「开始匹配」开始在线检索"
+                      ? t("meta.matchDialog.emptyIdleDesc")
                       : stage() === "matching"
-                        ? "匹配结果将随进度逐条显示在此处"
-                        : "可切换其他筛选标签或调整数据源重新匹配"}
+                        ? t("meta.matchDialog.emptyMatchingDesc")
+                        : t("meta.matchDialog.emptyFilteredDesc")}
                   </Text>
                 </View>
               }
@@ -327,7 +332,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                     const has = row.item.candidates.length > 0;
                     const active = row.selected ?? (has ? 0 : null);
                     const summary =
-                      active != null ? row.item.candidates[active]?.summary : (row.item.error ?? "无匹配结果");
+                      active != null ? row.item.candidates[active]?.summary : (row.item.error ?? t("meta.matchDialog.noMatch"));
                     const isOpen = () => has && expanded().has(idx);
                     const toggle = () => {
                       if (!has) return;
@@ -370,7 +375,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 7 }}>
                             <Checkbox
                               checked={row.checked}
-                              label="选择写入"
+                              label={t("meta.matchDialog.selectWrite")}
                               onChange={(next) => {
                                 if (!has) return;
                                 rows.update((l) =>
@@ -391,9 +396,9 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                               <IconButton
                                 name={isOpen() ? "chevronUp" : "chevronDown"}
                                 size={12}
-                                label="展开或收起候选"
+                                label={t("meta.matchDialog.toggleCandidates")}
                                 tint={mutedFg()}
-                                tip={isOpen() ? "收起候选" : "展开候选"}
+                                tip={isOpen() ? t("meta.matchDialog.collapseCandidates") : t("meta.matchDialog.expandCandidates")}
                                 onPress={toggle}
                               />
                             ) : null}
@@ -408,7 +413,7 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
           </Scroll>
           {card(
             <>
-              <SectionTitle title="写入字段" />
+              <SectionTitle title={t("meta.matchDialog.writeFields")} />
               <MatchWriteFields />
             </>,
           )}
@@ -417,11 +422,11 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
           <Text style={{ numberOfLines: 2, fontSize: 12, color: destructive() }}>{note() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" disabled={stage() === "applying"} onPress={close} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} disabled={stage() === "applying"} onPress={close} />
           <TextButton
             variant="default"
             size="default"
-            label={stage() === "applying" ? "正在写回…" : `写入已选 ${writeCount()} 首`}
+            label={stage() === "applying" ? t("meta.matchDialog.writing") : t("meta.matchDialog.writeSelected", { count: writeCount() })}
             disabled={busy() || writeCount() === 0}
             onPress={() => void apply()}
           />

@@ -2,6 +2,7 @@
 // match_prefs.rs）：元数据页「批量自动匹配」弹窗与设置 → 其他 →「在线匹配」用同一套，
 // 改动立即存进 `library.json`。
 import { computed, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Matcher } from "zeo-native";
 import { config, setConfig } from "../../store";
 import { alpha, border, fg } from "../../ui/theme";
@@ -81,12 +82,12 @@ export function MatchStrategy() {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
       <SwitchRow
-        label="智能聚合"
+        label={t("matchPrefs.batchSmart")}
         checked={matchPrefs().batch_smart}
         onChange={(v) => updateMatchPrefs((p) => ({ ...p, batch_smart: v }))}
       />
       <SwitchRow
-        label="严格匹配"
+        label={t("matchPrefs.strictMatch")}
         checked={matchPrefs().strictness === "standard"}
         onChange={(on) => updateMatchPrefs((p) => ({ ...p, strictness: on ? "standard" : "relaxed" }))}
       />
@@ -94,25 +95,25 @@ export function MatchStrategy() {
   );
 }
 
-const ROW1: [string, keyof MatchFields][] = [
-  ["标题", "title"],
-  ["艺术家", "artist"],
-  ["专辑", "album"],
-  ["专辑艺术家", "album_artist"],
-  ["年份", "year"],
+const ROW1: ["title" | "artist" | "album" | "album_artist" | "year", keyof MatchFields][] = [
+  ["title", "title"],
+  ["artist", "artist"],
+  ["album", "album"],
+  ["album_artist", "album_artist"],
+  ["year", "year"],
 ];
-const ROW2: [string, keyof MatchFields][] = [
-  ["音轨号", "track"],
-  ["碟号", "disc"],
-  ["封面", "cover"],
-  ["歌词", "lyrics"],
+const ROW2: ["track" | "disc" | "cover" | "lyrics", keyof MatchFields][] = [
+  ["track", "track"],
+  ["disc", "disc"],
+  ["cover", "cover"],
+  ["lyrics", "lyrics"],
 ];
 
 /** 写入字段：各字段复选框 + 覆盖 / 侧车选项。 */
 export function MatchWriteFields() {
-  const cell = ([label, key]: [string, keyof MatchFields]) => (
+  const cell = ([labelKey, key]: ["title" | "artist" | "album" | "album_artist" | "year" | "track" | "disc" | "cover" | "lyrics", keyof MatchFields]) => (
     <CheckRow
-      label={label}
+      label={t(`matchPrefs.fields.${labelKey}`)}
       style={{ flex: 1, minWidth: 0 }}
       checked={matchPrefs().fields[key]}
       onChange={(v) => updateMatchPrefs((p) => ({ ...p, fields: { ...p.fields, [key]: v } }))}
@@ -130,17 +131,17 @@ export function MatchWriteFields() {
       <View style={{ height: 1, width: "100%", backgroundColor: alpha(border(), 0.6) }} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
         <SwitchRow
-          label="覆盖已有字段"
+          label={t("matchPrefs.overwrite")}
           checked={matchPrefs().write_policy === "overwrite"}
           onChange={(on) => updateMatchPrefs((p) => ({ ...p, write_policy: on ? "overwrite" : "fill_empty" }))}
         />
         <SwitchRow
-          label="封面保存为同名图片文件"
+          label={t("matchPrefs.coverSidecar")}
           checked={matchPrefs().fields.cover_sidecar}
           onChange={(v) => updateMatchPrefs((p) => ({ ...p, fields: { ...p.fields, cover_sidecar: v } }))}
         />
         <SwitchRow
-          label="歌词保存为同名 .lrc 文件"
+          label={t("matchPrefs.lyricsSidecar")}
           checked={matchPrefs().fields.lyrics_sidecar}
           onChange={(v) => updateMatchPrefs((p) => ({ ...p, fields: { ...p.fields, lyrics_sidecar: v } }))}
         />

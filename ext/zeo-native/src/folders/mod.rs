@@ -47,10 +47,12 @@ pub(crate) fn last_segment(path: &str) -> &str {
 pub(crate) fn valid_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("名字不能为空".into());
+        return Err(zeo_types::prefs::tr("名字不能为空", "Name cannot be empty").into());
     }
     if name == "." || name == ".." || name.contains('/') || name.contains('\\') {
-        return Err("名字里不能含 / 或 \\".into());
+        return Err(
+            zeo_types::prefs::tr("名字里不能含 / 或 \\", "Name cannot contain / or \\").into(),
+        );
     }
     Ok(name)
 }
@@ -87,7 +89,9 @@ pub(crate) fn rename_default(path: &str, dir: bool) -> String {
 pub(crate) fn rename_dest(path: &str, dir: bool, name: &str, sep: char) -> Result<String, String> {
     let name = valid_name(name)?;
     let Some(parent) = parent_dir(path, sep) else {
-        return Err("磁盘根目录不能重命名".into());
+        return Err(
+            zeo_types::prefs::tr("磁盘根目录不能重命名", "Cannot rename a drive root").into(),
+        );
     };
     let file_name = if dir {
         name.to_owned()
@@ -133,9 +137,19 @@ pub(crate) fn move_into(source: &str, target: &str, sep: char) -> Result<String,
     let name = last_segment(source);
     let dest = format!("{}{sep}{name}", target.trim_end_matches(sep));
     if Path::new(&dest).exists() {
-        return Err(format!("{target} 里已有 {name}"));
+        return Err(if zeo_types::prefs::is_zh() {
+            format!("{target} 里已有 {name}")
+        } else {
+            format!("{name} already exists in {target}")
+        });
     }
-    std::fs::rename(source, &dest).map_err(|e| format!("移动 {name} 失败：{e}"))?;
+    std::fs::rename(source, &dest).map_err(|e| {
+        if zeo_types::prefs::is_zh() {
+            format!("移动 {name} 失败：{e}")
+        } else {
+            format!("Failed to move {name}: {e}")
+        }
+    })?;
     Ok(dest)
 }
 
@@ -415,9 +429,19 @@ impl Folders {
         let name = valid_name(&name)?.to_owned();
         let path = format!("{}{SEP}{name}", parent.trim_end_matches(SEP));
         if Path::new(&path).exists() {
-            return Err("已存在同名的文件或文件夹".into());
+            return Err(zeo_types::prefs::tr(
+                "已存在同名的文件或文件夹",
+                "A file or folder with that name already exists",
+            )
+            .into());
         }
-        std::fs::create_dir(&path).map_err(|e| format!("创建失败：{e}"))?;
+        std::fs::create_dir(&path).map_err(|e| {
+            if zeo_types::prefs::is_zh() {
+                format!("创建失败：{e}")
+            } else {
+                format!("Failed to create: {e}")
+            }
+        })?;
         Ok(path)
     }
 
@@ -425,7 +449,11 @@ impl Folders {
     pub fn rename_target(path: String, dir: bool, name: String) -> Result<String, String> {
         let dest = rename_dest(&path, dir, &name, SEP)?;
         if dest != path.trim_end_matches(SEP) && Path::new(&dest).exists() {
-            return Err("已存在同名的文件或文件夹".into());
+            return Err(zeo_types::prefs::tr(
+                "已存在同名的文件或文件夹",
+                "A file or folder with that name already exists",
+            )
+            .into());
         }
         Ok(dest)
     }
@@ -512,7 +540,11 @@ impl Folders {
             let canonical = match dunce::canonicalize(&trimmed) {
                 Ok(c) => c,
                 Err(error) => {
-                    out.notes.push(format!("无法访问 {trimmed}: {error}"));
+                    out.notes.push(if zeo_types::prefs::is_zh() {
+                        format!("无法访问 {trimmed}: {error}")
+                    } else {
+                        format!("Cannot access {trimmed}: {error}")
+                    });
                     continue;
                 }
             };
@@ -522,24 +554,40 @@ impl Folders {
                 match canonical.parent() {
                     Some(p) => p.to_path_buf(),
                     None => {
-                        out.notes.push(format!("{trimmed} 不是目录"));
+                        out.notes.push(if zeo_types::prefs::is_zh() {
+                            format!("{trimmed} 不是目录")
+                        } else {
+                            format!("{trimmed} is not a directory")
+                        });
                         continue;
                     }
                 }
             };
             let dir = dir.to_string_lossy().into_owned();
             if under_root(&dir, &lib.roots()) {
-                out.notes.push(format!("已在曲库中 {dir}"));
+                out.notes.push(if zeo_types::prefs::is_zh() {
+                    format!("已在曲库中 {dir}")
+                } else {
+                    format!("Already in library: {dir}")
+                });
                 out.dir.get_or_insert(dir);
                 continue;
             }
             if Path::new(&dir).parent().is_none() {
-                out.notes.push(format!("{dir} 是磁盘根目录，不加入曲库"));
+                out.notes.push(if zeo_types::prefs::is_zh() {
+                    format!("{dir} 是磁盘根目录，不加入曲库")
+                } else {
+                    format!("{dir} is a drive root and cannot be added")
+                });
                 continue;
             }
             match lib.add_root(&dir) {
                 Ok(_) => {
-                    out.notes.push(format!("已添加 {dir}"));
+                    out.notes.push(if zeo_types::prefs::is_zh() {
+                        format!("已添加 {dir}")
+                    } else {
+                        format!("Added {dir}")
+                    });
                     out.added = true;
                     out.dir.get_or_insert(dir);
                 }

@@ -1,6 +1,7 @@
 // 侧栏：搜索框、曲库导航、歌单 / 标签 / 文件夹区、设置入口（原 ui-frame 的
 // sidebar.rs）。栏宽固定 `SIDEBAR`，不随窗口宽度收缩；点击搜索框直接打开命令面板。
 import { effect, platform, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { NavRow } from "../ui/components/NavRow";
 import { TagsSidebarList } from "../views/browse/TagsSidebar";
 import { AddFolderButton, TreeSidebarList } from "../views/folders/Folders";
@@ -33,18 +34,19 @@ import {
 } from "../store";
 import type { SidebarSection } from "../store/library";
 
-const LIBRARY: [Page, string, IconName][] = [
-  ["home", "首页", "home"],
-  ["library", "音乐库", "note"],
-  ["artists", "艺术家", "mic"],
-  ["albums", "专辑", "disc"],
-  ["metadata", "元数据", "edit"],
+const LIBRARY: [Page, "nav.home" | "nav.library" | "nav.artists" | "nav.albums" | "nav.metadata", IconName][] = [
+  ["home", "nav.home", "home"],
+  ["library", "nav.library", "note"],
+  ["artists", "nav.artists", "mic"],
+  ["albums", "nav.albums", "disc"],
+  ["metadata", "nav.metadata", "edit"],
 ];
 
 /** 搜索框的高度。 */
 const SEARCH_H = 28;
 
-const SECTION_LABEL: Record<SidebarSection, string> = { playlists: "歌单", tags: "标签", folders: "文件夹" };
+const sectionLabel = (s: SidebarSection) =>
+  s === "playlists" ? t("nav.playlists") : s === "tags" ? t("nav.tags") : t("nav.folders");
 
 export function Sidebar() {
   return (
@@ -74,7 +76,7 @@ function Body() {
       <View style={{ paddingHorizontal: 10, height: SEARCH_H, overflow: "hidden" }}>
         <View
           role="button"
-          accessibilityLabel="搜索"
+          accessibilityLabel={t("nav.search")}
           onPress={() => setSearchOpen(true)}
           style={{
             width: "100%",
@@ -106,7 +108,7 @@ function Body() {
             }}
           >
             <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: faint() }}>
-              搜索...
+              {t("nav.searchPlaceholder")}
             </Text>
             <Text
               style={{
@@ -141,13 +143,13 @@ function Body() {
               paddingBottom: 6,
             }}
           >
-            曲库
+            {t("nav.libraryGroup")}
           </Text>
         </View>
-        {LIBRARY.map(([target, label, glyph]) => (
+        {LIBRARY.map(([target, labelKey, glyph]) => (
           <NavRow
             glyph={glyph}
-            label={label}
+            label={t(labelKey)}
             selected={nav().page === target}
             onPress={() => {
               setSearchOpen(false);
@@ -167,7 +169,7 @@ function Body() {
           borderTopColor: sidebarBorder(),
         }}
       >
-        <NavRow glyph="settings" label="设置" selected={settingsOpen()} onPress={() => setSettingsOpen(true)} />
+        <NavRow glyph="settings" label={t("nav.settings")} selected={settingsOpen()} onPress={() => setSettingsOpen(true)} />
       </View>
     </View>
   );
@@ -178,7 +180,7 @@ function RescanButton() {
   return (
     <View
       role="button"
-      accessibilityLabel="重新扫描"
+      accessibilityLabel={t("nav.rescan")}
       desktop={{ windowDrag: false }}
       onPress={() => {
         if (!scanning()) scan();
@@ -210,9 +212,9 @@ function LowerSection() {
     });
   });
 
-  const options: SelectOption[] = [
+  const options = (): SelectOption[] => [
     {
-      label: "歌单",
+      label: t("nav.playlists"),
       pick: () => {
         setSidebarSection("playlists");
         const page = untracked(nav).page;
@@ -223,14 +225,14 @@ function LowerSection() {
       },
     },
     {
-      label: "标签",
+      label: t("nav.tags"),
       pick: () => {
         setSidebarSection("tags");
         navigate("genres");
       },
     },
     {
-      label: "文件夹",
+      label: t("nav.folders"),
       pick: () => {
         setSidebarSection("folders");
         navigate("folders");
@@ -241,7 +243,7 @@ function LowerSection() {
   const trigger = (
     <View
       role="button"
-      accessibilityLabel="切换视图"
+      accessibilityLabel={t("nav.switchView")}
       style={{
         width: 116,
         flexDirection: "row",
@@ -254,7 +256,7 @@ function LowerSection() {
       }}
     >
       <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", letterSpacing: 0.6, color: faint() }}>
-        {SECTION_LABEL[sidebarSection()]}
+        {sectionLabel(sidebarSection())}
       </Text>
       <Icon name="chevronDown" size={10} color={faint()} />
     </View>
@@ -267,9 +269,9 @@ function LowerSection() {
       <View style={{ height: 33, flexDirection: "row", alignItems: "center", paddingHorizontal: 10 }}>
         <View style={{ flex: 1 }}>
           <SelectWithTrigger
-            current={SECTION_LABEL[sidebarSection()]}
-            label="切换视图"
-            options={options}
+            current={sectionLabel(sidebarSection())}
+            label={t("nav.switchView")}
+            options={options()}
             width={116}
             trigger={trigger}
           />

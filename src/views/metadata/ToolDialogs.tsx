@@ -2,6 +2,7 @@
 // history.rs、convert.rs）：乱码修复、重命名模板、标签历史、转换格式。作用目标按打开时
 // 的所选快照算（显示序 ∩ 所选）。
 import { computed, effect, Scroll, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { MetaTools, Tags, type HistoryBatch, type PreviewLine } from "zeo-native";
 import { RADIUS_MD, TextButton } from "../../ui/components/Button";
 import { Checkbox } from "../../ui/components/Checkbox";
@@ -39,18 +40,18 @@ export function EncodingDialog(props: { paths: string[]; onClose: () => void }) 
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <CornerClose label="关闭乱码修复" onPress={props.onClose} />
+        <CornerClose label={t("meta.encodingDialog.close")} onPress={props.onClose} />
         <DialogHeader
-          title="乱码修复"
-          description="尽力识别 GBK / Big5 / Shift-JIS 等被误读的标签文本（含歌词、注释），认不准的保持原样。"
+          title={t("meta.encodingDialog.title")}
+          description={t("meta.encodingDialog.description")}
         />
         <PreviewList lines={preview()} />
         <If when={note() != null}>
           <Text style={{ numberOfLines: 2, fontSize: 12, color: mutedFg() }}>{note() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="ghost" size="default" label="取消" onPress={props.onClose} />
-          <TextButton variant="default" size="default" label={`修复 ${m} 首`} disabled={applying()} onPress={apply} />
+          <TextButton variant="ghost" size="default" label={t("common.cancel")} onPress={props.onClose} />
+          <TextButton variant="default" size="default" label={t("meta.encodingDialog.fixBtn", { count: m })} disabled={applying()} onPress={apply} />
         </DialogFooter>
       </DialogContent>
     </Modal>
@@ -69,22 +70,22 @@ const RENAME_PRESETS = [
 ];
 
 /** 占位符速查：点一下追加到模板末尾。 */
-const PLACEHOLDERS: [string, string][] = [
-  ["{title}", "标题"],
-  ["{artist}", "艺术家"],
-  ["{album}", "专辑"],
-  ["{album_artist}", "专辑艺术家"],
-  ["{genre}", "流派"],
-  ["{year}", "年份"],
-  ["{track}", "音轨号"],
-  ["{track_total}", "音轨总数"],
-  ["{disc}", "碟号"],
-  ["{disc_total}", "碟总数"],
-  ["{composer}", "作曲"],
-  ["{conductor}", "指挥"],
-  ["{lyricist}", "作词"],
-  ["{publisher}", "发行商"],
-  ["{filename}", "原文件名（不含扩展名）"],
+const PLACEHOLDERS: [string, "title" | "artist" | "album" | "album_artist" | "genre" | "year" | "track_number" | "track_total" | "disc_number" | "discs_total" | "composer" | "conductor" | "lyricist" | "publisher" | "origFilename"][] = [
+  ["{title}", "title"],
+  ["{artist}", "artist"],
+  ["{album}", "album"],
+  ["{album_artist}", "album_artist"],
+  ["{genre}", "genre"],
+  ["{year}", "year"],
+  ["{track}", "track_number"],
+  ["{track_total}", "track_total"],
+  ["{disc}", "disc_number"],
+  ["{disc_total}", "discs_total"],
+  ["{composer}", "composer"],
+  ["{conductor}", "conductor"],
+  ["{lyricist}", "lyricist"],
+  ["{publisher}", "publisher"],
+  ["{filename}", "origFilename"],
 ];
 
 /** 批量重命名弹窗：模板 + 预设 + 占位符速查 + 前几首的改名预览；「重命名 N 首」直接执行
@@ -114,21 +115,21 @@ export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
       applying.set(false);
       moveSelected(r.moved);
       if (r.failures.length === 0) props.onClose();
-      else note.set(`${r.failures.length} 个重命名失败：${MetaTools.brief(r.failures)}`);
+      else note.set(t("meta.renameDialog.failures", { count: r.failures.length, brief: MetaTools.brief(r.failures) }));
     });
   };
   const caption = (label: string) => <SectionTitle title={label} />;
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <CornerClose label="关闭重命名模板" onPress={props.onClose} />
+        <CornerClose label={t("meta.renameDialog.close")} onPress={props.onClose} />
         <DialogHeader
-          title="重命名模板"
-          description="只修改文件名，同名 .lrc 与封面图片一起改名。模板按当前标签值渲染，点「重命名 N 首」立即执行。"
+          title={t("meta.renameDialog.title")}
+          description={t("meta.renameDialog.description")}
         />
         <View style={{ gap: 6 }}>
           <TextInput
-            accessibilityLabel="模板"
+            accessibilityLabel={t("meta.renameDialog.templateLabel")}
             placeholder="{track:02d} - {title}"
             value={tpl()}
             onChange={(e) => tpl.set(e.value)}
@@ -142,7 +143,7 @@ export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
           </If>
         </View>
         <View style={{ gap: 8 }}>
-          {caption("预设")}
+          {caption(t("meta.renameDialog.presets"))}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {RENAME_PRESETS.map((p) => (
               <TextButton variant="outline" size="xs" label={p} onPress={() => tpl.set(p)} />
@@ -150,45 +151,48 @@ export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
           </View>
         </View>
         <View style={{ gap: 6 }}>
-          {caption("占位符（点一下追加到模板末尾）")}
+          {caption(t("meta.renameDialog.placeholders"))}
           <Scroll style={{ maxHeight: 188 }}>
             <View>
-              {PLACEHOLDERS.map(([token, name]) => (
-                <View
-                  role="button"
-                  accessibilityLabel={`插入 ${token}`}
-                  onPress={() => tpl.update((t) => t + token)}
-                  hoverStyle={{ backgroundColor: hover() }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    height: 28,
-                    paddingHorizontal: 8,
-                    borderRadius: RADIUS_MD,
-                    cursor: "pointer",
-                  }}
-                >
-                  <Text style={{ width: 120, fontSize: 12, lineHeight: 12, color: fg() }}>{token}</Text>
-                  <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                    {name}
-                  </Text>
-                </View>
-              ))}
+              {PLACEHOLDERS.map(([token, labelKey]) => {
+                const name = labelKey === "origFilename" ? t("meta.renameDialog.origFilename") : t(`meta.fields.${labelKey}`);
+                return (
+                  <View
+                    role="button"
+                    accessibilityLabel={t("meta.renameDialog.insertToken", { token })}
+                    onPress={() => tpl.update((t) => t + token)}
+                    hoverStyle={{ backgroundColor: hover() }}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      height: 28,
+                      paddingHorizontal: 8,
+                      borderRadius: RADIUS_MD,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Text style={{ width: 120, fontSize: 12, lineHeight: 12, color: fg() }}>{token}</Text>
+                    <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+                      {name}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           </Scroll>
-          <Text style={{ fontSize: 11, color: faint() }}>补零写 {"{track:02d}"}；要写字面大括号用 {"{{"} 和 {"}}"}。</Text>
+          <Text style={{ fontSize: 11, color: faint() }}>{t("meta.renameDialog.hint")}</Text>
         </View>
         <If when={note() != null}>
           <Text style={{ numberOfLines: 2, fontSize: 12, color: mutedFg() }}>{note() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="ghost" size="default" label="清除模板" onPress={() => tpl.set("")} />
+          <TextButton variant="ghost" size="default" label={t("meta.renameDialog.clearTemplate")} onPress={() => tpl.set("")} />
           <TextButton
             variant="default"
             size="default"
-            label={plan() != null ? `重命名 ${plan()!.count} 首` : "重命名"}
-            accessibilityLabel="执行重命名"
+            label={plan() != null ? t("meta.renameDialog.renameBtn", { count: plan()!.count }) : t("meta.renameDialog.renameEmpty")}
+            accessibilityLabel={t("meta.renameDialog.runLabel")}
             disabled={tpl().trim() === "" || error() != null || (plan()?.count ?? 0) === 0 || applying()}
             onPress={apply}
           />
@@ -216,7 +220,7 @@ function filterBatches(all: HistoryBatch[], scope: Scope, selected: Set<string>,
     return b.snapshots.some(
       (s) =>
         contains(s.path, q) ||
-        (s.coverTouched && contains("封面", q)) ||
+        (s.coverTouched && contains(t("meta.fields.pictures"), q)) ||
         s.fields.some((id, i) => contains(Tags.fieldLabel(id), q) || contains(s.values[i] ?? "", q)),
     );
   });
@@ -233,10 +237,10 @@ const lastSeg = (p: string) => p.split(/[\\/]/).filter((x) => x !== "").pop() ??
 function snapshotLine(s: HistoryBatch["snapshots"][number]): string {
   const parts = s.fields.map((id, i) => {
     const old = s.values[i] ?? "";
-    return `${Tags.fieldLabel(id)}：${old === "" ? "（空）" : truncate(old, 32)}`;
+    return t("meta.historyDialog.fieldLine", { field: Tags.fieldLabel(id), value: old === "" ? t("meta.historyDialog.emptyVal") : truncate(old, 32) });
   });
-  if (s.coverTouched) parts.push(s.hadCover ? "封面：有旧封面" : "封面：原无封面");
-  return parts.length === 0 ? "无字段明细" : parts.join(" · ");
+  if (s.coverTouched) parts.push(s.hadCover ? t("meta.historyDialog.coverHad") : t("meta.historyDialog.coverNone"));
+  return parts.length === 0 ? t("meta.historyDialog.noDetails") : parts.join(" · ");
 }
 
 /** 标签历史弹窗：「当前选中」或「全部历史」，按摘要 / 文件名 / 字段名 / 旧值搜索，
@@ -258,8 +262,8 @@ export function HistoryDialog(props: { selected: string[]; onClose: () => void }
     void Tags.restore(id, targets).then((saved) => {
       note.set(
         saved.errors.length === 0
-          ? `已还原 ${saved.written.length} 首`
-          : `还原失败：${MetaTools.brief(saved.failed.map((p, i) => `${lastSeg(p)}：${saved.errors[i]}`))}`,
+          ? t("meta.historyDialog.restored", { count: saved.written.length })
+          : t("meta.historyDialog.restoreFailed", { brief: MetaTools.brief(saved.failed.map((p, i) => `${lastSeg(p)}: ${saved.errors[i]}`)) }),
       );
       restoring.set(false);
       reload();
@@ -269,18 +273,18 @@ export function HistoryDialog(props: { selected: string[]; onClose: () => void }
   const filtered = computed(() => filterBatches(batches(), scope(), selectedSet, query()));
   const emptyText = () =>
     batches().length === 0
-      ? "还没有标签历史。保存写回前会自动记下旧值。"
+      ? t("meta.historyDialog.empty")
       : query().trim() !== ""
-        ? "没有匹配的标签历史。"
+        ? t("meta.historyDialog.emptyFiltered")
         : scope() === "selected"
-          ? "当前选中曲目还没有标签历史。可切换到「全部历史」查看。"
-          : "还没有标签历史。保存写回前会自动记下旧值。";
+          ? t("meta.historyDialog.emptySelected")
+          : t("meta.historyDialog.empty");
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={640}>
         <DialogHeader
-          title="标签历史"
-          description="保留最近 30 次写回的旧值（含封面）。展开批次可查看字段旧值并多选曲目按子集还原，还原同样记入历史。"
+          title={t("meta.historyDialog.title")}
+          description={t("meta.historyDialog.description")}
         />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           {hasSelected ? (
@@ -288,20 +292,20 @@ export function HistoryDialog(props: { selected: string[]; onClose: () => void }
               <TextButton
                 variant={scope() === "selected" ? "secondary" : "outline"}
                 size="xs"
-                label={`当前选中 (${selectedSet.size})`}
-                accessibilityLabel="当前选中"
+                label={t("meta.historyDialog.selectedTab", { count: selectedSet.size })}
+                accessibilityLabel={t("meta.historyDialog.selectedLabel")}
                 onPress={() => scope.set("selected")}
               />
               <TextButton
                 variant={scope() === "all" ? "secondary" : "outline"}
                 size="xs"
-                label="全部历史"
-                accessibilityLabel="全部历史"
+                label={t("meta.historyDialog.allTab")}
+                accessibilityLabel={t("meta.historyDialog.allTab")}
                 onPress={() => scope.set("all")}
               />
             </View>
           ) : null}
-          <SearchBox label="搜索标签历史" placeholder="搜索摘要、文件名、字段或旧值" onChange={(v) => query.set(v)} />
+          <SearchBox label={t("meta.historyDialog.searchLabel")} placeholder={t("meta.historyDialog.searchPlaceholder")} onChange={(v) => query.set(v)} />
         </View>
         <Scroll style={{ maxHeight: 380 }}>
           <If
@@ -327,7 +331,7 @@ export function HistoryDialog(props: { selected: string[]; onClose: () => void }
           <Text style={{ fontSize: 12, color: mutedFg() }}>{note() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="default" size="default" label="完成" onPress={props.onClose} />
+          <TextButton variant="default" size="default" label={t("meta.exportDialog.done")} onPress={props.onClose} />
         </DialogFooter>
       </DialogContent>
     </Modal>
@@ -387,16 +391,19 @@ function HistoryRow(props: {
   const expanded = signal(false);
   const checked = signal<Set<string>>(new Set(props.scope === "selected" && matched.length > 0 ? matched : all));
   const countDesc =
-    props.scope === "selected" && matched.length < total ? `命中 ${matched.length} / 共 ${total} 首` : `共 ${total} 首`;
+    props.scope === "selected" && matched.length < total
+      ? t("meta.historyDialog.matchedOfTotal", { matched: matched.length, total })
+      : t("meta.historyDialog.totalTracks", { total });
   const files = b.snapshots.slice(0, 2).map((s) => lastSeg(s.path));
-  const meta = `${MetaTools.formatDatetime(b.createdAt)} · ${countDesc} · ${total > 2 ? `${files.join("、")} 等` : files.join("、")}`;
+  const filesStr = total > 2 ? t("meta.historyDialog.etc", { files: files.join(", ") }) : files.join(", ");
+  const meta = `${MetaTools.formatDatetime(b.createdAt)} · ${countDesc} · ${filesStr}`;
   const n = () => checked().size;
   return (
     <View style={{ borderBottomWidth: 1, borderBottomColor: border(), paddingVertical: 8, gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View
           accessible
-          accessibilityLabel={`展开批次 ${b.id}`}
+          accessibilityLabel={t("meta.historyDialog.expandBatch", { id: b.id })}
           onPress={() => expanded.update((e) => !e)}
           style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer" }}
         >
@@ -409,7 +416,7 @@ function HistoryRow(props: {
         <TextButton
           variant="outline"
           size="xs"
-          label={n() === 0 || (total === 1 && n() === 1) ? "还原" : `还原 ${n()} 首`}
+          label={n() === 0 || (total === 1 && n() === 1) ? t("meta.historyDialog.restore") : t("meta.historyDialog.restoreCount", { count: n() })}
           disabled={props.restoring() || n() === 0}
           onPress={() => props.onRestore(b.id, [...untracked(checked)])}
         />
@@ -421,10 +428,10 @@ function HistoryRow(props: {
               <Checkbox
                 checked={n() === total}
                 indeterminate={n() > 0 && n() < total}
-                label="全选本批曲目"
+                label={t("meta.historyDialog.selectAllBatch")}
                 onChange={(next) => checked.set(new Set(next ? all : []))}
               />
-              <Text style={{ fontSize: 11, lineHeight: 13, color: mutedFg() }}>{`已选 ${n()} / ${total} 首`}</Text>
+              <Text style={{ fontSize: 11, lineHeight: 13, color: mutedFg() }}>{t("meta.historyDialog.selectedOfTotal", { selected: n(), total })}</Text>
             </View>
           ) : null}
           {b.snapshots.map((s) => (
@@ -442,7 +449,7 @@ function HistoryRow(props: {
               <View style={{ paddingTop: 1 }}>
                 <Checkbox
                   checked={checked().has(s.path)}
-                  label={`选择 ${lastSeg(s.path)}`}
+                  label={t("meta.historyDialog.selectTrack", { name: lastSeg(s.path) })}
                   onChange={(next) =>
                     checked.update((set) => {
                       const out = new Set(set);
@@ -502,16 +509,16 @@ export function ConvertDialog(props: { paths: string[]; onClose: () => void }) {
   const set = (patch: Partial<ReturnType<typeof convertOpts>>) => convertOpts.update((x) => ({ ...x, ...patch }));
   const format = computed(() => FORMATS.find((f) => f.id === o().format) ?? FORMATS[0]);
   const blocker = (): string | null => {
-    if (o().toFolder && o().folder.trim() === "") return "请先选择输出文件夹";
+    if (o().toFolder && o().folder.trim() === "") return t("meta.convertDialog.needFolder");
     const f = ffmpeg();
-    if (f == null) return "正在检测 ffmpeg…";
-    if (!f.ok) return `${f.message}：格式转换需要 ffmpeg，可在 设置 → 其他 → FFmpeg 指定路径`;
+    if (f == null) return t("meta.convertDialog.checkingFfmpeg");
+    if (!f.ok) return t("meta.convertDialog.missingFfmpeg", { msg: f.message });
     return null;
   };
   const busy = () => convertStatus().running;
   const status = (): string | null => {
     const st = convertStatus();
-    if (st.running) return `正在转换 ${st.done}/${st.total}：${st.name}`;
+    if (st.running) return t("meta.convertDialog.converting", { done: st.done, total: st.total, name: st.name });
     return st.result ?? blocker();
   };
   const preview = computed(() => MetaTools.convertPreview(JSON.stringify(o()), props.paths.slice(0, PREVIEW_N)));
@@ -523,18 +530,18 @@ export function ConvertDialog(props: { paths: string[]; onClose: () => void }) {
     pollConvert();
   };
   const pickFolder = async () => {
-    const dir = await MetaTools.pickDir("选择输出文件夹");
+    const dir = await MetaTools.pickDir(t("meta.convertDialog.pickOutputDir"));
     if (dir != null) set({ folder: dir });
   };
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <DialogHeader title="转换格式" description="把所选曲目转成其他音频格式，另存为新文件（原文件不动）。" />
+        <DialogHeader title={t("meta.convertDialog.title")} description={t("meta.convertDialog.description")} />
         <View style={{ gap: 10 }}>
-          <WrapRow label="格式">
+          <WrapRow label={t("meta.exportDialog.formatLabel")}>
             <Select
               current={format().label}
-              label="目标格式"
+              label={t("meta.convertDialog.targetFormat")}
               width={190}
               options={FORMATS.map((f) => ({
                 label: f.label,
@@ -550,66 +557,66 @@ export function ConvertDialog(props: { paths: string[]; onClose: () => void }) {
           <If
             when={format().lossy}
             else={
-              <WrapRow label="位深">
+              <WrapRow label={t("meta.convertDialog.bitDepth")}>
                 <Select
                   current={DEPTHS.find((d) => d.id === o().bitDepth)?.label ?? ""}
-                  label="位深"
+                  label={t("meta.convertDialog.bitDepth")}
                   width={140}
                   options={DEPTHS.map((d) => ({ label: d.label, pick: () => set({ bitDepth: d.id }) }))}
                 />
               </WrapRow>
             }
           >
-            <WrapRow label="码率">
+            <WrapRow label={t("meta.convertDialog.bitrate")}>
               <Select
                 current={`${o().bitrateKbps} kbps`}
-                label="码率"
+                label={t("meta.convertDialog.bitrate")}
                 width={120}
                 options={format().bitrates.map((k) => ({ label: `${k} kbps`, pick: () => set({ bitrateKbps: k }) }))}
               />
             </WrapRow>
           </If>
-          <WrapRow label="位置">
+          <WrapRow label={t("meta.exportDialog.location")}>
             <Select
-              current={o().toFolder ? "另存到文件夹" : "与源文件同目录"}
-              label="输出位置"
+              current={o().toFolder ? t("meta.convertDialog.toFolder") : t("meta.convertDialog.sameDir")}
+              label={t("meta.convertDialog.outputLocation")}
               width={190}
               options={[
-                { label: "与源文件同目录", pick: () => set({ toFolder: false }) },
-                { label: "另存到文件夹", pick: () => set({ toFolder: true }) },
+                { label: t("meta.convertDialog.sameDir"), pick: () => set({ toFolder: false }) },
+                { label: t("meta.convertDialog.toFolder"), pick: () => set({ toFolder: true }) },
               ]}
             />
           </WrapRow>
           <If when={o().toFolder}>
-            <WrapRow label="文件夹">
-              <TextButton variant="outline" size="sm" label="选择文件夹…" onPress={() => void pickFolder()} />
+            <WrapRow label={t("meta.exportDialog.folderLabel")}>
+              <TextButton variant="outline" size="sm" label={t("meta.convertDialog.chooseFolder")} onPress={() => void pickFolder()} />
               <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                {o().folder === "" ? "未选择" : o().folder}
+                {o().folder === "" ? t("meta.convertDialog.notSelected") : o().folder}
               </Text>
             </WrapRow>
           </If>
-          <WrapRow label="选项">
-            <CheckWithLabel label="复制标签和封面" checked={o().copyTags} onChange={(v) => set({ copyTags: v })} />
-            <CheckWithLabel label="覆盖已有文件" checked={o().overwrite} onChange={(v) => set({ overwrite: v })} />
+          <WrapRow label={t("meta.convertDialog.options")}>
+            <CheckWithLabel label={t("meta.convertDialog.copyTags")} checked={o().copyTags} onChange={(v) => set({ copyTags: v })} />
+            <CheckWithLabel label={t("meta.convertDialog.overwriteExisting")} checked={o().overwrite} onChange={(v) => set({ overwrite: v })} />
           </WrapRow>
         </View>
         <View style={{ gap: 4 }}>
-          <SectionTitle title="预览" />
+          <SectionTitle title={t("meta.exportDialog.preview")} />
           <PreviewList lines={preview()} />
         </View>
         <If when={status() != null}>
           <Text style={{ fontSize: 12, color: mutedFg() }}>{status() ?? ""}</Text>
         </If>
         <DialogFooter>
-          <TextButton variant="ghost" size="default" label="完成" onPress={props.onClose} />
+          <TextButton variant="ghost" size="default" label={t("meta.exportDialog.done")} onPress={props.onClose} />
           <If when={busy()}>
-            <TextButton variant="outline" size="default" label="取消转换" onPress={() => MetaTools.convertCancel()} />
+            <TextButton variant="outline" size="default" label={t("meta.convertDialog.stopConvert")} onPress={() => MetaTools.convertCancel()} />
           </If>
           <TextButton
             variant="default"
             size="default"
-            label={`转换 ${m} 首`}
-            accessibilityLabel="开始转换"
+            label={t("meta.convertDialog.startConvert", { count: m })}
+            accessibilityLabel={t("meta.convertDialog.startConvertLabel")}
             disabled={busy() || blocker() != null}
             onPress={run}
           />

@@ -80,9 +80,19 @@ impl LibraryStore {
     /// 新增音乐根目录（必须存在且为目录）；返回新的根列表。
     pub fn add_root(&self, path: &str) -> Result<Vec<String>, String> {
         // dunce：Windows 上不返回 `\\?\C:\…` 这种逐字路径，和扫描出的曲目路径一致。
-        let canonical = dunce::canonicalize(path).map_err(|e| format!("无法访问 {path}: {e}"))?;
+        let canonical = dunce::canonicalize(path).map_err(|e| {
+            if zeo_types::prefs::is_zh() {
+                format!("无法访问 {path}: {e}")
+            } else {
+                format!("Cannot access {path}: {e}")
+            }
+        })?;
         if !canonical.is_dir() {
-            return Err(format!("{path} 不是目录"));
+            return Err(if zeo_types::prefs::is_zh() {
+                format!("{path} 不是目录")
+            } else {
+                format!("{path} is not a directory")
+            });
         }
         let as_string = canonical.to_string_lossy().into_owned();
         let config = self.update_config(|c| {
@@ -125,6 +135,11 @@ impl LibraryStore {
     /// 设置界面外观（保存）。
     pub fn set_appearance(&self, appearance: Appearance) {
         self.update_config(|c| c.appearance = appearance);
+    }
+
+    /// 设置界面语言（保存）。
+    pub fn set_language(&self, language: Language) {
+        self.update_config(|c| c.language = language);
     }
 
     /// 设置侧栏下半部显示的视图（保存）。

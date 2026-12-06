@@ -123,11 +123,11 @@ pub(crate) fn cell<'a>(key: &str, t: &'a TrackEntry) -> Cow<'a, str> {
         },
         "pictures" => {
             if has_sidecar_cached(&t.path, t.stamp) {
-                Cow::Borrowed("文件")
+                Cow::Borrowed(zeo_types::prefs::tr("文件", "File"))
             } else if t.has_art {
-                Cow::Borrowed("内嵌")
+                Cow::Borrowed(zeo_types::prefs::tr("内嵌", "Embedded"))
             } else {
-                Cow::Borrowed("无")
+                Cow::Borrowed(zeo_types::prefs::tr("无", "None"))
             }
         }
         "track_replay_gain" => gain(t.replaygain.track_gain),

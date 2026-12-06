@@ -1,6 +1,9 @@
 // `src/playlists` 的单元测试：移植自 `crates/playlists/src/tests.rs` 里测
 // 已移植逻辑的部分（规则求值在 Rust，不在这里测），另补 JSON 形状与标签表。
+import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
+
+setLocale("zh-CN");
 import {
   ALL_FIELDS,
   ALL_SORTS,

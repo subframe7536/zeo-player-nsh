@@ -1,5 +1,6 @@
 // 页面脚手架：页头（可选返回、大标题、副标题、右侧操作）与空状态。
 import { split, Text, View, type JSX, type ViewProps } from "nsh";
+import { t } from "nsh/i18n";
 import { ButtonShell } from "./Button";
 import { Icon, type IconName } from "../icons/Icon";
 import { BAR_SPACE, fg, muted, mutedFg, PAGE_HEADER_PB, PAGE_TITLE, PAGE_X } from "../theme";
@@ -58,11 +59,11 @@ function BackButton(props: { onBack: () => void }) {
         variant="ghost"
         size="sm"
         style={{ paddingLeft: 6, gap: 2 }}
-        accessibilityLabel="返回"
+        accessibilityLabel={t("common.back")}
         onPress={() => props.onBack()}
       >
         <Icon name="chevronLeft" size={16} color={mutedFg()} />
-        <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>返回</Text>
+        <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: mutedFg() }}>{t("common.back")}</Text>
       </ButtonShell>
     </View>
   );

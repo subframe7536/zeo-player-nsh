@@ -160,7 +160,7 @@ pub(crate) fn place_with(tree: &[Folder], at: Option<&str>, sep: char) -> Place 
     let Some(node) = node else {
         return Place {
             path: None,
-            title: "文件夹".into(),
+            title: zeo_types::prefs::tr("文件夹", "Folders").into(),
             trail: String::new(),
             folders: 0,
             tracks: 0,

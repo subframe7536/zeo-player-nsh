@@ -1,6 +1,7 @@
 // 曲目右键菜单的两个弹窗（原 ui-views-base 的 new_tag_dialog 与旧根组件的
 // delete_prompt）：「新建标签」与「删除文件」确认。
 import { signal, Text, untracked } from "nsh";
+import { t } from "nsh/i18n";
 import { Folders, Library, Tags } from "zeo-native";
 import { TextButton } from "../../ui/components/Button";
 import { DialogContent, DialogFooter, DialogHeader, Modal } from "../../ui/components/Form";
@@ -24,22 +25,20 @@ export function NewTagDialog(props: { paths: string[] }) {
     <Modal onClose={close}>
       <DialogContent width={425}>
         <DialogHeader
-          title="新建标签"
-          description={
-            props.paths.length > 1 ? "写入所选曲目的流派字段，标签页按它分组。" : "写入曲目的流派字段，标签页按它分组。"
-          }
+          title={t("dialogs.newTag.title")}
+          description={props.paths.length > 1 ? t("dialogs.newTag.descMany") : t("dialogs.newTag.descOne")}
         />
         <TextInput
-          accessibilityLabel="标签名称"
+          accessibilityLabel={t("dialogs.newTag.placeholder")}
           autoFocus
-          placeholder="标签名称"
+          placeholder={t("dialogs.newTag.placeholder")}
           style={{ width: "100%" }}
           onChange={(e) => name.set(e.value)}
           onSubmit={save}
         />
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={close} />
-          <TextButton variant="default" size="default" label="添加" disabled={name().trim() === ""} onPress={save} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={close} />
+          <TextButton variant="default" size="default" label={t("common.add")} disabled={name().trim() === ""} onPress={save} />
         </DialogFooter>
       </DialogContent>
     </Modal>
@@ -55,23 +54,25 @@ export function askDeleteFiles(paths: string[]): void {
 export function DeleteFilesDialog(props: { paths: string[]; permanent: boolean }) {
   const cancel = () => deleteAsk.set(null);
   const name =
-    props.paths.length === 1 ? (props.paths[0].split(/[\\/]/).pop() ?? props.paths[0]) : `选中的 ${props.paths.length} 个文件`;
+    props.paths.length === 1
+      ? (props.paths[0].split(/[\\/]/).pop() ?? props.paths[0])
+      : t("dialogs.deleteFiles.selectedCount", { count: props.paths.length });
   return (
     <Modal onClose={cancel}>
       <DialogContent width={440}>
         <DialogHeader
-          title="删除文件"
+          title={t("dialogs.deleteFiles.title")}
           description={
-            props.permanent ? "将被永久删除（不经过回收站，无法恢复），曲库记录一并移除。" : "将被移到回收站，曲库记录一并移除。"
+            props.permanent ? t("dialogs.deleteFiles.descPermanent") : t("dialogs.deleteFiles.descTrash")
           }
         />
         <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: mutedFg() }}>{name}</Text>
         <DialogFooter>
-          <TextButton variant="outline" size="default" label="取消" onPress={cancel} />
+          <TextButton variant="outline" size="default" label={t("common.cancel")} onPress={cancel} />
           <TextButton
             variant="destructive"
             size="default"
-            label={props.permanent ? "永久删除" : "移到回收站"}
+            label={props.permanent ? t("dialogs.deleteFiles.confirmPermanent") : t("dialogs.deleteFiles.confirmTrash")}
             onPress={() => {
               deleteAsk.set(null);
               void Folders.deleteFiles(props.paths);

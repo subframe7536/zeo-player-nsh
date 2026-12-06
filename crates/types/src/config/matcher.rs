@@ -37,7 +37,7 @@ impl MatchSource {
     /// 界面显示的平台名称（国内平台使用缩写）。
     pub fn label(self) -> &'static str {
         match self {
-            MatchSource::Smart => "智能聚合",
+            MatchSource::Smart => crate::prefs::tr("智能聚合", "Smart"),
             MatchSource::QQMusic => "QM",
             MatchSource::NetEase => "NCM",
             MatchSource::Kugou => "KGM",
@@ -49,7 +49,7 @@ impl MatchSource {
     /// 候选行里紧凑显示的短标签。
     pub fn short_label(self) -> &'static str {
         match self {
-            MatchSource::Smart => "聚合",
+            MatchSource::Smart => crate::prefs::tr("聚合", "Smart"),
             MatchSource::QQMusic => "QM",
             MatchSource::NetEase => "NCM",
             MatchSource::Kugou => "KGM",
@@ -73,8 +73,8 @@ pub enum MatchStrictness {
 impl MatchStrictness {
     pub fn label(self) -> &'static str {
         match self {
-            MatchStrictness::Standard => "标准（推荐）",
-            MatchStrictness::Relaxed => "宽松",
+            MatchStrictness::Standard => crate::prefs::tr("标准（推荐）", "Standard (Recommended)"),
+            MatchStrictness::Relaxed => crate::prefs::tr("宽松", "Relaxed"),
         }
     }
 }
@@ -93,8 +93,8 @@ pub enum WritePolicy {
 impl WritePolicy {
     pub fn label(self) -> &'static str {
         match self {
-            WritePolicy::FillEmpty => "仅补全空字段",
-            WritePolicy::Overwrite => "覆盖已有字段",
+            WritePolicy::FillEmpty => crate::prefs::tr("仅补全空字段", "Fill empty fields only"),
+            WritePolicy::Overwrite => crate::prefs::tr("覆盖已有字段", "Overwrite existing fields"),
         }
     }
 }

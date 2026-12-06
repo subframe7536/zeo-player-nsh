@@ -3,6 +3,7 @@
 // 隐藏到托盘也生效，默认全不绑），改后立即生效。点键位胶囊进入捕获态，按下的下一个
 // 组合键即新绑定；撞上已有键位时不顶绑——同键双方都不能触发、红字置顶。
 import { cleanup, effect, signal, Text, untracked, View, type ViewRef } from "nsh";
+import { t } from "nsh/i18n";
 import { AlertDialog, Button } from "nsh/base";
 import {
   ALL_ACTIONS,
@@ -69,11 +70,11 @@ function KeyPill(props: { scope: BindScope; action: KeyAction; conflicted: boole
     const c = keyCapture();
     return c != null && c[0] === props.scope && c[1] === props.action;
   };
-  const label = () => (capturing() ? "按下新快捷键…" : labelOf(props.scope, props.action) || "未绑定");
+  const label = () => (capturing() ? t("settings.shortcuts.pressKey") : labelOf(props.scope, props.action) || t("settings.shortcuts.unbound"));
   const unbound = () => !capturing() && labelOf(props.scope, props.action) === "";
   return (
     <Button
-      accessibilityLabel={`重绑「${actionTitle(props.action)}」`}
+      accessibilityLabel={t("settings.shortcuts.rebindLabel", { action: actionTitle(props.action) })}
       onPress={() => {
         keyRecording.set(false);
         keyCapture.set(untracked(capturing) ? null : [props.scope, props.action]);
@@ -145,7 +146,7 @@ function KeyRecorder(props: { setQuery: (q: string) => void }) {
           <View
             ref={(r) => (ref = r)}
             focusable
-            accessibilityLabel="录制快捷键"
+            accessibilityLabel={t("settings.shortcuts.recordLabel")}
             captureKeys="all"
             style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
             onKeyDown={(e) => {
@@ -193,11 +194,11 @@ export function ShortcutsSection() {
     ALL_ACTIONS.some((a) => (keybinds().get(a) ?? "") !== defaultKey(a));
   const reset = () =>
     void AlertDialog.show({
-      title: "还原默认快捷键？",
-      description: "所有自定义键位都会清除，恢复默认绑定。",
+      title: t("settings.shortcuts.resetTitle"),
+      description: t("settings.shortcuts.resetDesc"),
       actions: [
-        { id: "cancel", label: "取消", role: "cancel" },
-        { id: "reset", label: "还原", role: "destructive" },
+        { id: "cancel", label: t("common.cancel"), role: "cancel" },
+        { id: "reset", label: t("settings.shortcuts.resetConfirm"), role: "destructive" },
       ],
     }).then((r) => {
       if (r.action === "reset") setConfig("reset_keybinds", null);
@@ -208,7 +209,8 @@ export function ShortcutsSection() {
   ];
   const hits = () => conflictRows().filter(([s, a]) => actionMatches(s, a, query()));
   const groups = () =>
-    (["播放", "界面", "窗口", "全屏播放中"] as const)
+    (["playback", "ui", "window", "fullPlayer"] as const)
+      .map((g) => t(`keybinds.groups.${g}`))
       .map((g) => ({
         name: g,
         rows: ALL_ACTIONS.filter((a) => actionGroup(a) === g && !conflicted().has(a) && actionMatches("local", a, query())),
@@ -229,7 +231,7 @@ export function ShortcutsSection() {
               <IconButton
                 name="keyboard"
                 size={12}
-                label="按键搜索"
+                label={t("settings.shortcuts.searchKey")}
                 tint={keyRecording() ? primary() : faint()}
                 onPress={() => {
                   keyCapture.set(null);
@@ -239,11 +241,11 @@ export function ShortcutsSection() {
             }
           />
           <View style={{ opacity: dirty() ? 1 : 0.4 }}>
-            <TextButton variant="outline" size="sm" label="还原默认" onPress={reset} />
+            <TextButton variant="outline" size="sm" label={t("settings.shortcuts.resetBtn")} onPress={reset} />
           </View>
         </View>
         <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>
-          ⌘ / ⌥ 对应 Windows 的 Ctrl / Alt；输入框内打字不触发快捷键。
+          {t("settings.shortcuts.hint")}
         </Text>
       </View>
       <View style={{ gap: 16 }}>
@@ -264,9 +266,9 @@ export function ShortcutsSection() {
         ))}
         <If when={globals().length > 0}>
           <View style={{ gap: 2 }}>
-            <GroupHead name="全局快捷键" />
+            <GroupHead name={t("settings.shortcuts.globalGroup")} />
             <Text style={{ fontSize: 11, lineHeight: 15, color: faint(), paddingBottom: 6 }}>
-              窗口最小化到托盘也生效；媒体控制键由系统接管，不在此列。
+              {t("settings.shortcuts.globalHint")}
             </Text>
             {globals().map((a) => (
               <ActionRow scope="global" action={a} conflicted={false} />
@@ -274,7 +276,7 @@ export function ShortcutsSection() {
           </View>
         </If>
         <If when={none()}>
-          <Text style={{ width: "100%", textAlign: "center", fontSize: 13, color: faint() }}>没有匹配的快捷键</Text>
+          <Text style={{ width: "100%", textAlign: "center", fontSize: 13, color: faint() }}>{t("settings.shortcuts.empty")}</Text>
         </If>
       </View>
       <KeyRecorder setQuery={(q) => query.set(q)} />

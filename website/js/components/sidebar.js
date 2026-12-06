@@ -4,15 +4,16 @@
  */
 
 import { PLAYLISTS } from "../data.js";
+import { t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import { navigate, showToast, state } from "../state.js";
 
 const LIBRARY_NAV = [
-  { id: "home", label: "首页", icon: "home", active: true },
-  { id: "library", label: "音乐库", icon: "note", active: true },
-  { id: "artists", label: "艺术家", icon: "mic", active: false },
-  { id: "albums", label: "专辑", icon: "disc", active: false },
-  { id: "metadata", label: "元数据", icon: "edit", active: true },
+  { id: "home", labelKey: "demo.sidebar.home", icon: "home", active: true },
+  { id: "library", labelKey: "demo.sidebar.library", icon: "note", active: true },
+  { id: "artists", labelKey: "demo.sidebar.artists", icon: "mic", active: false },
+  { id: "albums", labelKey: "demo.sidebar.albums", icon: "disc", active: false },
+  { id: "metadata", labelKey: "demo.sidebar.metadata", icon: "edit", active: true },
 ];
 
 export function renderSidebar() {
@@ -24,7 +25,7 @@ export function renderSidebar() {
         data-nav="${item.id}"
         aria-current="${selected ? "page" : "false"}">
         <span class="z-nav-icon">${iconSvg(item.icon, 17)}</span>
-        <span class="z-nav-label">${item.label}</span>
+        <span class="z-nav-label">${t(item.labelKey)}</span>
       </button>
     `;
   }).join("");
@@ -33,13 +34,13 @@ export function renderSidebar() {
     return `
       <button type="button" class="z-nav-row z-playlist-row" data-playlist="${pl.id}">
         <span class="z-nav-icon">${iconSvg(pl.icon, 16)}</span>
-        <span class="z-nav-label">${pl.name}</span>
+        <span class="z-nav-label">${t(pl.nameKey)}</span>
       </button>
     `;
   }).join("");
 
   return `
-    <aside class="z-sidebar" aria-label="应用侧栏">
+    <aside class="z-sidebar" aria-label="${t("demo.sidebar.aria")}">
       <div class="z-titlebar-inset">
         <div class="z-traffic-lights" aria-hidden="true">
           <span class="z-tl z-tl-close"></span>
@@ -50,25 +51,25 @@ export function renderSidebar() {
 
       <div class="z-sidebar-body">
         <div class="z-search-wrap">
-          <button type="button" class="z-search-btn" data-action="sidebar-search" aria-label="搜索">
+          <button type="button" class="z-search-btn" data-action="sidebar-search" aria-label="${t("demo.sidebar.searchAria")}">
             <span class="z-search-icon">${iconSvg("search", 14)}</span>
-            <span class="z-search-placeholder">搜索...</span>
+            <span class="z-search-placeholder">${t("demo.sidebar.searchPlaceholder")}</span>
             <span class="z-kbd">⌘K</span>
           </button>
         </div>
 
         <div class="z-sidebar-group">
-          <div class="z-sidebar-heading">曲库</div>
+          <div class="z-sidebar-heading">${t("demo.sidebar.libraryGroup")}</div>
           <div class="z-nav-list">${navRows}</div>
         </div>
 
         <div class="z-sidebar-lower">
           <div class="z-sidebar-lower-head">
             <button type="button" class="z-section-switch" data-action="sidebar-section">
-              <span>歌单</span>
+              <span>${t("demo.sidebar.playlistsHeading")}</span>
               ${iconSvg("chevronDown", 10)}
             </button>
-            <button type="button" class="z-mini-icon-btn" data-action="new-playlist" title="新建歌单" aria-label="新建歌单">
+            <button type="button" class="z-mini-icon-btn" data-action="new-playlist" title="${t("demo.sidebar.newPlaylist")}" aria-label="${t("demo.sidebar.newPlaylist")}">
               ${iconSvg("plus", 14)}
             </button>
           </div>
@@ -78,7 +79,7 @@ export function renderSidebar() {
         <div class="z-sidebar-footer">
           <button type="button" class="z-nav-row" data-action="open-settings">
             <span class="z-nav-icon">${iconSvg("settings", 17)}</span>
-            <span class="z-nav-label">设置</span>
+            <span class="z-nav-label">${t("demo.sidebar.settings")}</span>
           </button>
         </div>
       </div>
@@ -95,7 +96,7 @@ export function bindSidebarEvents(rootEl) {
         navigate(target);
       } else {
         navigate("library");
-        showToast("交互预览重点展示首页、音乐库、元数据与全屏播放");
+        showToast(t("demo.sidebar.toastPreview"));
       }
       return;
     }
@@ -103,7 +104,7 @@ export function bindSidebarEvents(rootEl) {
     const plBtn = e.target.closest("[data-playlist]");
     if (plBtn) {
       navigate("library");
-      showToast("已切换到曲库列表");
+      showToast(t("demo.sidebar.toastSwitchedLib"));
       return;
     }
 
@@ -111,11 +112,11 @@ export function bindSidebarEvents(rootEl) {
     if (!actionEl) return;
     const action = actionEl.dataset.action;
     if (action === "sidebar-search") {
-      showToast("全局搜索：桌面端按 ⌘K / Ctrl+K 快速检索曲目、专辑与艺术家");
+      showToast(t("demo.sidebar.toastSearch"));
     } else if (action === "open-settings") {
-      showToast("点击页面右上角主题按钮可实时切换应用深浅色模式");
+      showToast(t("demo.sidebar.toastTheme"));
     } else if (action === "new-playlist" || action === "sidebar-section") {
-      showToast("支持本地歌单、智能筛选歌单、标签与文件夹目录树");
+      showToast(t("demo.sidebar.toastPlaylist"));
     }
   });
 }

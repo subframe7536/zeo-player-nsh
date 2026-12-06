@@ -2,6 +2,7 @@
 // （保持原值 / 统一设为 / 用已有值 / 清空）+ 统一封面 + 导出入口；「应用到 N 首」
 // 一并写回，没有「暂存」这一步。
 import { cleanup, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Select as BaseSelect } from "nsh/base";
 import { MetaTools, Tags } from "zeo-native";
 import { ButtonShell, foreground, glyphSize, IconButton, TextButton } from "../../ui/components/Button";
@@ -15,13 +16,29 @@ import { Section, SectionTitle, WrapRow } from "./widgets";
 
 type Tri = "keep" | "set" | "existing" | "clear";
 
-const MODES: [Tri, string][] = [
-  ["keep", "保持原值"],
-  ["set", "统一设为"],
-  ["existing", "用已有值"],
-  ["clear", "清空"],
-];
-const modeLabel = (m: Tri) => MODES.find(([k]) => k === m)?.[1] ?? "保持原值";
+const MODES: Tri[] = ["keep", "set", "existing", "clear"];
+const modeLabel = (m: Tri) => t(`meta.batch.mode.${m}`);
+
+const FIELD_KEY: Record<string, string> = {
+  Title: "title",
+  Artist: "artist",
+  Album: "album",
+  AlbumArtist: "album_artist",
+  Genre: "genre",
+  Year: "year",
+  Track: "track_number",
+  TrackTotal: "track_total",
+  Disc: "disc_number",
+  DiscTotal: "discs_total",
+  Composer: "composer",
+  Conductor: "conductor",
+  Lyricist: "lyricist",
+  Publisher: "publisher",
+  Comment: "comment",
+  Copyright: "copyright",
+};
+const fieldLabel = (id: string) =>
+  FIELD_KEY[id] ? t(`meta.fields.${FIELD_KEY[id]}` as Parameters<typeof t>[0]) : Tags.fieldLabel(id);
 
 /** 批量封面：保持 / 换成图片（路径）/ 移除。 */
 type CoverMode = { kind: "keep" } | { kind: "replace"; src: string } | { kind: "remove" };
@@ -99,25 +116,25 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
           gap: 8,
         }}
       >
-        <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>批量修改</Text>
+        <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>{t("meta.batch.title")}</Text>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-            {cueCount > 0 && !allCue ? `已选 ${m} 首（含 ${cueCount} CUE）` : `已选 ${m} 首`}
+            {cueCount > 0 && !allCue ? t("meta.batch.selectedCue", { count: m, cue: cueCount }) : t("meta.batch.selected", { count: m })}
           </Text>
           {cueCount > 0 ? <CueBadge /> : null}
         </View>
         <Each of={[applied() !== 0 ? "ok" : draft().applying ? "applying" : draft().message ? "failed" : "idle"]}>
           {(look) =>
             look() === "ok" ? (
-              <ButtonShell variant="default" size="xs" accessibilityLabel="应用成功" disabled>
+              <ButtonShell variant="default" size="xs" accessibilityLabel={t("meta.batch.applied")} disabled>
                 <Icon name="check" size={glyphSize("xs")} color={foreground("default")} />
               </ButtonShell>
             ) : (
               <TextButton
                 variant={look() === "failed" ? "destructive" : "default"}
                 size="xs"
-                label={look() === "applying" ? "应用中…" : look() === "failed" ? "重试应用" : `应用到 ${m} 首`}
-                accessibilityLabel="应用批量修改"
+                label={look() === "applying" ? t("meta.batch.applying") : look() === "failed" ? t("meta.batch.retry") : t("meta.batch.applyTo", { count: m })}
+                accessibilityLabel={t("meta.batch.applyLabel")}
                 tip={look() === "failed" ? draft().message : null}
                 disabled={draft().applying || !hasChanges(draft())}
                 onPress={apply}
@@ -125,26 +142,26 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
             )
           }
         </Each>
-        <IconButton name="close" size={12} label="关闭" tint={mutedFg()} onPress={props.onClose} />
+        <IconButton name="close" size={12} label={t("common.close")} tint={mutedFg()} onPress={props.onClose} />
       </View>
       <Scroll style={{ flex: 1, minHeight: 0 }}>
         <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16, gap: 18, overflow: "hidden" }}>
           {cueCount > 0 ? (
             <Text style={{ fontSize: 12, lineHeight: 16, color: mutedFg() }}>
               {allCue
-                ? "所选均为 CUE 分轨：专辑级字段将同步更新同 .cue 全部音轨，封面直接修改同名外部图片，不支持的字段已隐藏。"
-                : `所选包含 ${cueCount} 首 CUE 分轨：应用时会自动跳过 CUE 不支持的字段，CUE 封面将直接修改同名外部图片。`}
+                ? t("meta.batch.cueAllNote")
+                : t("meta.batch.cueMixedNote", { cue: cueCount })}
             </Text>
           ) : null}
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <SectionTitle title="字段" style={{ flex: 1 }} />
+              <SectionTitle title={t("meta.batch.fieldsSection")} style={{ flex: 1 }} />
               <Select
-                current="全部设为"
-                label="全部设为"
+                current={t("meta.batch.setAll")}
+                label={t("meta.batch.setAll")}
                 width={112}
-                options={MODES.map(([mode, label]) => ({
-                  label,
+                options={MODES.map((mode) => ({
+                  label: modeLabel(mode),
                   pick: () =>
                     draft.update((d) =>
                       fields.reduce(
@@ -162,10 +179,10 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
             </View>
           </View>
           <CoverModeRow draft={draft} />
-          <Section title="文件">
-            <WrapRow label="导出">
-              <TextButton variant="outline" size="sm" label="导出歌词…" onPress={() => exportOpen.set("lyrics")} />
-              <TextButton variant="outline" size="sm" label="导出封面…" onPress={() => exportOpen.set("cover")} />
+          <Section title={t("meta.batch.fileSection")}>
+            <WrapRow label={t("meta.batch.exportLabel")}>
+              <TextButton variant="outline" size="sm" label={t("meta.batch.exportLyrics")} onPress={() => exportOpen.set("lyrics")} />
+              <TextButton variant="outline" size="sm" label={t("meta.batch.exportCover")} onPress={() => exportOpen.set("cover")} />
             </WrapRow>
           </Section>
         </View>
@@ -180,7 +197,7 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
 /** 字段行：标签 + 模式下拉 + 右侧控件（「用已有值」为已有值下拉，其余为输入框——仅
  * 「统一设为」可写，占位显示共同值或「多个值」）。 */
 function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraft> }) {
-  const label = Tags.fieldLabel(props.field);
+  const label = fieldLabel(props.field);
   const info = MetaTools.triInfo(props.paths, props.field);
   const mode = () => props.draft().modes[props.field] ?? "keep";
   return (
@@ -189,8 +206,8 @@ function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraf
         current={modeLabel(mode())}
         label={label}
         width={112}
-        options={MODES.map(([m, l]) => ({
-          label: l,
+        options={MODES.map((m) => ({
+          label: modeLabel(m),
           pick: () => props.draft.update((d) => setMode(d, props.field, m, info.existing)),
         }))}
       />
@@ -200,7 +217,7 @@ function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraf
           else={
             <TextInput
               small
-              accessibilityLabel={`${label}输入`}
+              accessibilityLabel={t("meta.batch.inputLabel", { label })}
               placeholder={info.placeholder}
               defaultValue={untracked(props.draft).values[props.field] ?? ""}
               readonly={mode() !== "set" || props.draft().applying}
@@ -224,7 +241,7 @@ function ExistingSelect(props: { label: string; field: string; existing: string[
       style={{ flex: 1, minWidth: 0 }}
       items={props.existing.map((v) => ({ value: v, title: v }))}
       value={current() !== "" ? current() : null}
-      accessibilityLabel={`${props.label}已有值`}
+      accessibilityLabel={t("meta.batch.existingLabel", { label: props.label })}
       placement="bottom"
       align="start"
       offset={4}
@@ -246,15 +263,15 @@ function ExistingSelect(props: { label: string; field: string; existing: string[
       itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 13, lineHeight: 13, color: fg() }}
       empty={
         <View style={{ height: 48, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>暂无已有值</Text>
+          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.batch.noExisting")}</Text>
         </View>
       }
       trigger={
         <SelectTrigger
           current={current()}
-          label={`${props.label}已有值`}
+          label={t("meta.batch.existingLabel", { label: props.label })}
           width={0}
-          placeholder={props.existing.length > 0 ? "选择已有值" : "无已有值"}
+          placeholder={props.existing.length > 0 ? t("meta.batch.pickExisting") : t("meta.batch.noExisting")}
         />
       }
     />
@@ -264,12 +281,12 @@ function ExistingSelect(props: { label: string; field: string; existing: string[
 /** 批量封面行：保持 / 替换…（文件选择器暂存）/ 移除；已暂存显示说明与「撤销」。 */
 function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
   const pick = async () => {
-    const file = await MetaTools.pickFile("选择封面图片", "图片", ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
+    const file = await MetaTools.pickFile(t("meta.single.pickCoverTitle"), t("meta.single.pickCoverFilter"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
     if (file != null && MetaTools.coverOk(file)) props.draft.update((d) => ({ ...d, cover: { kind: "replace", src: file } }));
   };
   const cover = () => props.draft().cover;
   return (
-    <WrapRow label="封面">
+    <WrapRow label={t("meta.fields.pictures")}>
       <If
         when={cover().kind === "keep"}
         else={
@@ -277,24 +294,26 @@ function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
             <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: fg() }}>
               {(() => {
                 const c = cover();
-                return c.kind === "replace" ? `替换为 ${c.src.split(/[\\/]/).pop() ?? c.src}` : "移除封面";
+                return c.kind === "replace"
+                  ? t("meta.batch.replaceWith", { name: c.src.split(/[\\/]/).pop() ?? c.src })
+                  : t("meta.single.removeCover");
               })()}
             </Text>
             <TextButton
               variant="ghost"
               size="sm"
-              label="撤销"
+              label={t("meta.batch.undo")}
               onPress={() => props.draft.update((d) => ({ ...d, cover: { kind: "keep" } }))}
             />
           </View>
         }
       >
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <TextButton variant="outline" size="sm" label="替换…" onPress={() => void pick()} />
+          <TextButton variant="outline" size="sm" label={t("meta.batch.replaceEllipsis")} onPress={() => void pick()} />
           <TextButton
             variant="outline"
             size="sm"
-            label="移除"
+            label={t("meta.batch.remove")}
             onPress={() => props.draft.update((d) => ({ ...d, cover: { kind: "remove" } }))}
           />
         </View>

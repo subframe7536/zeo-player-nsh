@@ -1,14 +1,15 @@
 // 「设置」弹窗（原 ui-view-settings 的 lib.rs / nav.rs / catalog.rs）：左栏是搜索框与
 // 分类，右栏是所选分类的各节；有搜索词时左栏列出命中的节，右栏只显示命中的节。
 import { signal, Scroll, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
 import { IconButton } from "../../ui/components/Button";
 import { Modal, RADIUS_LG } from "../../ui/components/Form";
 import { Icon, type IconName } from "../../ui/icons/Icon";
 import { alpha, bg, border, faint, fg, mutedFg, primary, sidebar, sidebarFg } from "../../ui/theme";
-import { type Pane, setSettingsOpen, settingsPane } from "../../store";
+import { activeLocale, type Pane, setSettingsOpen, settingsPane } from "../../store";
 import { AppSection, ProxySection, UpdateSection, WelcomeSection } from "./About";
-import { AccentSection, AppearanceSection, FontSection } from "./Appearance";
+import { AccentSection, AppearanceSection, FontSection, LanguageSection } from "./Appearance";
 import {
   DeleteSection,
   FilterSection,
@@ -29,17 +30,7 @@ import { DeviceSection, EqSection, FadeSection, ReplayGainSection, StatsSection 
 import { ShortcutsSection } from "./Shortcuts";
 import { SearchField } from "./widgets";
 
-const PANE_TITLE: Record<Pane, string> = {
-  appearance: "外观",
-  library: "曲库",
-  playback: "播放",
-  shortcuts: "快捷键",
-  lyrics: "歌词",
-  covers: "封面",
-  window: "窗口",
-  other: "其他",
-  about: "关于",
-};
+const paneTitle = (p: Pane): string => t(`settings.panes.${p}`);
 
 const PANE_GLYPH: Record<Pane, IconName> = {
   library: "folder",
@@ -53,67 +44,68 @@ const PANE_GLYPH: Record<Pane, IconName> = {
   about: "info",
 };
 
-const GROUPS: [string, Pane[]][] = [
-  ["通用", ["appearance", "library", "playback", "shortcuts", "window"]],
-  ["元数据", ["lyrics", "covers", "other"]],
-  ["关于", ["about"]],
+const GROUPS: ["general" | "metadata" | "about", Pane[]][] = [
+  ["general", ["appearance", "library", "playback", "shortcuts", "window"]],
+  ["metadata", ["lyrics", "covers", "other"]],
+  ["about", ["about"]],
 ];
 const ALL_PANES = GROUPS.flatMap(([, p]) => p);
 
 /** 一节设置与它的搜索词。 */
 interface Section {
   pane: Pane;
-  title: string;
+  title: () => string;
   keys: string;
   build: () => JSX.Element;
 }
 
 const SECTIONS: Section[] = [
-  { pane: "library", title: "音乐文件夹", keys: "添加 文件夹 目录 拖放 根目录 mp3 flac wav m4a aac alac ogg opus wv wavpack ape aiff cue", build: FoldersSection },
-  { pane: "library", title: "曲库", keys: "扫描更新 重建曲库 索引 监视 文件夹变化 自动 统计 曲目 专辑 艺术家 歌手 总时长 缓存", build: LibrarySection },
-  { pane: "library", title: "音频过滤", keys: "过滤 阈值 时长 大小 短音频 小文件 秒 KB 采样 铃声", build: FilterSection },
-  { pane: "library", title: "直接删除文件", keys: "删除 文件 回收站 永久删除 直接删除 曲目 右键 菜单", build: DeleteSection },
-  { pane: "covers", title: "本地图片优先", keys: "封面 图片 本地 同名 内嵌 优先 来源 cover jpg jpeg png webp 专辑", build: LocalCoversSection },
-  { pane: "covers", title: "在列表中显示封面", keys: "封面 列表 显示 开关 省内存 解码 滚动 占位 首字", build: ListCoversSection },
-  { pane: "playback", title: "淡入淡出", keys: "播放 音量 渐变 切歌 暂停 毫秒 时长 无缝", build: FadeSection },
-  { pane: "playback", title: "播放统计", keys: "统计 播放次数 首页 排行 阈值 百分比 秒 听过", build: StatsSection },
-  { pane: "playback", title: "设备变化时暂停", keys: "输出 设备 耳机 拔出 暂停 默认设备 声卡 蓝牙", build: DeviceSection },
-  { pane: "playback", title: "ReplayGain", keys: "replaygain 回放增益 音量 标准化 响度 专辑 曲目 预放大 削波 峰值", build: ReplayGainSection },
-  { pane: "shortcuts", title: "快捷键", keys: "快捷键 自定义 按键 键位 绑定 重新映射 改键 播放 切歌 音量 页面 keyboard shortcut hotkey", build: ShortcutsSection },
-  { pane: "playback", title: "均衡器", keys: "均衡器 eq equalizer 频段 低音 高音 预设 流行 摇滚 爵士 古典 人声", build: EqSection },
-  { pane: "lyrics", title: "歌词对齐", keys: "歌词 全屏 左对齐 居中 右对齐 对齐方式", build: LyricsAlignSection },
-  { pane: "lyrics", title: "歌词行时间戳", keys: "歌词 时间戳 行 悬停 时间 跳转 timestamp", build: LyricsTimestampsSection },
-  { pane: "lyrics", title: "歌词模糊", keys: "歌词 模糊 清晰 全屏 性能 blur", build: LyricsBlurSection },
-  { pane: "lyrics", title: "全局歌词偏移", keys: "歌词 偏移 全局 提前 延后 同步 offset 蓝牙 延迟", build: LyricsOffsetSection },
-  { pane: "lyrics", title: "本地歌词优先", keys: "歌词 本地 lrc 同名 内嵌 优先 来源", build: LyricsSourceSection },
-  { pane: "window", title: "关闭窗口时", keys: "关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复", build: WindowSection },
-  { pane: "other", title: "艺术家分隔符", keys: "艺术家 歌手 分隔符 分号 顿号 斜杠 拆分", build: ArtistSeparatorsSection },
-  { pane: "other", title: "标签分隔符", keys: "流派 标签 分隔符 分号 顿号 斜杠 拆分", build: GenreSeparatorsSection },
-  { pane: "other", title: "在线匹配", keys: "在线 匹配 自动匹配 批量 数据源 平台 智能聚合 严格 宽松 写入字段 覆盖 封面 歌词 lrc 同名 QM NCM KGM KWM MusicBrainz", build: MatchPrefsSection },
-  { pane: "other", title: "FFmpeg", keys: "ffmpeg 转换 格式 编码 mp3 aac alac opus vorbis ogg m4a 路径 可执行文件", build: FfmpegSection },
-  { pane: "appearance", title: "外观", keys: "浅色 深色 系统 主题 颜色 跟随", build: AppearanceSection },
-  { pane: "appearance", title: "主题色", keys: "主题色 颜色 强调色 黑白 红 橙 绿 蓝 紫 封面 自动 自定义 代码", build: AccentSection },
-  { pane: "appearance", title: "字体", keys: "字体 系统字体 已安装 预览 字形", build: FontSection },
-  { pane: "appearance", title: "波形进度条", keys: "波形 进度条 全屏 播放 waveform 普通 性能", build: WaveformSection },
-  { pane: "about", title: "应用信息", keys: "关于 版本 版本号 名称 主页 项目 GitHub 仓库 开源 许可证", build: AppSection },
-  { pane: "about", title: "应用更新", keys: "更新 检查更新 升级 新版本 下载 安装 重启 自动检查 更新地址 镜像 mirror github", build: UpdateSection },
-  { pane: "about", title: "代理服务器", keys: "代理 proxy 服务器 网络 http https socks5 系统代理 自定义 直连 更新 下载", build: ProxySection },
-  { pane: "about", title: "欢迎指南", keys: "欢迎 指南 引导 新手 教程 首次 入门 重新查看", build: WelcomeSection },
+  { pane: "library", title: () => t("settings.library.foldersTitle"), keys: "music folders add directory drop root 添加 文件夹 目录 拖放 根目录 mp3 flac wav m4a aac alac ogg opus wv wavpack ape aiff cue", build: FoldersSection },
+  { pane: "library", title: () => t("settings.library.libraryTitle"), keys: "library scan rebuild index watch folder changes stats tracks albums artists duration cache 扫描更新 重建曲库 索引 监视 文件夹变化 自动 统计 曲目 专辑 艺术家 歌手 总时长 缓存", build: LibrarySection },
+  { pane: "library", title: () => t("settings.library.filterTitle"), keys: "audio filter threshold duration size short sec kb 过滤 阈值 时长 大小 短音频 小文件 秒 KB 采样 铃声", build: FilterSection },
+  { pane: "library", title: () => t("settings.library.deleteTitle"), keys: "delete permanently trash recycle bin context menu 删除 文件 回收站 永久删除 直接删除 曲目 右键 菜单", build: DeleteSection },
+  { pane: "covers", title: () => t("settings.covers.localTitle"), keys: "cover art image local sidecar embedded prefer 封面 图片 本地 同名 内嵌 优先 来源 cover jpg jpeg png webp 专辑", build: LocalCoversSection },
+  { pane: "covers", title: () => t("settings.covers.listTitle"), keys: "show covers list memory decode scroll placeholder 封面 列表 显示 开关 省内存 解码 滚动 占位 首字", build: ListCoversSection },
+  { pane: "playback", title: () => t("settings.playback.fadeTitle"), keys: "fade crossfade volume play pause switch ms gapless 播放 音量 渐变 切歌 暂停 毫秒 时长 无缝", build: FadeSection },
+  { pane: "playback", title: () => t("settings.playback.statsTitle"), keys: "play stats count home threshold percent seconds 统计 播放次数 首页 排行 阈值 百分比 秒 听过", build: StatsSection },
+  { pane: "playback", title: () => t("settings.playback.deviceTitle"), keys: "output device headphones unplug pause bluetooth 输出 设备 耳机 拔出 暂停 默认设备 声卡 蓝牙", build: DeviceSection },
+  { pane: "playback", title: () => t("settings.playback.rgTitle"), keys: "replaygain loudness normalize album track preamp clip peak 回放增益 音量 标准化 响度 专辑 曲目 预放大 削波 峰值", build: ReplayGainSection },
+  { pane: "shortcuts", title: () => t("settings.panes.shortcuts"), keys: "快捷键 自定义 按键 键位 绑定 重新映射 改键 播放 切歌 音量 页面 keyboard shortcut hotkey keybind", build: ShortcutsSection },
+  { pane: "playback", title: () => t("settings.playback.eqTitle"), keys: "均衡器 eq equalizer bands bass treble preset pop rock jazz classical vocal 频段 低音 高音 预设 流行 摇滚 爵士 古典 人声", build: EqSection },
+  { pane: "lyrics", title: () => t("settings.lyrics.alignTitle"), keys: "lyrics align left center right fullscreen 歌词 全屏 左对齐 居中 右对齐 对齐方式", build: LyricsAlignSection },
+  { pane: "lyrics", title: () => t("settings.lyrics.timestampsTitle"), keys: "lyrics timestamps line hover seek 歌词 时间戳 行 悬停 时间 跳转 timestamp", build: LyricsTimestampsSection },
+  { pane: "lyrics", title: () => t("settings.lyrics.blurTitle"), keys: "lyrics blur clear fullscreen performance 歌词 模糊 清晰 全屏 性能 blur", build: LyricsBlurSection },
+  { pane: "lyrics", title: () => t("settings.lyrics.offsetTitle"), keys: "lyrics offset global earlier later sync bluetooth delay 歌词 偏移 全局 提前 延后 同步 offset 蓝牙 延迟", build: LyricsOffsetSection },
+  { pane: "lyrics", title: () => t("settings.lyrics.localTitle"), keys: "lyrics local lrc sidecar embedded prefer 歌词 本地 lrc 同名 内嵌 优先 来源", build: LyricsSourceSection },
+  { pane: "window", title: () => t("settings.window.closeTitle"), keys: "close window minimize tray quit ask remember size position 关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复", build: WindowSection },
+  { pane: "other", title: () => t("settings.other.artistSepTitle"), keys: "artist separator split semicolon slash 艺术家 歌手 分隔符 分号 顿号 斜杠 拆分", build: ArtistSeparatorsSection },
+  { pane: "other", title: () => t("settings.other.genreSepTitle"), keys: "genre tag separator split semicolon slash 流派 标签 分隔符 分号 顿号 斜杠 拆分", build: GenreSeparatorsSection },
+  { pane: "other", title: () => t("settings.other.matchTitle"), keys: "online match auto batch source strategy fields overwrite cover lyrics 在线 匹配 自动匹配 批量 数据源 平台 智能聚合 严格 宽松 写入字段 覆盖 封面 歌词 lrc 同名 QM NCM KGM KWM MusicBrainz", build: MatchPrefsSection },
+  { pane: "other", title: () => t("settings.other.ffmpegTitle"), keys: "ffmpeg convert format encode mp3 aac alac opus vorbis ogg m4a path 转换 格式 编码 路径 可执行文件", build: FfmpegSection },
+  { pane: "appearance", title: () => t("settings.language.title"), keys: "language locale english chinese 语言 简体中文 英文 跟随系统", build: LanguageSection },
+  { pane: "appearance", title: () => t("settings.appearance.title"), keys: "appearance light dark system theme follow 浅色 深色 系统 主题 颜色 跟随", build: AppearanceSection },
+  { pane: "appearance", title: () => t("settings.appearance.accentTitle"), keys: "accent color monochrome red orange green blue purple cover custom hex 主题色 颜色 强调色 黑白 红 橙 绿 蓝 紫 封面 自动 自定义 代码", build: AccentSection },
+  { pane: "appearance", title: () => t("settings.appearance.fontTitle"), keys: "font system installed preview glyph 字体 系统字体 已安装 预览 字形", build: FontSection },
+  { pane: "appearance", title: () => t("settings.lyrics.waveformTitle"), keys: "waveform progress bar fullscreen player 波形 进度条 全屏 播放 waveform 普通 性能", build: WaveformSection },
+  { pane: "about", title: () => t("settings.about.appTitle"), keys: "about version build name homepage github license 关于 版本 版本号 名称 主页 项目 仓库 开源 许可证", build: AppSection },
+  { pane: "about", title: () => t("settings.about.updateTitle"), keys: "update check upgrade download install restart auto mirror github 更新 检查更新 升级 新版本 下载 安装 重启 自动检查 更新地址 镜像 mirror", build: UpdateSection },
+  { pane: "about", title: () => t("settings.about.proxyTitle"), keys: "proxy server network http https socks5 system direct update download 代理 服务器 网络 系统代理 自定义 直连 更新 下载", build: ProxySection },
+  { pane: "about", title: () => t("settings.about.welcomeTitle"), keys: "welcome guide tour onboarding reopen 欢迎 指南 引导 新手 教程 首次 入门 重新查看", build: WelcomeSection },
 ];
 
 const matches = (q: string, s: string) => s.toLowerCase().includes(q);
 /** 分类命中：名字匹配，或它任一节的标题 / 关键词匹配。 */
 const paneHits = (q: string, p: Pane) =>
-  matches(q, PANE_TITLE[p]) || SECTIONS.some((s) => s.pane === p && (matches(q, s.title) || matches(q, s.keys)));
+  matches(q, paneTitle(p)) || SECTIONS.some((s) => s.pane === p && (matches(q, s.title()) || matches(q, s.keys)));
 /** 一节在右栏显示：分类名命中时整节显示，否则按自身标题 / 关键词。 */
-const sectionHits = (q: string, s: Section) => matches(q, PANE_TITLE[s.pane]) || matches(q, s.title) || matches(q, s.keys);
+const sectionHits = (q: string, s: Section) => matches(q, paneTitle(s.pane)) || matches(q, s.title()) || matches(q, s.keys);
 
 /** 左栏分类行（外观同主侧栏的导航行）。 */
 function PaneRow(props: { pane: Pane }) {
   const active = () => settingsPane() === props.pane;
   return (
     <Button
-      accessibilityLabel={PANE_TITLE[props.pane]}
+      accessibilityLabel={paneTitle(props.pane)}
       accessibilityState={{ selected: active() }}
       onPress={() => settingsPane.set(props.pane)}
       hoverStyle={{ backgroundColor: alpha(primary(), 0.08) }}
@@ -131,7 +123,7 @@ function PaneRow(props: { pane: Pane }) {
     >
       <Icon name={PANE_GLYPH[props.pane]} size={15} color={active() ? primary() : sidebarFg()} />
       <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: active() ? fg() : sidebarFg() }}>
-        {PANE_TITLE[props.pane]}
+        {paneTitle(props.pane)}
       </Text>
     </Button>
   );
@@ -142,7 +134,7 @@ function ResultRow(props: { section: Section }) {
   const s = props.section;
   return (
     <Button
-      accessibilityLabel={s.title}
+      accessibilityLabel={s.title()}
       onPress={() => settingsPane.set(s.pane)}
       hoverStyle={{ backgroundColor: alpha(primary(), 0.08) }}
       activeStyle={{ opacity: 0.7 }}
@@ -150,8 +142,8 @@ function ResultRow(props: { section: Section }) {
     >
       <Icon name={PANE_GLYPH[s.pane]} size={15} color={sidebarFg()} />
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: sidebarFg() }}>{s.title}</Text>
-        <Text style={{ fontSize: 11, lineHeight: 11, color: faint() }}>{PANE_TITLE[s.pane]}</Text>
+        <Text style={{ fontSize: 13, lineHeight: 13, fontWeight: "500", color: sidebarFg() }}>{s.title()}</Text>
+        <Text style={{ fontSize: 11, lineHeight: 11, color: faint() }}>{paneTitle(s.pane)}</Text>
       </View>
     </Button>
   );
@@ -173,15 +165,15 @@ function NavColumn(props: { query: () => string; setQuery: (q: string) => void }
           <If
             when={q() === ""}
             else={
-              <Each of={SECTIONS.filter((s) => sectionHits(q(), s))} key={(s) => s.title}>
+              <Each of={SECTIONS.filter((s) => sectionHits(q(), s))} key={(s) => s.title()}>
                 {(s) => <ResultRow section={s()} />}
               </Each>
             }
           >
-            {GROUPS.map(([name, panes], i) => (
+            {GROUPS.map(([groupKey, panes], i) => (
               <>
                 <View style={{ paddingHorizontal: 10, paddingTop: i > 0 ? 18 : 4, paddingBottom: 4 }}>
-                  <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "500", color: faint() }}>{name}</Text>
+                  <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "500", color: faint() }}>{t(`settings.groups.${groupKey}`)}</Text>
                 </View>
                 {panes.map((p) => (
                   <PaneRow pane={p} />
@@ -203,7 +195,7 @@ function ContentColumn(props: { query: () => string }) {
     const hits = ALL_PANES.filter((p) => paneHits(q, p));
     const cur = settingsPane();
     const p = hits.includes(cur) ? cur : hits[0];
-    return p == null ? null : `${p}\n${q}`;
+    return p == null ? null : `${p}\n${q}\n${activeLocale()}`;
   };
   return (
     <View testID="settings-content" style={{ flex: 1, minWidth: 0 }}>
@@ -212,8 +204,8 @@ function ContentColumn(props: { query: () => string }) {
         else={
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 32 }}>
             <Icon name="search" size={24} color={faint()} />
-            <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>没有匹配的设置</Text>
-            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>换个关键词，或清空搜索看全部分类。</Text>
+            <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "500", color: fg() }}>{t("settings.noMatchTitle")}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>{t("settings.noMatchBody")}</Text>
           </View>
         }
       >
@@ -234,9 +226,9 @@ function ContentColumn(props: { query: () => string }) {
                     borderBottomColor: border(),
                   }}
                 >
-                  <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>{PANE_TITLE[p]}</Text>
+                  <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>{paneTitle(p)}</Text>
                   <View style={{ flex: 1 }} />
-                  <IconButton name="close" size={14} label="关闭设置" tint={mutedFg()} onPress={() => setSettingsOpen(false)} />
+                  <IconButton name="close" size={14} label={t("settings.close")} tint={mutedFg()} onPress={() => setSettingsOpen(false)} />
                 </View>
                 <Scroll style={{ flex: 1 }}>
                   <View style={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 28, gap: 36 }}>

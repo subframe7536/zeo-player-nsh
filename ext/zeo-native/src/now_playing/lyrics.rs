@@ -667,7 +667,11 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             nsh_base::button()
                 .w_full()
                 .accessibility_label(if seekable {
-                    format!("跳到 {}", format_time(time))
+                    if zeo_types::prefs::is_zh() {
+                        format!("跳到 {}", format_time(time))
+                    } else {
+                        format!("Jump to {}", format_time(time))
+                    }
                 } else {
                     String::new()
                 })
@@ -817,13 +821,16 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             leave_schedule();
         })
         .child((!timed).then(|| {
-            text("歌词无时间信息")
-                .text_center()
-                .text_size(px(11.0))
-                .line_height(px(11.0))
-                .letter_spacing(px(0.6))
-                .text_color(white_a(0.4))
-                .pb(px(8.0))
+            text(zeo_types::prefs::tr(
+                "歌词无时间信息",
+                "No timestamps in lyrics",
+            ))
+            .text_center()
+            .text_size(px(11.0))
+            .line_height(px(11.0))
+            .letter_spacing(px(0.6))
+            .text_color(white_a(0.4))
+            .pb(px(8.0))
         }))
         .child(body)
 }

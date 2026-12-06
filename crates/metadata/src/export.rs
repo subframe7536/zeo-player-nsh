@@ -294,10 +294,10 @@ impl CoverFormat {
 
     pub fn label(self) -> &'static str {
         match self {
-            CoverFormat::Original => "保持原格式",
+            CoverFormat::Original => zeo_types::prefs::tr("保持原格式", "Keep original"),
             CoverFormat::Jpeg => "JPEG",
             CoverFormat::Png => "PNG",
-            CoverFormat::Webp => "WebP（无损）",
+            CoverFormat::Webp => zeo_types::prefs::tr("WebP（无损）", "WebP (Lossless)"),
         }
     }
 }
@@ -414,22 +414,41 @@ pub struct ExportSummary {
 impl ExportSummary {
     /// 一句话汇总（`noun` 是「歌词」/「封面」）。
     pub fn describe(&self, noun: &str) -> String {
-        let mut parts = vec![format!("已导出 {} 个", self.written)];
-        if self.skipped > 0 {
-            parts.push(format!("跳过 {} 个已存在的", self.skipped));
+        if zeo_types::prefs::is_zh() {
+            let mut parts = vec![format!("已导出 {} 个", self.written)];
+            if self.skipped > 0 {
+                parts.push(format!("跳过 {} 个已存在的", self.skipped));
+            }
+            if self.no_data > 0 {
+                parts.push(format!("{} 首没有内嵌{noun}", self.no_data));
+            }
+            if !self.failed.is_empty() {
+                let shown: Vec<&str> = self.failed.iter().take(2).map(String::as_str).collect();
+                parts.push(format!(
+                    "{} 个失败：{}",
+                    self.failed.len(),
+                    shown.join("；")
+                ));
+            }
+            parts.join("，")
+        } else {
+            let mut parts = vec![format!("Exported {}", self.written)];
+            if self.skipped > 0 {
+                parts.push(format!("skipped {} existing", self.skipped));
+            }
+            if self.no_data > 0 {
+                parts.push(format!("{} without embedded {noun}", self.no_data));
+            }
+            if !self.failed.is_empty() {
+                let shown: Vec<&str> = self.failed.iter().take(2).map(String::as_str).collect();
+                parts.push(format!(
+                    "{} failed: {}",
+                    self.failed.len(),
+                    shown.join("; ")
+                ));
+            }
+            parts.join(", ")
         }
-        if self.no_data > 0 {
-            parts.push(format!("{} 首没有内嵌{noun}", self.no_data));
-        }
-        if !self.failed.is_empty() {
-            let shown: Vec<&str> = self.failed.iter().take(2).map(String::as_str).collect();
-            parts.push(format!(
-                "{} 个失败：{}",
-                self.failed.len(),
-                shown.join("；")
-            ));
-        }
-        parts.join("，")
     }
 }
 

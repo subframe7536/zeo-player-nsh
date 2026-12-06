@@ -30,9 +30,13 @@ pub(crate) fn rewrite_github_url(url: &str, mirror: Option<&str>) -> String {
 /// 按代理配置构造 `ureq::Agent`（跟随重定向，连接 15s / 响应头 30s / 单次读 60s 超时，不设整体超时以免大包中断）。
 fn build_agent(proxy: &ProxyConfig) -> Result<ureq::Agent, String> {
     let proxy = match resolve_proxy_url(proxy)? {
-        Some(url) => {
-            Some(ureq::Proxy::new(&url).map_err(|e| format!("代理配置无效（{url}）：{e}"))?)
-        }
+        Some(url) => Some(ureq::Proxy::new(&url).map_err(|e| {
+            if zeo_types::prefs::is_zh() {
+                format!("代理配置无效（{url}）：{e}")
+            } else {
+                format!("Invalid proxy configuration ({url}): {e}")
+            }
+        })?),
         None => None,
     };
     let cfg = ureq::config::Config::builder()

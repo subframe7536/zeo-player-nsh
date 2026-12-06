@@ -1,6 +1,7 @@
 // 设置 →「其他」各节（原 ui-view-settings 的 other.rs）：艺术家 / 标签分隔符、在线匹配、
 // FFmpeg。
 import { computed, effect, signal, Text, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Combobox } from "nsh/base";
 import { Library, MetaTools } from "zeo-native";
 import { RADIUS_MD, TextButton } from "../../ui/components/Button";
@@ -13,22 +14,25 @@ import { MatchSources, MatchStrategy, MatchWriteFields } from "../base/MatchPref
 import { SettingSection } from "./widgets";
 
 /** 常用分隔符。 */
-const PRESETS: [string, string][] = [
-  [";", "分号"],
-  ["/", "斜杠"],
-  [",", "逗号"],
-  ["、", "顿号"],
-  ["|", "竖线"],
-  ["&", "和号"],
+const PRESETS: [string, "sepSemicolon" | "sepSlash" | "sepComma" | "sepIdeographicComma" | "sepPipe" | "sepAmp"][] = [
+  [";", "sepSemicolon"],
+  ["/", "sepSlash"],
+  [",", "sepComma"],
+  ["、", "sepIdeographicComma"],
+  ["|", "sepPipe"],
+  ["&", "sepAmp"],
 ];
 
 function separatorLabel(sep: string): string {
-  if (sep === " ") return "空格";
+  if (sep === " ") return t("settings.other.sepSpace");
   if (sep.trim() === "") return JSON.stringify(sep);
   return sep;
 }
 
-const presetName = (sep: string) => PRESETS.find(([p]) => p === sep)?.[1] ?? null;
+const presetName = (sep: string) => {
+  const key = PRESETS.find(([p]) => p === sep)?.[1];
+  return key ? t(`settings.other.${key}`) : null;
+};
 
 /** 分隔符多选：已选的以 chips 排在框内，下拉列出预设 + 已选的自定义符号，打勾即选；
  * 查询不是已有符号时最上面多一项「添加“…”」。 */
@@ -46,8 +50,8 @@ function SeparatorsSection(props: {
     const current = props.get();
     const known = (x: string) => PRESETS.some(([p]) => p === x) || current.includes(x);
     const out: { value: string; title: string }[] = [];
-    if (q.trim() !== "" && !known(q)) out.push({ value: q, title: `添加“${separatorLabel(q)}”` });
-    out.push(...PRESETS.map(([sep, name]) => ({ value: sep, title: `${sep} ${name}` })));
+    if (q.trim() !== "" && !known(q)) out.push({ value: q, title: t("settings.other.addSep", { label: separatorLabel(q) }) });
+    out.push(...PRESETS.map(([sep, key]) => ({ value: sep, title: `${sep} ${t(`settings.other.${key}`)}` })));
     out.push(...current.filter((c) => presetName(c) == null).map((c) => ({ value: c, title: separatorLabel(c) })));
     return out;
   };
@@ -60,7 +64,7 @@ function SeparatorsSection(props: {
       title={props.title}
       body={props.desc}
       action={
-        <TextButton variant="ghost" size="sm" label="恢复默认" disabled={isDefault()} onPress={() => props.set([...props.defaults])} />
+        <TextButton variant="ghost" size="sm" label={t("settings.other.restoreDefault")} disabled={isDefault()} onPress={() => props.set([...props.defaults])} />
       }
     >
       <Combobox
@@ -90,7 +94,7 @@ function SeparatorsSection(props: {
           props.set(list);
           query.set("");
         }}
-        placeholder="输入符号，回车添加"
+        placeholder={t("settings.other.sepPlaceholder")}
         accessibilityLabel={props.label}
         placement="bottom"
         align="start"
@@ -157,7 +161,7 @@ function SeparatorsSection(props: {
                   ) : null}
                   <View
                     role="button"
-                    accessibilityLabel={`移除「${separatorLabel(sep)}」`}
+                    accessibilityLabel={t("settings.other.removeSep", { label: separatorLabel(sep) })}
                     onPress={() => props.set(untracked(props.get).filter((x) => x !== sep))}
                     hoverStyle={{ backgroundColor: hover() }}
                     style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", borderRadius: 4 }}
@@ -174,7 +178,7 @@ function SeparatorsSection(props: {
             <TriggerChevron />
           </View>
         }
-        empty={<Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>没有匹配的符号</Text>}
+        empty={<Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>{t("settings.other.noSepMatch")}</Text>}
       />
     </SettingSection>
   );
@@ -185,9 +189,9 @@ const GENRE_DEFAULTS = Library.defaultGenreSeparators();
 
 export const ArtistSeparatorsSection = () => (
   <SeparatorsSection
-    title="艺术家分隔符"
-    desc="一首歌有多位艺术家时（如「艺术家 A / 艺术家 B」），按选中的符号拆成各自的艺术家。"
-    label="艺术家分隔符"
+    title={t("settings.other.artistSepTitle")}
+    desc={t("settings.other.artistSepDesc")}
+    label={t("settings.other.artistSepTitle")}
     get={() => config().artist_separators}
     set={(v) => setConfig("artist_separators", v)}
     defaults={ARTIST_DEFAULTS}
@@ -196,9 +200,9 @@ export const ArtistSeparatorsSection = () => (
 
 export const GenreSeparatorsSection = () => (
   <SeparatorsSection
-    title="标签分隔符"
-    desc="一首歌标了多个流派时（如「流行; 摇滚」），按选中的符号拆成多个标签。"
-    label="标签分隔符"
+    title={t("settings.other.genreSepTitle")}
+    desc={t("settings.other.genreSepDesc")}
+    label={t("settings.other.genreSepTitle")}
     get={() => config().genre_separators}
     set={(v) => setConfig("genre_separators", v)}
     defaults={GENRE_DEFAULTS}
@@ -215,12 +219,12 @@ export function MatchPrefsSection() {
   );
   return (
     <SettingSection
-      title="在线匹配"
-      body="元数据页「批量自动匹配」使用的数据源、匹配策略与写入字段。在匹配弹窗里改动也会记住。"
+      title={t("settings.other.matchTitle")}
+      body={t("settings.other.matchBody")}
     >
-      {row("数据源", <MatchSources />)}
-      {row("策略", <MatchStrategy />)}
-      {row("写入字段", <MatchWriteFields />)}
+      {row(t("settings.other.matchSources"), <MatchSources />)}
+      {row(t("settings.other.matchStrategy"), <MatchStrategy />)}
+      {row(t("settings.other.matchFields"), <MatchWriteFields />)}
     </SettingSection>
   );
 }
@@ -237,7 +241,7 @@ export function FfmpegSection() {
     status.set(null);
     MetaTools.locateFfmpeg(path).then(
       (msg) => status.set(msg),
-      (e) => status.set(`${String(e instanceof Error ? e.message : e)}。格式转换不可用`),
+      (e) => status.set(t("settings.other.ffmpegUnavailable", { msg: String(e instanceof Error ? e.message : e) })),
     );
   };
   detect(untracked(current));
@@ -249,7 +253,7 @@ export function FfmpegSection() {
     }
   };
   const pick = async () => {
-    const file = await MetaTools.pickFile("选择 ffmpeg 可执行文件", "", []);
+    const file = await MetaTools.pickFile(t("settings.other.ffmpegPickTitle"), "", []);
     if (file != null) {
       draft.set(file);
       setConfig("ffmpeg_path", file);
@@ -257,22 +261,22 @@ export function FfmpegSection() {
     }
   };
   return (
-    <SettingSection title="FFmpeg" body="元数据页的格式转换由 ffmpeg 完成。留空自动在 PATH 与常见安装位置查找。">
+    <SettingSection title={t("settings.other.ffmpegTitle")} body={t("settings.other.ffmpegBody")}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <TextInput
           small
-          accessibilityLabel="ffmpeg 路径"
-          placeholder="自动检测"
+          accessibilityLabel={t("settings.other.ffmpegPathLabel")}
+          placeholder={t("settings.other.ffmpegPlaceholder")}
           value={draft()}
           style={{ flex: 1, minWidth: 200 }}
           onChange={(e) => draft.set(e.value)}
           onSubmit={commit}
           onBlur={commit}
         />
-        <TextButton variant="outline" size="sm" label="选择…" onPress={() => void pick()} />
-        <TextButton variant="outline" size="sm" label="重新检测" onPress={() => detect(untracked(draft))} />
+        <TextButton variant="outline" size="sm" label={t("settings.other.ffmpegBrowse")} onPress={() => void pick()} />
+        <TextButton variant="outline" size="sm" label={t("settings.about.proxyRedetect")} onPress={() => detect(untracked(draft))} />
       </View>
-      <Text style={{ fontSize: 12, color: mutedFg() }}>{status() ?? "正在检测…"}</Text>
+      <Text style={{ fontSize: 12, color: mutedFg() }}>{status() ?? t("meta.convertDialog.checkingFfmpeg")}</Text>
     </SettingSection>
   );
 }

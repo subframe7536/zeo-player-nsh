@@ -50,7 +50,13 @@ pub fn plan(items: &[(String, HashMap<TagField, String>)], template: &Template) 
         };
         for k in [j, i] {
             if planned[k].status == Status::Ok {
-                planned[k].status = Status::Conflict("与批次内其他文件重名".to_owned());
+                planned[k].status = Status::Conflict(
+                    zeo_types::prefs::tr(
+                        "与批次内其他文件重名",
+                        "Conflicts with another file in batch",
+                    )
+                    .to_owned(),
+                );
             }
         }
     }
@@ -65,7 +71,13 @@ pub fn plan_name(src: &str, new_stem: &str) -> Planned {
         return Planned {
             src: src.to_owned(),
             dest: src.to_owned(),
-            status: Status::Invalid(SEPARATOR_ERROR.to_owned()),
+            status: Status::Invalid(
+                zeo_types::prefs::tr(
+                    SEPARATOR_ERROR,
+                    "Only filename renaming is supported; cannot contain path separators (/ or \\)",
+                )
+                .to_owned(),
+            ),
         };
     }
     let ext = Path::new(src)
@@ -100,7 +112,13 @@ fn plan_item(src: &str, new_stem: &str) -> Planned {
         return Planned {
             src: src.to_owned(),
             dest: src.to_owned(),
-            status: Status::Invalid(crate::cue::READ_ONLY.to_owned()),
+            status: Status::Invalid(
+                zeo_types::prefs::tr(
+                    crate::cue::READ_ONLY,
+                    "CUE virtual tracks cannot be renamed",
+                )
+                .to_owned(),
+            ),
         };
     }
     let ext = src_path
@@ -132,7 +150,7 @@ fn plan_item(src: &str, new_stem: &str) -> Planned {
 /// Conflict；大小写差异的原地改名（`same_file` 命中）与全新名 → Ok。
 fn status_of(src: &str, dest: &str, name: &str) -> Status {
     if name.is_empty() {
-        return Status::Invalid("文件名为空".to_owned());
+        return Status::Invalid(zeo_types::prefs::tr("文件名为空", "Filename is empty").to_owned());
     }
     if dest == src {
         return Status::Unchanged;
@@ -144,10 +162,22 @@ fn status_of(src: &str, dest: &str, name: &str) -> Status {
         return Status::Ok;
     }
     if dest_path.exists() {
-        return Status::Conflict("目录里已有同名文件".to_owned());
+        return Status::Conflict(
+            zeo_types::prefs::tr(
+                "目录里已有同名文件",
+                "A file with that name already exists in the folder",
+            )
+            .to_owned(),
+        );
     }
     if sidecar_conflict(src_path, dest_path) {
-        return Status::Conflict("同名歌词 / 封面文件已存在".to_owned());
+        return Status::Conflict(
+            zeo_types::prefs::tr(
+                "同名歌词 / 封面文件已存在",
+                "A matching lyrics or cover file already exists",
+            )
+            .to_owned(),
+        );
     }
     Status::Ok
 }

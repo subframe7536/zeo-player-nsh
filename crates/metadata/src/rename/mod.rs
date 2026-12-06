@@ -50,10 +50,16 @@ impl Template {
     /// `{name:0N}` / `{name:0Nd}` 占位符与 `{{` `}}` 字面大括号。
     pub fn parse(src: &str) -> Result<Template, String> {
         if src.contains('/') || src.contains('\\') {
-            return Err(SEPARATOR_ERROR.to_owned());
+            return Err(zeo_types::prefs::tr(
+                SEPARATOR_ERROR,
+                "Only filename renaming is supported; cannot contain path separators (/ or \\)",
+            )
+            .to_owned());
         }
         if src.trim().is_empty() {
-            return Err("模板不能为空".to_owned());
+            return Err(
+                zeo_types::prefs::tr("模板不能为空", "Template cannot be empty").to_owned(),
+            );
         }
         let mut parts = Vec::new();
         let mut text = String::new();
@@ -75,7 +81,11 @@ impl Template {
                         inside.push(c);
                     }
                     if !closed {
-                        return Err("模板里有未闭合的 {".to_owned());
+                        return Err(zeo_types::prefs::tr(
+                            "模板里有未闭合的 {",
+                            "Unclosed { in template",
+                        )
+                        .to_owned());
                     }
                     if !text.is_empty() {
                         parts.push(Part::Text(std::mem::take(&mut text)));
@@ -86,7 +96,11 @@ impl Template {
                     if chars.next_if_eq(&'}').is_some() {
                         text.push('}');
                     } else {
-                        return Err("模板里有未配对的 }".to_owned());
+                        return Err(zeo_types::prefs::tr(
+                            "模板里有未配对的 }",
+                            "Unmatched } in template",
+                        )
+                        .to_owned());
                     }
                 }
                 _ => text.push(c),
@@ -126,14 +140,24 @@ fn parse_placeholder(inside: &str) -> Result<Part, String> {
         .split_once(':')
         .map_or((inside, None), |(n, s)| (n, Some(s)));
     let name = name.trim();
-    let field = field_kind(name).ok_or_else(|| format!("未知占位符 {{{name}}}"))?;
+    let field = field_kind(name).ok_or_else(|| {
+        if zeo_types::prefs::is_zh() {
+            format!("未知占位符 {{{name}}}")
+        } else {
+            format!("Unknown placeholder {{{name}}}")
+        }
+    })?;
     let (width, zero) = match spec {
         None => (0, false),
         Some(spec) => {
             let digits = spec.strip_suffix('d').unwrap_or(spec);
-            let width: usize = digits
-                .parse()
-                .map_err(|_| format!("占位符格式无效 {{{inside}}}"))?;
+            let width: usize = digits.parse().map_err(|_| {
+                if zeo_types::prefs::is_zh() {
+                    format!("占位符格式无效 {{{inside}}}")
+                } else {
+                    format!("Invalid placeholder format {{{inside}}}")
+                }
+            })?;
             (width, digits.starts_with('0'))
         }
     };

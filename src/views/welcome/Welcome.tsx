@@ -5,6 +5,7 @@
 // `topInset()` 高的拖动区，「跳过」让开 `controlsRight()`。步骤号是本页的本地信号，
 // 每次打开从头开始。
 import { computed, createAnimatedValue, Image, keymap, reduceMotion, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
+import { t } from "nsh/i18n";
 import { Folders, Library, Shell } from "zeo-native";
 import { IconButton, OutlineButton, TextButton } from "../../ui/components/Button";
 import { Icon, type IconName } from "../../ui/icons/Icon";
@@ -59,10 +60,10 @@ function WelcomeStep() {
     <View style={{ alignItems: "center", gap: 16 }}>
       <Image src={LOGO} style={{ width: 104, height: 104, pointerEvents: "none" }} />
       <Text style={{ fontSize: HERO_TITLE, lineHeight: HERO_TITLE, fontWeight: "600", color: fg(), marginTop: 12 }}>
-        欢迎使用 Zeo Player
+        {t("welcome.heroTitle")}
       </Text>
       <Text style={{ fontSize: 16, color: mutedFg(), textAlign: "center", maxWidth: 480 }}>
-        本地音乐播放器：扫描你电脑上的音乐文件夹，离线播放，整理标签与歌词，数据都留在本机。
+        {t("welcome.heroDesc")}
       </Text>
     </View>
   );
@@ -94,8 +95,8 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
       }}
     >
       <StepHeader
-        title="添加音乐文件夹"
-        desc="Zeo Player 会扫描这些文件夹里的 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、OGG、Opus、WavPack、APE 与 CUE 分轨，包括子文件夹。"
+        title={t("welcome.foldersTitle")}
+        desc={t("welcome.foldersDesc")}
       />
       {/* 拖放目标的描边：平时透明，文件拖入时亮主题色。 */}
       <View
@@ -120,7 +121,7 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
             >
               <Icon name="folder" size={24} color={faint()} />
               <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                {dragging() ? "松开以添加" : "还没有文件夹。点「添加文件夹…」，或把文件夹拖到这里"}
+                {dragging() ? t("welcome.dropActive") : t("welcome.dropEmpty")}
               </Text>
             </View>
           }
@@ -153,12 +154,12 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
                     <IconButton
                       name="close"
                       size={14}
-                      label="移除"
+                      label={t("welcome.remove")}
                       tint={mutedFg()}
                       onPress={() => {
                         const r = untracked(root);
                         Library.removeRoot(r);
-                        props.message.set(`已移除 ${r}`);
+                        props.message.set(t("welcome.removed", { path: r }));
                         scan();
                       }}
                     />
@@ -170,12 +171,12 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
         </If>
       </View>
       <View style={{ flexDirection: "row", opacity: props.picking() ? 0.5 : 1 }}>
-        <OutlineButton glyph="plus" label="添加文件夹…" onPress={pick} />
+        <OutlineButton glyph="plus" label={t("welcome.addFolder")} onPress={pick} />
       </View>
       <If when={props.message() !== ""}>
         <Text style={{ fontSize: 12, color: mutedFg() }}>{props.message()}</Text>
       </If>
-      <Text style={{ fontSize: 12, color: faint() }}>也可以稍后在 设置 › 曲库 中添加，或把文件夹拖到「文件夹」页。</Text>
+      <Text style={{ fontSize: 12, color: faint() }}>{t("welcome.foldersHint")}</Text>
     </View>
   );
 }
@@ -184,8 +185,8 @@ function AccentStep() {
   return (
     <View style={{ gap: 24 }}>
       <StepHeader
-        title="选择主题色"
-        desc="默认跟随当前曲目封面：换歌时按钮与选中态的色调跟着变。也可以固定为黑白或自定义颜色，之后随时能在 设置 › 外观 里改。"
+        title={t("welcome.accentTitle")}
+        desc={t("welcome.accentDesc")}
       />
       <AccentSection />
     </View>
@@ -231,19 +232,19 @@ function FeaturesStep() {
   const palette = () => {
     const key = keyLabelOf("palette");
     return key === ""
-      ? "搜索曲目、跳转页面与设置（可在 设置 › 快捷键 里绑定）。"
-      : `按 ${key} 打开，搜索曲目、跳转页面与设置。`;
+      ? t("welcome.paletteUnbound")
+      : t("welcome.paletteBound", { key });
   };
   return (
     <View style={{ gap: 24 }}>
-      <StepHeader title="功能一览" desc="再看几个常用功能，之后都能在界面和设置里找到。" />
+      <StepHeader title={t("welcome.featuresTitle")} desc={t("welcome.featuresDesc")} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <Card glyph="search" title="命令面板" desc={palette()} />
-        <Card glyph="expand" title="全屏播放与歌词" desc="封面色背景、波形进度条与滚动歌词，歌词偏移可按单曲微调。" />
-        <Card glyph="edit" title="元数据表与批量改名" desc="查看并批量修改 24 个标签字段，按模板重命名文件。" />
-        <Card glyph="smart" title="智能歌单" desc="按标题、艺术家、专辑、标签等条件自动汇集曲目。" />
-        <Card glyph="wave" title="十段均衡器与 ReplayGain" desc="均衡器带防削波，ReplayGain 让各曲音量一致。" />
-        <Card glyph="keyboard" title="托盘与全局快捷键" desc="关闭窗口可最小化到托盘继续播放；快捷键可在设置中重新绑定。" />
+        <Card glyph="search" title={t("palette.label")} desc={palette()} />
+        <Card glyph="expand" title={t("welcome.card3Title")} desc={t("welcome.card3Desc")} />
+        <Card glyph="edit" title={t("welcome.card2Title")} desc={t("welcome.card2Desc")} />
+        <Card glyph="smart" title={t("welcome.card1Title")} desc={t("welcome.card1Desc")} />
+        <Card glyph="wave" title={t("welcome.card5Title")} desc={t("welcome.card5Desc")} />
+        <Card glyph="keyboard" title={t("welcome.card4Title")} desc={t("welcome.card4Desc")} />
       </View>
     </View>
   );
@@ -271,10 +272,10 @@ export function WelcomePage() {
   keymap.bind("escape", leave);
   const label = () => {
     const n = step();
-    if (n === 0) return "开始";
-    if (n === 1 && !hasRoots()) return "稍后添加";
-    if (n === 1 || n === 2) return "下一步";
-    return "开始使用";
+    if (n === 0) return t("welcome.start");
+    if (n === 1 && !hasRoots()) return t("welcome.later");
+    if (n === 1 || n === 2) return t("welcome.next");
+    return t("welcome.finish");
   };
   return (
     <View
@@ -332,7 +333,7 @@ export function WelcomePage() {
         >
           <View style={{ width: SLOT_W, flexDirection: "row" }}>
             <If when={step() > 0}>
-              <TextButton variant="outline" size="default" label="上一步" onPress={() => step.update((n) => Math.max(0, n - 1))} />
+              <TextButton variant="outline" size="default" label={t("welcome.prev")} onPress={() => step.update((n) => Math.max(0, n - 1))} />
             </If>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -368,7 +369,7 @@ export function WelcomePage() {
         desktop={{ windowDrag: false }}
         style={{ position: "absolute", top: (topInset() - 32) / 2, right: controlsRight() + 12 }}
       >
-        <TextButton variant="ghost" size="sm" label="跳过" onPress={leave} />
+        <TextButton variant="ghost" size="sm" label={t("welcome.skip")} onPress={leave} />
       </View>
     </View>
   );

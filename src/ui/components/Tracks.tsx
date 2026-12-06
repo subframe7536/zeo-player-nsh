@@ -1,6 +1,7 @@
 // 曲目表套件（原 ui-components 的 tracks.rs）：列定义、定宽单元格、列头与曲目行；
 // 文件夹 / 浏览 / 歌单 / 首页共用。行数据按 id 从 Rust 取（`Library.row`）。
 import { computed, signal, type Signal, Text, untracked, View, type ViewProps } from "nsh";
+import { t } from "nsh/i18n";
 import { Browse, Library, type TrackRow as Row } from "zeo-native";
 import { ArtistLinks } from "./ArtistLinks";
 import { CoverInitial, initialLetter } from "./Cover";
@@ -147,7 +148,7 @@ export interface TrackSort {
   desc: boolean;
 }
 
-const SORT_LABEL: Record<SortKey, string> = { title: "标题", album: "专辑", format: "格式", size: "大小", duration: "时长" };
+const sortLabel = (k: SortKey) => t(`tracks.${k}`);
 
 /** 点一次列头后的状态：别的列 / 未排序 → 升序 → 降序 → 恢复原顺序。 */
 export function cycleSort(current: TrackSort | null, key: SortKey): TrackSort | null {
@@ -171,7 +172,7 @@ function HeadLabel(props: { sortKey: SortKey; sort?: Signal<TrackSort | null>; r
     return s && s.key === props.sortKey ? s : null;
   };
   const caption = () => (
-    <Text style={{ ...HEAD_TEXT, color: active() ? fg() : faint() }}>{SORT_LABEL[props.sortKey]}</Text>
+    <Text style={{ ...HEAD_TEXT, color: active() ? fg() : faint() }}>{sortLabel(props.sortKey)}</Text>
   );
   if (!props.sort) return <View>{caption()}</View>;
   const sort = props.sort;
@@ -183,7 +184,7 @@ function HeadLabel(props: { sortKey: SortKey; sort?: Signal<TrackSort | null>; r
   return (
     <View
       role="button"
-      accessibilityLabel={`按${SORT_LABEL[props.sortKey]}排序`}
+      accessibilityLabel={t("tracks.sortBy", { column: sortLabel(props.sortKey) })}
       onPress={() => sort.update((s) => cycleSort(s, props.sortKey))}
       activeStyle={{ opacity: 0.6 }}
       style={{ flexDirection: "row", alignItems: "center", gap: 2, height: 20, cursor: "pointer" }}
@@ -352,7 +353,7 @@ export function TrackRowView(props: TrackRowProps) {
         <If when={fitsNumber()}>
           <View
             role="button"
-            accessibilityLabel={playing() ? `暂停「${title()}」` : `播放「${title()}」`}
+            accessibilityLabel={playing() ? t("player.pauseTitle", { title: title() }) : t("player.playTitle", { title: title() })}
             onPress={() => (untracked(current) ? toggle() : props.onPlay())}
             hoverStyle={{ backgroundColor: hover() }}
             activeStyle={{ opacity: 0.6 }}
@@ -434,7 +435,7 @@ export function TrackRowView(props: TrackRowProps) {
       <View style={{ width: W_LIKE, alignItems: "center", justifyContent: "center" }}>
         <View
           role="button"
-          accessibilityLabel={liked() ? "取消喜欢" : "喜欢"}
+          accessibilityLabel={liked() ? t("player.unlike") : t("player.like")}
           onPress={() => {
             const row = untracked(t);
             if (row) toggleLike(row.path);

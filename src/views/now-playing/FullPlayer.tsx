@@ -17,6 +17,7 @@ import {
   View,
   windowSize,
 } from "nsh";
+import { t } from "nsh/i18n";
 import { Menu, Popover } from "nsh/base";
 import { Library, LyricsScroller, Player, Shell, WaveBars } from "zeo-native";
 import { ALL_ACTIONS, inFullPlayer, isHold } from "../../keybinds";
@@ -292,7 +293,7 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
       <View desktop={{ windowDrag: true }} style={{ position: "absolute", top: 0, left: 0, right: 0, height: topInset() }} />
       {/* 收起按钮在标题栏这一行里垂直居中、靠右（Windows 上紧挨窗口按钮左边）。 */}
       <View desktop={{ windowDrag: false }} style={{ position: "absolute", top: (topInset() - 32) / 2, right: controlsRight() + 8 }}>
-        <OnDarkButton side={32} accessibilityLabel="收起" tip="收起" onPress={props.onClose}>
+        <OnDarkButton side={32} accessibilityLabel={t("nowPlaying.collapse")} tip={t("nowPlaying.collapse")} onPress={props.onClose}>
           <Icon name="chevronDown" size={18} color={whiteA(0.7)} />
         </OnDarkButton>
       </View>
@@ -423,20 +424,20 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
       <View style={{ paddingTop: 20 }}>
         {/* 两侧是循环模式与喜欢（最小），中间是上一首 / 播放 / 下一首，播放键最大。 */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18 }}>
-          <OnDarkButton side={36} accessibilityLabel="循环模式（顺序 / 单曲 / 随机）" tip="循环模式" onPress={cycleLoopMode}>
+          <OnDarkButton side={36} accessibilityLabel={t("player.loopMode")} tip={t("player.loopTip")} onPress={cycleLoopMode}>
             <Icon name={modeIcon()} size={16} color={whiteA(0.85)} />
           </OnDarkButton>
-          {skip("prevLine", "上一首", () => Player.prev())}
+          {skip("prevLine", t("player.prev"), () => Player.prev())}
           <OnDarkButton
             side={56}
-            accessibilityLabel="播放/暂停"
+            accessibilityLabel={t("player.playPause")}
             class="transition-transform duration-[120ms] active:scale-[0.92]"
             onPress={toggle}
           >
             <PlayPause size={34} playing={shownPlaying()} color={whiteA(0.95)} />
           </OnDarkButton>
-          {skip("nextLine", "下一首", () => Player.next())}
-          <OnDarkButton side={36} accessibilityLabel="喜欢" tip="喜欢" onPress={toggleLikeCurrent}>
+          {skip("nextLine", t("player.next"), () => Player.next())}
+          <OnDarkButton side={36} accessibilityLabel={t("player.like")} tip={t("player.like")} onPress={toggleLikeCurrent}>
             <Icon name={currentLiked() ? "heartFilled" : "heart"} size={16} color={likeRed()} />
           </OnDarkButton>
         </View>
@@ -461,7 +462,7 @@ function WaveformSeek() {
           <View style={{ width: "100%", height: 26, justifyContent: "center" }}>
             <Slider
               look={SliderStyle.HORIZONTAL}
-              label="播放进度"
+              label={t("player.seek")}
               fraction={progressFraction()}
               track={whiteA(0.2)}
               fill={whiteA(0.9)}
@@ -475,7 +476,7 @@ function WaveformSeek() {
       >
         <Scrub
           vertical={false}
-          label="播放进度"
+          label={t("player.seek")}
           fraction={progressFraction()}
           onMove={(f) => seekPreview.set(f * untracked(duration))}
           onRelease={(f) => seekTo(f * untracked(duration))}
@@ -505,12 +506,12 @@ function VolumeRow() {
   const shown = () => live() ?? volume();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <OnDarkButton side={28} accessibilityLabel="静音" tip="静音" onPress={toggleMute}>
+      <OnDarkButton side={28} accessibilityLabel={t("player.mute")} tip={t("player.mute")} onPress={toggleMute}>
         <Icon name={shown() <= 0 ? "mute" : "volume"} size={15} color={whiteA(0.7)} />
       </OnDarkButton>
       <Slider
         look={SliderStyle.HORIZONTAL}
-        label="音量"
+        label={t("player.volume")}
         fraction={volume()}
         track={whiteA(0.2)}
         fill={whiteA(0.9)}
@@ -543,7 +544,7 @@ function MoreMenu() {
       trigger={
         <View
           role="button"
-          accessibilityLabel="更多"
+          accessibilityLabel={t("common.more")}
           hoverStyle={{ backgroundColor: whiteA(0.1) }}
           activeStyle={{ opacity: 0.6 }}
           style={{ width: 28, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
@@ -555,7 +556,7 @@ function MoreMenu() {
       <AddToSubmenu paths={() => (path() != null ? [path()!] : [])} />
       <Separator />
       <Item
-        label="编辑元数据…"
+        label={t("trackMenu.editMeta")}
         glyph="edit"
         onSelect={() => {
           const p = path();
@@ -572,7 +573,7 @@ function MoreMenu() {
       />
       <Separator />
       <Item
-        label="拷贝文件路径"
+        label={t("nowPlaying.copyPath")}
         glyph="copy"
         onSelect={() => {
           const p = path();
@@ -605,7 +606,7 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
           else={
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ fontSize: 15, lineHeight: 15, color: whiteA(0.4) }}>
-                {currentLyrics() == null && playback().path != null ? "正在载入歌词…" : "暂无歌词"}
+                {currentLyrics() == null && playback().path != null ? t("nowPlaying.loadingLyrics") : t("nowPlaying.noLyrics")}
               </Text>
             </View>
           }
@@ -653,7 +654,7 @@ function OffsetRail() {
         class={`transition-opacity duration-200 ${open() ? "opacity-100" : "opacity-0 group-hover/lyrics:opacity-100 group-focus-within/lyrics:opacity-100"}`}
         style={{ alignItems: "center", gap: 2, paddingVertical: 4, paddingHorizontal: 1, borderRadius: 12, backgroundColor: whiteA(0.06) }}
       >
-        <OnDarkButton side={28} accessibilityLabel="歌词提前" onPress={() => nudgeLyricsOffset(500)}>
+        <OnDarkButton side={28} accessibilityLabel={t("nowPlaying.offsetEarlier")} onPress={() => nudgeLyricsOffset(500)}>
           <Icon name="plus" size={14} color={whiteA(0.85)} />
         </OnDarkButton>
         <Popover
@@ -668,7 +669,7 @@ function OffsetRail() {
           trigger={
             <View
               role="button"
-              accessibilityLabel="调整歌词时间偏移"
+              accessibilityLabel={t("nowPlaying.offsetAdjust")}
               onMouseEnter={() => hovered.set(true)}
               onMouseLeave={() => hovered.set(false)}
               activeStyle={{ opacity: 0.8 }}
@@ -702,7 +703,7 @@ function OffsetRail() {
           <View style={{ alignItems: "center", paddingHorizontal: 8, paddingTop: 12, paddingBottom: 6, gap: 6 }}>
             <Slider
               look={SliderStyle.VERTICAL}
-              label="歌词偏移"
+              label={t("nowPlaying.offsetLabel")}
               fraction={fraction()}
               track={input()}
               fill={fg()}
@@ -714,16 +715,16 @@ function OffsetRail() {
             <IconButton
               name="refresh"
               size={12}
-              label="重置歌词偏移"
+              label={t("nowPlaying.offsetReset")}
               tint={mutedFg()}
-              tip="重置"
+              tip={t("common.reset")}
               disabled={lyricsOffset() === 0}
               onPress={() => nudgeLyricsOffset(null)}
             />
             <If when={global() !== 0}>
               <View style={{ alignItems: "center", gap: 3, paddingBottom: 4 }}>
                 <Text class="tabular-nums" style={{ fontSize: 10, lineHeight: 10, color: mutedFg() }}>
-                  全局
+                  {t("nowPlaying.offsetGlobal")}
                 </Text>
                 <Text class="tabular-nums" style={{ fontSize: 10, lineHeight: 10, color: mutedFg() }}>
                   {fmtOffset(global())}
@@ -732,7 +733,7 @@ function OffsetRail() {
             </If>
           </View>
         </Popover>
-        <OnDarkButton side={28} accessibilityLabel="歌词延后" onPress={() => nudgeLyricsOffset(-500)}>
+        <OnDarkButton side={28} accessibilityLabel={t("nowPlaying.offsetLater")} onPress={() => nudgeLyricsOffset(-500)}>
           <Icon name="minus" size={14} color={whiteA(0.85)} />
         </OnDarkButton>
       </View>

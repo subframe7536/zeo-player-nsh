@@ -97,7 +97,11 @@ fn file_name(path: &str) -> String {
 /// 给预览行数追加「… 共 N 首」（只看了样本时的说明）。
 fn more_note(mut lines: Vec<PreviewLine>, total: usize, seen: usize) -> Vec<PreviewLine> {
     if !lines.is_empty() && total > seen {
-        lines.push(PreviewLine::ok(format!("… 共 {total} 首")));
+        lines.push(PreviewLine::ok(if zeo_types::prefs::is_zh() {
+            format!("… 共 {total} 首")
+        } else {
+            format!("… {total} tracks total")
+        }));
     }
     lines
 }
@@ -273,9 +277,20 @@ fn failure_note(saved: &BatchSaved) -> Option<String> {
         .failed
         .iter()
         .zip(&saved.errors)
-        .map(|(p, e)| format!("{}：{e}", crate::folders::last_segment(p)))
+        .map(|(p, e)| {
+            let seg = crate::folders::last_segment(p);
+            if zeo_types::prefs::is_zh() {
+                format!("{seg}：{e}")
+            } else {
+                format!("{seg}: {e}")
+            }
+        })
         .collect();
-    Some(format!("{} 首失败：{}", saved.errors.len(), brief(&lines)))
+    Some(if zeo_types::prefs::is_zh() {
+        format!("{} 首失败：{}", saved.errors.len(), brief(&lines))
+    } else {
+        format!("{} failed: {}", saved.errors.len(), brief(&lines))
+    })
 }
 
 // --- 改名 -----------------------------------------------------------------------
@@ -308,13 +323,23 @@ impl RenamePlan {
         }
         let parts: Vec<String> = groups
             .iter()
-            .map(|(why, n)| format!("{why} {n} 首"))
+            .map(|(why, n)| {
+                if zeo_types::prefs::is_zh() {
+                    format!("{why} {n} 首")
+                } else {
+                    format!("{why} ({n})")
+                }
+            })
             .collect();
-        Some(format!(
-            "将跳过 {} 首：{}",
-            self.skipped.len(),
-            parts.join("；")
-        ))
+        Some(if zeo_types::prefs::is_zh() {
+            format!("将跳过 {} 首：{}", self.skipped.len(), parts.join("；"))
+        } else {
+            format!(
+                "Will skip {} tracks: {}",
+                self.skipped.len(),
+                parts.join("; ")
+            )
+        })
     }
 }
 
@@ -475,17 +500,20 @@ impl ExportOptsJs {
             return None;
         }
         if self.folder.trim().is_empty() {
-            return Some("请先选择导出文件夹".to_owned());
+            return Some(
+                zeo_types::prefs::tr("请先选择导出文件夹", "Please select an export folder")
+                    .to_owned(),
+            );
         }
         if !self.template.trim().is_empty()
             && let Err(e) = rename::Template::parse(&self.template)
         {
             return Some(e);
         }
-        self.template
-            .trim()
-            .is_empty()
-            .then(|| "文件名模板不能为空".to_owned())
+        self.template.trim().is_empty().then(|| {
+            zeo_types::prefs::tr("文件名模板不能为空", "Filename template cannot be empty")
+                .to_owned()
+        })
     }
 }
 
@@ -635,7 +663,7 @@ impl MetaTools {
         let mut it = values.iter();
         let placeholder = match it.next() {
             Some(first) if it.all(|v| v == first) && !first.is_empty() => first.clone(),
-            _ => "多个值".to_owned(),
+            _ => zeo_types::prefs::tr("多个值", "Multiple values").to_owned(),
         };
         TriInfo {
             placeholder,
@@ -669,9 +697,16 @@ impl MetaTools {
             None | Some("keep") => CoverMode::Keep,
             Some("remove") => CoverMode::Remove,
             Some(src) => {
-                let mime =
-                    zeo_metadata::write::cover_mime(Path::new(src)).ok_or("不支持的图片格式")?;
-                let data = std::fs::read(src).map_err(|e| format!("读取图片失败: {e}"))?;
+                let mime = zeo_metadata::write::cover_mime(Path::new(src)).ok_or_else(|| {
+                    zeo_types::prefs::tr("不支持的图片格式", "Unsupported image format").to_owned()
+                })?;
+                let data = std::fs::read(src).map_err(|e| {
+                    if zeo_types::prefs::is_zh() {
+                        format!("读取图片失败: {e}")
+                    } else {
+                        format!("Failed to read image: {e}")
+                    }
+                })?;
                 CoverMode::Replace { data, mime }
             }
         };
@@ -679,9 +714,10 @@ impl MetaTools {
         if items.is_empty() {
             return Ok(None);
         }
-        let saved = blocking(move || save_batch(items, "批量修改"))
-            .await
-            .map_err(|e| e.to_string())?;
+        let saved =
+            blocking(move || save_batch(items, zeo_types::prefs::tr("批量修改", "Batch edit")))
+                .await
+                .map_err(|e| e.to_string())?;
         Ok(failure_note(&saved))
     }
 
@@ -712,7 +748,11 @@ impl MetaTools {
                             .get(path)
                             .map(|t| t.file_name.clone())
                             .unwrap_or_else(|| file_name(path));
-                        format!("{name}（无变化）")
+                        if zeo_types::prefs::is_zh() {
+                            format!("{name}（无变化）")
+                        } else {
+                            format!("{name} (unchanged)")
+                        }
                     }))
                 })
                 .collect();
@@ -733,11 +773,12 @@ impl MetaTools {
             value_of,
         );
         if items.is_empty() {
-            return Some("没有检测到乱码".to_owned());
+            return Some(zeo_types::prefs::tr("没有检测到乱码", "No mojibake detected").to_owned());
         }
-        let saved = blocking(move || save_batch(items, "乱码修复"))
-            .await
-            .unwrap_or_default();
+        let saved =
+            blocking(move || save_batch(items, zeo_types::prefs::tr("乱码修复", "Fix encoding")))
+                .await
+                .unwrap_or_default();
         failure_note(&saved)
     }
 
@@ -768,9 +809,17 @@ impl MetaTools {
                 let (old, new) = (file_name(&p.src), file_name(&p.dest));
                 match &p.status {
                     Status::Ok => PreviewLine::ok(format!("{old} → {new}")),
-                    Status::Unchanged => PreviewLine::ok(format!("{old}（无变化）")),
+                    Status::Unchanged => PreviewLine::ok(if zeo_types::prefs::is_zh() {
+                        format!("{old}（无变化）")
+                    } else {
+                        format!("{old} (unchanged)")
+                    }),
                     Status::Conflict(why) | Status::Invalid(why) => {
-                        PreviewLine::bad(format!("{old} → {new}（{why}）"))
+                        PreviewLine::bad(if zeo_types::prefs::is_zh() {
+                            format!("{old} → {new}（{why}）")
+                        } else {
+                            format!("{old} → {new} ({why})")
+                        })
                     }
                 }
             })
@@ -881,31 +930,35 @@ impl MetaTools {
             label: label.to_owned(),
             value,
         };
+        let tr = zeo_types::prefs::tr;
         vec![
-            line("品质", quality_label(m)),
-            line("编码", m.codec.clone().unwrap_or_default()),
+            line(tr("品质", "Quality"), quality_label(m)),
+            line(tr("编码", "Codec"), m.codec.clone().unwrap_or_default()),
             line(
-                "采样率",
+                tr("采样率", "Sample Rate"),
                 m.sample_rate
                     .map(|r| format!("{:.1} kHz", r as f64 / 1000.0))
                     .unwrap_or_default(),
             ),
             line(
-                "位深",
+                tr("位深", "Bit Depth"),
                 m.bit_depth.map(|d| format!("{d} bit")).unwrap_or_default(),
             ),
             line(
-                "比特率",
+                tr("比特率", "Bitrate"),
                 m.bit_rate.map(|b| format!("{b} kbps")).unwrap_or_default(),
             ),
             line(
-                "声道",
+                tr("声道", "Channels"),
                 m.channels.map(|c| c.to_string()).unwrap_or_default(),
             ),
-            line("时长", format_time(m.duration)),
-            line("大小", format!("{:.1} MB", entry.size as f64 / 1_048_576.0)),
+            line(tr("时长", "Duration"), format_time(m.duration)),
             line(
-                "修改时间",
+                tr("大小", "Size"),
+                format!("{:.1} MB", entry.size as f64 / 1_048_576.0),
+            ),
+            line(
+                tr("修改时间", "Modified"),
                 if entry.modified == 0 {
                     String::new()
                 } else {
@@ -967,7 +1020,13 @@ impl MetaTools {
 
     /// 读一个文本文件（自动识别 UTF-8 / BOM / GBK 等编码，`\r\n` 换成 `\n`）。
     pub fn read_text_file(path: String) -> Result<String, String> {
-        let bytes = std::fs::read(&path).map_err(|e| format!("读取歌词文件失败: {e}"))?;
+        let bytes = std::fs::read(&path).map_err(|e| {
+            if zeo_types::prefs::is_zh() {
+                format!("读取歌词文件失败: {e}")
+            } else {
+                format!("Failed to read lyrics file: {e}")
+            }
+        })?;
         Ok(zeo_metadata::export::decode_text_file(&bytes).replace("\r\n", "\n"))
     }
 
@@ -1045,7 +1104,9 @@ impl MetaTools {
             if o.txt { "txt" } else { "lrc" }.to_owned()
         } else {
             match o.cover_format() {
-                CoverFormat::Original => "（原格式）".to_owned(),
+                CoverFormat::Original => {
+                    zeo_types::prefs::tr("（原格式）", "(original)").to_owned()
+                }
                 CoverFormat::Jpeg => "jpg".to_owned(),
                 CoverFormat::Png => "png".to_owned(),
                 CoverFormat::Webp => "webp".to_owned(),
@@ -1128,7 +1189,11 @@ impl MetaTools {
         } else {
             paths.iter().map(|p| (p.clone(), String::new())).collect()
         };
-        let noun = if o.lyrics() { "歌词" } else { "封面" };
+        let noun = if o.lyrics() {
+            zeo_types::prefs::tr("歌词", "lyrics")
+        } else {
+            zeo_types::prefs::tr("封面", "covers")
+        };
         blocking(move || {
             export_files(
                 o.kind(),
@@ -1184,27 +1249,29 @@ impl MetaTools {
         blocking(move || {
             let over = (!path.trim().is_empty()).then_some(path);
             zeo_engine::convert::locate_ffmpeg(over.as_deref(), true).map(|info| {
-                format!(
-                    "{}ffmpeg {}：{}",
-                    if info.overridden {
-                        "使用 "
-                    } else {
-                        "已找到 "
-                    },
-                    info.version,
-                    info.path.display()
-                )
+                let prefix = if info.overridden {
+                    zeo_types::prefs::tr("使用 ", "Using ")
+                } else {
+                    zeo_types::prefs::tr("已找到 ", "Found ")
+                };
+                if zeo_types::prefs::is_zh() {
+                    format!("{prefix}ffmpeg {}：{}", info.version, info.path.display())
+                } else {
+                    format!("{prefix}ffmpeg {}: {}", info.version, info.path.display())
+                }
             })
         })
         .await
-        .unwrap_or_else(|_| Err("检测失败".to_owned()))
+        .unwrap_or_else(|_| Err(zeo_types::prefs::tr("检测失败", "Detection failed").to_owned()))
     }
 
     /// 检测 ffmpeg（后台；按设置路径缓存）：成功为版本说明，失败为原因。
     pub async fn ffmpeg() -> Result<String, String> {
         blocking(|| zeo_engine::convert::ffmpeg(false).map(|i| i.version))
             .await
-            .unwrap_or_else(|_| Err("检测 ffmpeg 失败".to_owned()))
+            .unwrap_or_else(|_| {
+                Err(zeo_types::prefs::tr("检测 ffmpeg 失败", "Failed to detect ffmpeg").to_owned())
+            })
     }
 
     /// 转换预览：前几首的输出文件名。
@@ -1227,7 +1294,11 @@ impl MetaTools {
                     .map(|t| t.file_name.clone())
                     .unwrap_or_else(|| file_name(p));
                 if out == zeo_metadata::cue::backing_path(Path::new(p)) {
-                    PreviewLine::bad(format!("{src} → 与源文件相同，将跳过"))
+                    PreviewLine::bad(if zeo_types::prefs::is_zh() {
+                        format!("{src} → 与源文件相同，将跳过")
+                    } else {
+                        format!("{src} → same as source, will skip")
+                    })
                 } else {
                     PreviewLine::ok(format!("{src} → {name}"))
                 }

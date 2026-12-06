@@ -1,5 +1,6 @@
 // 底部浮动播放条：封面与曲名、播放控制与进度、音量与展开（原 ui-frame 的 bar.rs）。
 import { computed, signal, type Signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Button, Popover } from "nsh/base";
 import { Library, Player } from "zeo-native";
 import { ArtistLinks } from "../ui/components/ArtistLinks";
@@ -88,7 +89,7 @@ export function PlayerBar(props: PlayerBarProps) {
         {/* 当前曲目 */}
         <View style={{ width: sideWidth(), flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 }}>
           <Button
-            accessibilityLabel="展开播放页"
+            accessibilityLabel={t("player.openNowPlaying")}
             style={{ borderRadius: RADIUS_MD }}
             activeStyle={{ opacity: 0.7 }}
             onPress={() => props.onExpand()}
@@ -122,13 +123,13 @@ export function PlayerBar(props: PlayerBarProps) {
           </Button>
           <View style={{ flex: 1, minWidth: 0, gap: STACK_GAP }}>
             <Text style={{ numberOfLines: 1, fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>
-              {hasTrack() ? playback().title : "未在播放"}
+              {hasTrack() ? playback().title : t("player.notPlaying")}
             </Text>
             <If
               when={hasTrack() && playback().error == null}
               else={
                 <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                  {playback().error ?? (hasTrack() ? "" : "从曲库选一首开始")}
+                  {playback().error ?? (hasTrack() ? "" : t("player.pickTrack"))}
                 </Text>
               }
             >
@@ -143,24 +144,24 @@ export function PlayerBar(props: PlayerBarProps) {
             <IconButton
               name={loopIcon(playback().loopMode)}
               size={14}
-              label="循环模式（顺序 / 单曲 / 随机）"
+              label={t("player.loopMode")}
               tint={fg()}
-              tip={keyTipOf("循环模式", "loop_mode")}
+              tip={keyTipOf(t("player.loopTip"), "loop_mode")}
               onPress={cycleLoopMode}
             />
             <IconButton
               name="prevLine"
               size={15}
-              label="上一首"
+              label={t("player.prev")}
               tint={fg()}
-              tip={keyTipOf("上一首", "prev")}
+              tip={keyTipOf(t("player.prev"), "prev")}
               onPress={() => Player.prev()}
             />
             {/* 播放键没有底色、图标在播放与暂停之间形变。 */}
             <ButtonShell
               variant="ghost"
               size="icon-lg"
-              accessibilityLabel="播放/暂停"
+              accessibilityLabel={t("player.playPause")}
               class="transition-transform duration-120"
               activeStyle={{ transform: [{ scale: 0.92 }] }}
               onPress={toggle}
@@ -170,17 +171,17 @@ export function PlayerBar(props: PlayerBarProps) {
             <IconButton
               name="nextLine"
               size={15}
-              label="下一首"
+              label={t("player.next")}
               tint={fg()}
-              tip={keyTipOf("下一首", "next")}
+              tip={keyTipOf(t("player.next"), "next")}
               onPress={() => Player.next()}
             />
             <IconButton
               name={currentLiked() ? "heartFilled" : "heart"}
               size={14}
-              label="喜欢"
+              label={t("player.like")}
               tint={likeRed()}
-              tip={keyTipOf("喜欢", "like")}
+              tip={keyTipOf(t("player.like"), "like")}
               onPress={toggleLikeCurrent}
             />
           </View>
@@ -192,7 +193,7 @@ export function PlayerBar(props: PlayerBarProps) {
             </If>
             <Slider
               look={SliderStyle.HORIZONTAL}
-              label="播放进度"
+              label={t("player.seek")}
               fraction={progressFraction()}
               track={input()}
               fill={fg()}
@@ -218,9 +219,9 @@ export function PlayerBar(props: PlayerBarProps) {
           <IconButton
             name="expand"
             size={14}
-            label="全屏播放"
+            label={t("player.fullScreen")}
             tint={mutedFg()}
-            tip={keyTipOf("全屏播放", "full_screen")}
+            tip={keyTipOf(t("player.fullScreen"), "full_screen")}
             onPress={() => props.onExpand()}
           />
         </View>
@@ -236,10 +237,10 @@ function VolumeInline() {
   const shown = () => live() ?? volume();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <IconButton name={shown() <= 0 ? "mute" : "volume"} size={16} label="静音" tint={mutedFg()} tip="静音" onPress={toggleMute} />
+      <IconButton name={shown() <= 0 ? "mute" : "volume"} size={16} label={t("player.mute")} tint={mutedFg()} tip={t("player.mute")} onPress={toggleMute} />
       <Slider
         look={SliderStyle.HORIZONTAL}
-        label="音量"
+        label={t("player.volume")}
         fraction={volume()}
         track={input()}
         fill={mutedFg()}
@@ -278,7 +279,7 @@ function VolumePopover() {
       trigger={
         <View
           role="button"
-          accessibilityLabel="音量"
+          accessibilityLabel={t("player.volume")}
           class="transition-colors duration-150"
           style={{
             width: 32,
@@ -298,7 +299,7 @@ function VolumePopover() {
       <View style={{ alignItems: "center", paddingHorizontal: 8, paddingVertical: 10, gap: 8 }}>
         <Slider
           look={SliderStyle.VERTICAL}
-          label="音量"
+          label={t("player.volume")}
           fraction={volume()}
           track={input()}
           fill={mutedFg()}
@@ -313,7 +314,7 @@ function VolumePopover() {
           }}
           style={{ height: 112 }}
         />
-        <IconButton name={glyph()} size={15} label="静音" tint={mutedFg()} onPress={toggleMute} />
+        <IconButton name={glyph()} size={15} label={t("player.mute")} tint={mutedFg()} onPress={toggleMute} />
       </View>
     </Popover>
   );

@@ -5,6 +5,7 @@ import { Library, type ScanProgressJs, type WatchStatusJs } from "zeo-native";
 import { mirror } from "./mirror";
 
 export type Appearance = "system" | "light" | "dark";
+export type Language = "system" | "en" | "zh-cn";
 export type CloseAction = "ask" | "tray" | "quit";
 export type LyricsAlign = "left" | "center" | "right";
 export type SidebarSection = "playlists" | "tags" | "folders";
@@ -37,6 +38,7 @@ export interface LibraryConfig {
   loop_mode: "list" | "single" | "random";
   lyrics_align: LyricsAlign;
   appearance: Appearance;
+  language: Language;
   theme_color: ThemeColorValue;
   sidebar_section: SidebarSection;
   min_duration_secs: number;

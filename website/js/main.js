@@ -4,6 +4,7 @@
  */
 
 import { mountZeoApp } from "./app.js";
+import { applyPageTranslations, getLang, onLangChange, setLang, t } from "./i18n.js";
 
 function initThemeToggle() {
   const root = document.documentElement;
@@ -20,7 +21,7 @@ function initThemeToggle() {
   const syncToggleLabel = () => {
     if (!toggleBtn) return;
     const isDark = currentTheme() === "dark";
-    const label = isDark ? "切换到浅色模式" : "切换到深色模式";
+    const label = isDark ? t("nav.themeLight") : t("nav.themeDark");
     toggleBtn.setAttribute("title", label);
     toggleBtn.setAttribute("aria-label", label);
   };
@@ -36,10 +37,21 @@ function initThemeToggle() {
       syncToggleLabel();
     });
     media.addEventListener("change", syncToggleLabel);
+    onLangChange(syncToggleLabel);
   }
 }
 
+function initLangToggle() {
+  const langBtn = document.getElementById("langToggle");
+  if (!langBtn) return;
+  langBtn.addEventListener("click", () => {
+    setLang(getLang() === "zh-CN" ? "en" : "zh-CN");
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  applyPageTranslations();
+  initLangToggle();
   initThemeToggle();
   const appMount = document.getElementById("zeoDemoApp");
   const quickTabs = document.getElementById("zeoQuickTabs");

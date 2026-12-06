@@ -2,6 +2,7 @@
 // 「播放了多少」按引擎实际播出的帧数算——拖动进度条不算听过；阈值在设置 →「播放」
 // →「播放统计」里调。
 import { cleanup, computed, effect, Scroll, type Signal, signal, Text, token, untracked, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
 import { Browse, type HomeStats, Library } from "zeo-native";
 import { IconButton } from "../../ui/components/Button";
@@ -49,20 +50,20 @@ function grouped(n: number): string {
 
 /** 时段问候：按本地小时分五档。 */
 function greeting(hour: number): string {
-  if (hour >= 5 && hour <= 10) return "早上好";
-  if (hour >= 11 && hour <= 13) return "中午好";
-  if (hour >= 14 && hour <= 17) return "下午好";
-  if (hour >= 18 && hour <= 22) return "晚上好";
-  return "夜深了";
+  if (hour >= 5 && hour <= 10) return t("home.greeting.morning");
+  if (hour >= 11 && hour <= 13) return t("home.greeting.noon");
+  if (hour >= 14 && hour <= 17) return t("home.greeting.afternoon");
+  if (hour >= 18 && hour <= 22) return t("home.greeting.evening");
+  return t("home.greeting.night");
 }
 
 /** 问候下的副文案，跟着时段换。 */
 function tagline(hour: number): string {
-  if (hour >= 5 && hour <= 10) return "新的一天，从一首喜欢的歌开始";
-  if (hour >= 11 && hour <= 13) return "歇一会儿，听点轻松的";
-  if (hour >= 14 && hour <= 17) return "下午困倦的时候，来点提神的";
-  if (hour >= 18 && hour <= 22) return "戴上耳机，让世界安静一会儿";
-  return "适合听点慢的，别熬太晚";
+  if (hour >= 5 && hour <= 10) return t("home.subtitle.morning");
+  if (hour >= 11 && hour <= 13) return t("home.subtitle.noon");
+  if (hour >= 14 && hour <= 17) return t("home.subtitle.afternoon");
+  if (hour >= 18 && hour <= 22) return t("home.subtitle.evening");
+  return t("home.subtitle.night");
 }
 
 const EMPTY_STATS: HomeStats = { weekSecs: 0, weekLikes: 0, streak: 0, recent: [], newAdded: [], hotArtists: [] };
@@ -147,9 +148,9 @@ function HomeHero(props: { stats: () => HomeStats; hour: () => number }) {
       </View>
       <View style={{ flex: 1 }} />
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 32 }}>
-        <Metric value={(props.stats().weekSecs / 3600).toFixed(1)} unit="h" label="本周时长" />
-        <Metric value={grouped(props.stats().weekLikes)} unit="首" label="新增收藏" />
-        <Metric value={grouped(props.stats().streak)} unit="天" label="连续收听" />
+        <Metric value={(props.stats().weekSecs / 3600).toFixed(1)} unit="h" label={t("home.weekHours")} />
+        <Metric value={grouped(props.stats().weekLikes)} unit={t("home.unitTracks")} label={t("home.weekLikes")} />
+        <Metric value={grouped(props.stats().streak)} unit={t("home.unitDays")} label={t("home.streak")} />
       </View>
     </View>
   );
@@ -220,15 +221,15 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
         </If>
         <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start", gap: 12 }}>
           <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: bg() }}>
-            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>本地曲库</Text>
+            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>{t("home.localLibrary")}</Text>
           </View>
           <Text style={{ numberOfLines: 2, fontSize: 24, lineHeight: 30, fontWeight: "700", color: fg() }}>
-            {`随机翻到了「${rows()[0].title}」`}
+            {t("home.pickedTrack", { title: rows()[0].title })}
           </Text>
           <View style={{ height: 4 }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Button
-              accessibilityLabel="立即播放"
+              accessibilityLabel={t("home.playNow")}
               onPress={() => playList(untracked(props.featured), 0)}
               hoverStyle={{ opacity: 0.85 }}
               style={{
@@ -242,10 +243,10 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
               }}
             >
               <Icon name="play" size={14} color={primaryFg()} />
-              <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: primaryFg() }}>立即播放</Text>
+              <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: primaryFg() }}>{t("home.playNow")}</Text>
             </Button>
             <Button
-              accessibilityLabel="添加到队列"
+              accessibilityLabel={t("home.addToQueue")}
               onPress={() => queueAdd(untracked(props.featured))}
               hoverStyle={{ opacity: 0.85 }}
               style={{
@@ -259,9 +260,9 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
               }}
             >
               <Icon name="plus" size={14} color={fg()} />
-              <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>添加到队列</Text>
+              <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>{t("home.addToQueue")}</Text>
             </Button>
-            <IconButton name="shuffle" size={15} label="换一批" tint={mutedFg()} onPress={reroll} />
+            <IconButton name="shuffle" size={15} label={t("home.reroll")} tint={mutedFg()} onPress={reroll} />
           </View>
         </View>
         {/* 列直接当卡片的 flex 子项：整列 ≤ 卡宽 40%、贴右缘；窄（< 880）不显示。 */}
@@ -330,14 +331,14 @@ function Recent(props: { stats: () => HomeStats }) {
         <View style={{ height: 240 }}>
           <EmptyState
             icon="wave"
-            title="还没有播放记录"
-            body="听过的歌会在这里统计：默认听到 60% 或 30 秒算一次（设置 →「播放」→「播放统计」里可调）。拖动进度条不算听过。"
+            title={t("home.noHistoryTitle")}
+            body={t("home.noHistoryBody")}
           />
         </View>
       }
     >
       <View style={{ gap: 16 }}>
-        <SectionTitle title="最近播放" />
+        <SectionTitle title={t("home.recentPlayed")} />
         <CardGrid id="home-recent-grid">
           <Each of={rows()} key={(t) => t.id}>
             {(t, i) => (
@@ -369,7 +370,7 @@ function HotArtists(props: { stats: () => HomeStats }) {
   return (
     <If when={props.stats().hotArtists.length > 0}>
       <View style={{ gap: 16 }}>
-        <SectionTitle title="热门艺术家" />
+        <SectionTitle title={t("home.hotArtists")} />
         <CardGrid id="home-artists-grid">
           <Each of={props.stats().hotArtists} key={(a) => a.name}>
             {(a) => (
@@ -381,7 +382,7 @@ function HotArtists(props: { stats: () => HomeStats }) {
                   <Text style={{ numberOfLines: 1, fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>
                     {a().name}
                   </Text>
-                  <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>{`${a().count} 首`}</Text>
+                  <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>{t("home.artistTracks", { count: a().count })}</Text>
                 </View>
               </CardShell>
             )}
@@ -402,7 +403,7 @@ function NewAdded(props: { stats: () => HomeStats }) {
   return (
     <If when={ids().length > 0}>
       <View style={{ gap: 16 }}>
-        <SectionTitle title="新添加" />
+        <SectionTitle title={t("home.newAdded")} />
         <View>
           <TrackColumns cols={COLUMNS_ALL} style={{ marginHorizontal: -12 }} />
           <Each of={ids()}>

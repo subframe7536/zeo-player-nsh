@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{
     Appearance, CloseAction, DEFAULT_ARTIST_SEPARATORS, DEFAULT_MIN_DURATION_SECS,
-    DEFAULT_MIN_SIZE_KB, DEFAULT_SEPARATORS, LyricsAlign, SidebarSection, ThemeColor,
+    DEFAULT_MIN_SIZE_KB, DEFAULT_SEPARATORS, Language, LyricsAlign, SidebarSection, ThemeColor,
 };
 
 /// 持久化配置。
@@ -39,6 +39,9 @@ pub struct LibraryConfig {
     /// 界面外观（跟随系统 / 浅色 / 深色）。
     #[serde(default)]
     pub appearance: Appearance,
+    /// 界面语言（跟随系统 / English / 简体中文）。
+    #[serde(default)]
+    pub language: Language,
     /// 主题色（强调色）。
     #[serde(default)]
     pub theme_color: ThemeColor,
@@ -168,6 +171,7 @@ impl Default for LibraryConfig {
             loop_mode: crate::audio::LoopMode::default(),
             lyrics_align: LyricsAlign::default(),
             appearance: Appearance::default(),
+            language: Language::default(),
             theme_color: ThemeColor::default(),
             sidebar_section: SidebarSection::default(),
             min_duration_secs: default_min_duration_secs(),

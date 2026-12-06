@@ -28,22 +28,29 @@ pub fn tray_for(state: &TrayState) -> Tray {
         3.0 / 4.0
     };
     let off = !state.has_track;
+    let tr = zeo_types::prefs::tr;
     let mut tray = tray()
         .tooltip(tray_tooltip(state))
         .title(tray_title(state))
         .menu([
-            MenuItem::new(if state.playing { "暂停" } else { "播放" })
-                .disabled(off)
-                .on_select(|| push_tray(TrayAction::Toggle)),
-            MenuItem::new("上一首")
+            MenuItem::new(if state.playing {
+                tr("暂停", "Pause")
+            } else {
+                tr("播放", "Play")
+            })
+            .disabled(off)
+            .on_select(|| push_tray(TrayAction::Toggle)),
+            MenuItem::new(tr("上一首", "Previous"))
                 .disabled(off)
                 .on_select(|| push_tray(TrayAction::Previous)),
-            MenuItem::new("下一首")
+            MenuItem::new(tr("下一首", "Next"))
                 .disabled(off)
                 .on_select(|| push_tray(TrayAction::Next)),
             MenuItem::separator(),
-            MenuItem::new("显示 Zeo Player").on_select(|| push_tray(TrayAction::Show)),
-            MenuItem::new("退出 Zeo Player").on_select(|| push_tray(TrayAction::Quit)),
+            MenuItem::new(tr("显示 Zeo Player", "Show Zeo Player"))
+                .on_select(|| push_tray(TrayAction::Show)),
+            MenuItem::new(tr("退出 Zeo Player", "Quit Zeo Player"))
+                .on_select(|| push_tray(TrayAction::Quit)),
         ])
         .on_click(|_| push_tray(TrayAction::Toggle));
     if let Some(icon) = tray_icon(state, scale) {

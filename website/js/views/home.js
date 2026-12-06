@@ -5,6 +5,7 @@
  */
 
 import { HOME_STATS, formatTime } from "../data.js";
+import { t } from "../i18n.js";
 import { iconSvg } from "../icons.js";
 import {
   getTrack,
@@ -19,11 +20,11 @@ import { avatarPlaceholder, coverPlaceholder, qualityBadgeHtml } from "../compon
 
 function getGreetingInfo() {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour <= 10) return { title: "早上好", sub: "新的一天，从一首喜欢的歌开始" };
-  if (hour >= 11 && hour <= 13) return { title: "中午好", sub: "歇一会儿，听点轻松的" };
-  if (hour >= 14 && hour <= 17) return { title: "下午好", sub: "下午困倦的时候，来点提神的" };
-  if (hour >= 18 && hour <= 22) return { title: "晚上好", sub: "戴上耳机，让世界安静一会儿" };
-  return { title: "夜深了", sub: "适合听点慢的，别熬太晚" };
+  if (hour >= 5 && hour <= 10) return { title: t("demo.home.greetMorning"), sub: t("demo.home.greetMorningSub") };
+  if (hour >= 11 && hour <= 13) return { title: t("demo.home.greetNoon"), sub: t("demo.home.greetNoonSub") };
+  if (hour >= 14 && hour <= 17) return { title: t("demo.home.greetAfternoon"), sub: t("demo.home.greetAfternoonSub") };
+  if (hour >= 18 && hour <= 22) return { title: t("demo.home.greetEvening"), sub: t("demo.home.greetEveningSub") };
+  return { title: t("demo.home.greetNight"), sub: t("demo.home.greetNightSub") };
 }
 
 function getHotArtists() {
@@ -79,7 +80,7 @@ export function renderHomeView() {
         ${avatarPlaceholder()}
         <div class="z-media-card-meta z-center">
           <div class="z-media-card-title">${a.name}</div>
-          <div class="z-media-card-sub">${a.count} 首</div>
+          <div class="z-media-card-sub">${t("demo.home.artistTracks", { count: a.count })}</div>
         </div>
       </button>
     `)
@@ -100,7 +101,7 @@ export function renderHomeView() {
           </div>
           <div class="z-track-album">${t.album}</div>
           <div class="z-track-dur">${formatTime(t.duration)}</div>
-          <button type="button" class="z-icon-btn z-like-btn${t.liked ? " is-liked" : ""}" data-home-like="${t.id}" aria-label="喜欢">
+          <button type="button" class="z-icon-btn z-like-btn${t.liked ? " is-liked" : ""}" data-home-like="${t.id}" aria-label="${t("demo.home.likeAria")}">
             ${iconSvg(t.liked ? "heartFilled" : "heart", 14)}
           </button>
         </div>
@@ -118,15 +119,15 @@ export function renderHomeView() {
         <div class="z-home-metrics">
           <div class="z-metric">
             <div class="z-metric-val"><strong>${HOME_STATS.weekHours}</strong><span>h</span></div>
-            <div class="z-metric-lbl">本周时长</div>
+            <div class="z-metric-lbl">${t("demo.home.weekHoursLbl")}</div>
           </div>
           <div class="z-metric">
-            <div class="z-metric-val"><strong>${HOME_STATS.weekLikes}</strong><span>首</span></div>
-            <div class="z-metric-lbl">新增收藏</div>
+            <div class="z-metric-val"><strong>${HOME_STATS.weekLikes}</strong><span>${t("demo.home.weekLikesUnit")}</span></div>
+            <div class="z-metric-lbl">${t("demo.home.weekLikesLbl")}</div>
           </div>
           <div class="z-metric">
-            <div class="z-metric-val"><strong>${HOME_STATS.streakDays}</strong><span>天</span></div>
-            <div class="z-metric-lbl">连续收听</div>
+            <div class="z-metric-val"><strong>${HOME_STATS.streakDays}</strong><span>${t("demo.home.streakUnit")}</span></div>
+            <div class="z-metric-lbl">${t("demo.home.streakLbl")}</div>
           </div>
         </div>
       </div>
@@ -137,18 +138,18 @@ export function renderHomeView() {
             ${coverPlaceholder({ size: 164, radius: 12, className: "z-featured-cover" })}
           </div>
           <div class="z-featured-info">
-            <span class="z-featured-pill">本地曲库</span>
-            <h4 class="z-featured-title">随机翻到了「${firstFeatured.title}」</h4>
+            <span class="z-featured-pill">${t("demo.home.localLibrary")}</span>
+            <h4 class="z-featured-title">${t("demo.home.pickedTitle", { title: firstFeatured.title })}</h4>
             <div class="z-featured-actions">
               <button type="button" class="z-pill-btn z-pill-primary" data-home-action="play-featured">
                 ${iconSvg("play", 14)}
-                <span>立即播放</span>
+                <span>${t("demo.home.playNow")}</span>
               </button>
               <button type="button" class="z-pill-btn z-pill-secondary" data-home-action="queue-featured">
                 ${iconSvg("plus", 14)}
-                <span>添加到队列</span>
+                <span>${t("demo.home.addToQueue")}</span>
               </button>
-              <button type="button" class="z-icon-btn" data-home-action="reroll" title="换一批" aria-label="换一批">
+              <button type="button" class="z-icon-btn" data-home-action="reroll" title="${t("demo.home.reroll")}" aria-label="${t("demo.home.reroll")}">
                 ${iconSvg("shuffle", 15)}
               </button>
             </div>
@@ -157,23 +158,23 @@ export function renderHomeView() {
         </section>
 
         <section class="z-home-section">
-          <h4 class="z-section-heading">最近播放</h4>
+          <h4 class="z-section-heading">${t("demo.home.recentPlayed")}</h4>
           <div class="z-card-grid">${recentCards}</div>
         </section>
 
         <section class="z-home-section">
-          <h4 class="z-section-heading">热门艺术家</h4>
+          <h4 class="z-section-heading">${t("demo.home.hotArtists")}</h4>
           <div class="z-card-grid">${artistCards}</div>
         </section>
 
         <section class="z-home-section">
-          <h4 class="z-section-heading">新添加</h4>
+          <h4 class="z-section-heading">${t("demo.home.newAdded")}</h4>
           <div class="z-home-table">
             <div class="z-track-head z-home-track-head">
               <div class="z-th-cover"></div>
-              <div class="z-th-title">标题</div>
-              <div class="z-th-album">专辑</div>
-              <div class="z-th-dur">时长</div>
+              <div class="z-th-title">${t("demo.home.colTitle")}</div>
+              <div class="z-th-album">${t("demo.home.colAlbum")}</div>
+              <div class="z-th-dur">${t("demo.home.colDuration")}</div>
               <div class="z-th-like"></div>
             </div>
             ${newRows}
@@ -212,7 +213,7 @@ export function bindHomeEvents(container) {
       const list = state.tracks.filter((t) => t.artist === name).map((t) => t.id);
       if (list.length) {
         playTrack(list[0], list);
-        showToast(`正在播放 ${name} 的热门曲目`);
+        showToast(t("demo.home.toastPlayingArtist", { name }));
       }
       return;
     }
@@ -228,7 +229,7 @@ export function bindHomeEvents(container) {
           if (!merged.includes(id)) merged.push(id);
         });
         state.queueIds = merged;
-        showToast(`已将 ${state.featuredIds.length} 首随机推荐加入队列`);
+        showToast(t("demo.home.toastQueuedFeatured", { count: state.featuredIds.length }));
       } else if (act === "reroll") {
         rerollFeatured();
       }

@@ -208,7 +208,17 @@ impl Shell {
 
     /// 「在文件管理器中显示」的文字（访达 / 资源管理器）。
     pub fn reveal_label() -> String {
-        zeo_shell::REVEAL_LABEL.to_owned()
+        zeo_shell::reveal_label().to_owned()
+    }
+
+    /// 同步当前生效的界面语言到 Rust 层（`"en"` / `"zh-CN"`）。
+    pub fn sync_locale(locale: String) {
+        let lang = if locale.to_ascii_lowercase().starts_with("zh") {
+            zeo_types::prefs::Lang::ZhCn
+        } else {
+            zeo_types::prefs::Lang::En
+        };
+        zeo_types::prefs::sync_lang(lang);
     }
 
     /// 系统已安装的字体家族（去重、不分大小写排序，不含 `.` 开头的私有字体）。

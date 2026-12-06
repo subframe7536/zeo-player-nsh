@@ -16,7 +16,7 @@ async function start(size: { width: number; height: number }): Promise<App> {
         fresh: true,
         mute: true,
         roots: [".nsh/tmp/zeo-player-test-music"],
-        libraryJson: JSON.stringify({ min_duration_secs: 0, min_size_kb: 0, remember_frame: false, welcome_done: true }),
+        libraryJson: JSON.stringify({ language: "zh-cn", min_duration_secs: 0, min_size_kb: 0, remember_frame: false, welcome_done: true }),
       },
     },
   });
