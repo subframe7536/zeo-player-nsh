@@ -1,0 +1,82 @@
+// 侧栏标签（流派）列表（原 ui-view-browse 的 sidebar.rs）。
+import { computed, Scroll, Text, View } from "nsh";
+import { Browse } from "zeo-native";
+import { Icon } from "../../ui/icons/Icon";
+import { alpha, faint, fg, primary, sidebarFg } from "../../ui/theme";
+import { genreSel, libraryVersion, nav, navigate, setGenreSel } from "../../store";
+
+/** 侧栏标签（流派）单行。 */
+export function TagSidebarRow(props: { label: string; count: number; selected: boolean; onPress: () => void }) {
+  return (
+    <View
+      role="link"
+      accessibilityLabel={props.label}
+      accessibilityState={{ selected: props.selected }}
+      onPress={() => props.onPress()}
+      hoverStyle={{ backgroundColor: alpha(primary(), 0.08) }}
+      style={{
+        width: "100%",
+        height: 34,
+        flexDirection: "row",
+        alignItems: "center",
+        paddingLeft: 10,
+        paddingRight: 10,
+        gap: 10,
+        borderRadius: 8,
+        overflow: "hidden",
+        cursor: "pointer",
+        backgroundColor: props.selected ? alpha(primary(), 0.12) : undefined,
+      }}
+    >
+      <View style={{ width: 20, height: 20, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="tag" size={16} color={props.selected ? primary() : sidebarFg()} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text
+          style={{ numberOfLines: 1, fontSize: 14, lineHeight: 14, fontWeight: "500", color: props.selected ? fg() : sidebarFg() }}
+        >
+          {props.label}
+        </Text>
+        <Text class="tabular-nums" style={{ fontSize: 11, lineHeight: 11, color: faint() }}>
+          {String(props.count)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** 侧栏标签（流派）列表。 */
+export function TagsSidebarList() {
+  const groups = computed(() => {
+    libraryVersion();
+    return Browse.groups("genres");
+  });
+  return (
+    <Scroll style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: 10, paddingBottom: 8, gap: 2 }}>
+        <If
+          when={groups().length > 0}
+          else={
+            <Text style={{ fontSize: 12, lineHeight: 18, color: faint(), paddingHorizontal: 10, paddingVertical: 4 }}>
+              暂无标签
+            </Text>
+          }
+        >
+          <Each of={groups()} key={(g) => g.key}>
+            {(g) => (
+              <TagSidebarRow
+                label={g().title}
+                count={g().count}
+                selected={nav().page === "genres" && genreSel() === g().key}
+                onPress={() => {
+                  setGenreSel(g().key);
+                  navigate("genres");
+                }}
+              />
+            )}
+          </Each>
+        </If>
+      </View>
+    </Scroll>
+  );
+}

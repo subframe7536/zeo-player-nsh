@@ -10,7 +10,7 @@
 # Release。
 #
 # Cargo.toml 的版本常驻 0.0.0（pre-alpha 不维护）：应用版本以 nsh.json
-# 为准——产物文件名 / 更新清单 / 关于页（zeo_updater 的 app_version /
+# 为准——产物文件名 / 更新清单 / 关于页（nsh/updater 与 appInfo() 的版本 /
 # app_build）都读它。
 
 set -euo pipefail

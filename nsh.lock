@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "zeo-native",
+      "version": "0.0.0",
+      "path": "ext/zeo-native",
+      "module": "zeo-native"
+    }
+  ]
+}

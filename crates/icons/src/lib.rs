@@ -12,6 +12,6 @@ mod morph;
 mod render;
 
 pub use glyph::Icon;
-pub use logo::logo;
+pub use logo::{logo, logo_uri};
 pub use morph::{MORPH_STROKE, PAUSE_SHAPES, PLAY_SHAPES, play_pause, play_pause_svg};
 pub use render::{icon, icon_dyn, icon_uri};

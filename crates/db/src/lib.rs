@@ -6,6 +6,7 @@
 mod conn;
 mod history;
 mod meta;
+mod playlists;
 mod state;
 mod stats;
 #[cfg(test)]
@@ -14,5 +15,6 @@ mod tests;
 pub use conn::{flush, later, shrink_memory};
 pub use history::*;
 pub use meta::*;
+pub use playlists::*;
 pub use state::*;
 pub use stats::*;

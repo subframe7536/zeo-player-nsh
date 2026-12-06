@@ -5,7 +5,7 @@ use std::time::Duration;
 use rusqlite::Connection;
 
 /// 当前表结构版本（`PRAGMA user_version`）。改表时加一，并在 [`migrate`] 里迁移。
-pub(crate) const SCHEMA_VERSION: i32 = 11;
+pub(crate) const SCHEMA_VERSION: i32 = 12;
 
 pub(crate) const SCHEMA_V1: &str = "
 CREATE TABLE IF NOT EXISTS tracks (
@@ -56,7 +56,10 @@ pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
         let dir = zeo_types::config::data_dir();
         let _ = std::fs::create_dir_all(&dir);
         match open(&dir.join("zeo-player.db")) {
-            Ok(conn) => Some(Mutex::new(conn)),
+            Ok(conn) => {
+                crate::playlists::import_json_once(&conn, &dir.join("playlists.json"));
+                Some(Mutex::new(conn))
+            }
             Err(err) => {
                 eprintln!("zeo-player: 数据库打开失败: {err}");
                 None
@@ -193,6 +196,28 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(
             "CREATE INDEX IF NOT EXISTS likes_time ON likes(liked_at);
              CREATE INDEX IF NOT EXISTS added_time ON added(added_at DESC, path);",
+        )?;
+    }
+    if version < 12 {
+        // 歌单（原 playlists.json）：歌单表按侧栏顺序，手动歌单的曲目按加入
+        // 顺序；智能歌单的规则存 JSON 原文（上层的 `Rule` serde 形态）。
+        // 第一次打开时由 `playlists::import_json_once` 把老文件导进来。
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS playlists (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('manual','smart')),
+                favorite INTEGER NOT NULL DEFAULT 0,
+                position INTEGER NOT NULL,
+                rule TEXT
+            );
+            CREATE TABLE IF NOT EXISTS playlist_tracks (
+                playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                path TEXT NOT NULL,
+                PRIMARY KEY (playlist_id, position)
+            );
+            CREATE INDEX IF NOT EXISTS playlist_tracks_path ON playlist_tracks(path);",
         )?;
     }
     if version < SCHEMA_VERSION {

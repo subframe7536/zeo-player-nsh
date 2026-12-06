@@ -3,11 +3,14 @@
 #
 #   sh scripts/ci-scope.sh <base-ref> [head-ref]
 #
-# 输出两行（source 或写进 GITHUB_OUTPUT 都行）：
-#   TEST_PKGS="zeo-metadata zeo-db"   —— 有改动的 crate，`cargo test -p` 跑它
-#   CHECK_PKGS="zeo-engine zeo-ui …"  —— 传递依赖它的 crate，`cargo check` 防
-#                                        API 破坏（check 不产生代码，便宜）
-# 任一输出为 "FULL" 表示该跑全量（manifest / CI 本身改动、算不出 base 等）。
+# 输出三行（source 或写进 GITHUB_OUTPUT 都行）：
+#   TEST_PKGS="zeo-metadata zeo-db"      —— 有改动的 crate，`cargo test -p` 跑它
+#   CHECK_PKGS="zeo-engine zeo-native …" —— 传递依赖它的 crate，`cargo check` 防
+#                                           API 破坏（check 不产生代码，便宜）
+#   UI=1                                 —— 要跑 `nsh check .` + `nsh test`：TSX
+#                                           界面（App.tsx / src / tests）或它导入的
+#                                           `zeo-native`（及其依赖）有改动
+# TEST / CHECK 为 "FULL" 表示该跑全量（manifest / CI 本身改动、算不出 base 等）。
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -18,6 +21,7 @@ head="${2:-HEAD}"
 if ! git rev-parse --verify "$base" >/dev/null 2>&1; then
     echo "TEST_PKGS=FULL"
     echo "CHECK_PKGS=FULL"
+    echo "UI=1"
     exit 0
 fi
 
@@ -25,11 +29,13 @@ changed="$(git diff --name-only "$base" "$head")"
 [ -z "$changed" ] && {
     echo "TEST_PKGS="
     echo "CHECK_PKGS="
+    echo "UI="
     exit 0
 }
 
 pkgs=""
 full=""
+ui=""
 for f in $changed; do
     case "$f" in
         crates/*/src/* | crates/*/Cargo.toml)
@@ -37,8 +43,11 @@ for f in $changed; do
             d="${d%%/*}"
             pkgs="$pkgs zeo-$d"
             ;;
-        src/* | tests/* | nsh.json | theme.json | resources/*)
-            pkgs="$pkgs zeo-player"
+        ext/zeo-native/*)
+            pkgs="$pkgs zeo-native"
+            ;;
+        App.tsx | src/* | tests/* | nsh.json | theme.json | tsconfig.json | resources/*)
+            ui=1
             ;;
         # 工作区级文件影响所有 crate：全量（少数情况，不取巧）。
         Cargo.toml | Cargo.lock | .github/* | scripts/* | .cargo/*)
@@ -51,6 +60,7 @@ done
 if [ -n "$full" ]; then
     echo "TEST_PKGS=FULL"
     echo "CHECK_PKGS=FULL"
+    echo "UI=1"
     exit 0
 fi
 
@@ -58,6 +68,7 @@ pkgs="$(echo "$pkgs" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ *$//')"
 [ -z "$pkgs" ] && {
     echo "TEST_PKGS="
     echo "CHECK_PKGS="
+    echo "UI=$ui"
     exit 0
 }
 
@@ -103,5 +114,11 @@ for p in $all; do
     esac
 done
 
+# 界面导入 `zeo-native`：它（或它依赖的 crate）改了，界面测试也要跑。
+case " $all " in
+    *" zeo-native "*) ui=1 ;;
+esac
+
 echo "TEST_PKGS=$pkgs"
 echo "CHECK_PKGS=$(echo "$check" | sed 's/^ *//')"
+echo "UI=$ui"

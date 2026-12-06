@@ -3,8 +3,6 @@
   "id": "dev.subf.zeo-player",
   "version": "0.0.12",
   "build": 12,
-  "rust": ".",
-  "root": "App",
   "theme": "theme.json",
   "appearance": "system",
   "singleInstance": true,
@@ -13,6 +11,24 @@
     "windows": "resources/icon-windows.png"
   },
   "updater": {
-    "github": "subframe7536/zeo-player-nsh"
+    "github": "subframe7536/zeo-player-nsh",
+    "publicKey": "FngRkKBSrcDtcql94QaMpQTfWs476GcRGBru4u4edwM=",
+    "packages": {
+      "roots": [
+        "wcsMguHt5zCKn6rZotWypmjF6H4fLrJBOuSFi2XQol0="
+      ]
+    }
+  },
+  "watch": {
+    "ignore": [
+      "website",
+      "resources",
+      "scripts"
+    ]
+  },
+  "dependencies": {
+    "zeo-native": {
+      "path": "ext/zeo-native"
+    }
   }
 }

@@ -52,7 +52,7 @@ else
 fi
 
 echo "==> cargo update（版本变化要重写 lock；别的 pin 太旧时按需级联）"
-if ! cargo update -p nsh-core -p nsh-base -p nsh-engine -p nsh-testing -p nsh-updater -p nsh-macros; then
+if ! cargo update -p nsh-core -p nsh-base -p nsh-macros; then
   cargo update
 fi
 

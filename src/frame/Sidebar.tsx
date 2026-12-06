@@ -1,0 +1,300 @@
+// 侧栏：搜索框、曲库导航、歌单 / 标签 / 文件夹区、设置入口（原 ui-frame 的
+// sidebar.rs）。栏宽固定 `SIDEBAR`，不随窗口宽度收缩；点击搜索框直接打开命令面板。
+import { effect, platform, Text, untracked, View } from "nsh";
+import { NavRow } from "../ui/components/NavRow";
+import { TagsSidebarList } from "../views/browse/TagsSidebar";
+import { AddFolderButton, TreeSidebarList } from "../views/folders/Folders";
+import { AddPlaylistButton, PlaylistsSidebarList } from "../views/playlists/Playlists";
+import { SelectWithTrigger, type SelectOption } from "../ui/components/Form";
+import { Icon, type IconName } from "../ui/icons/Icon";
+import {
+  alpha,
+  bg,
+  border,
+  faint,
+  primary,
+  sidebar,
+  SIDEBAR,
+  sidebarBorder,
+  topInset,
+} from "../ui/theme";
+import {
+  nav,
+  navigate,
+  type Page,
+  playlists,
+  progress,
+  scan,
+  setSearchOpen,
+  setSettingsOpen,
+  setSidebarSection,
+  settingsOpen,
+  sidebarSection,
+} from "../store";
+import type { SidebarSection } from "../store/library";
+
+const LIBRARY: [Page, string, IconName][] = [
+  ["home", "首页", "home"],
+  ["library", "音乐库", "note"],
+  ["artists", "艺术家", "mic"],
+  ["albums", "专辑", "disc"],
+  ["metadata", "元数据", "edit"],
+];
+
+/** 搜索框的高度。 */
+const SEARCH_H = 28;
+
+const SECTION_LABEL: Record<SidebarSection, string> = { playlists: "歌单", tags: "标签", folders: "文件夹" };
+
+export function Sidebar() {
+  return (
+    <View
+      class="transition-colors duration-300"
+      style={{
+        width: SIDEBAR,
+        flexShrink: 0,
+        overflow: "hidden",
+        backgroundColor: sidebar(),
+        borderRightWidth: 1,
+        borderRightColor: sidebarBorder(),
+      }}
+    >
+      {/* 顶部让给标题栏（侧栏底色一直铺到窗口顶边，交通灯落在上面）。 */}
+      <View style={{ height: topInset(), flexShrink: 0 }} />
+      <Body />
+    </View>
+  );
+}
+
+function Body() {
+  const shortcutHint = platform.os === "macos" ? "⌘K" : "Ctrl K";
+  return (
+    <View style={{ flex: 1, minHeight: 0 }}>
+      {/* 搜索区：输入框外观的按钮（提示词与快捷键提示）；点击直接打开命令面板。 */}
+      <View style={{ paddingHorizontal: 10, height: SEARCH_H, overflow: "hidden" }}>
+        <View
+          role="button"
+          accessibilityLabel="搜索"
+          onPress={() => setSearchOpen(true)}
+          style={{
+            width: "100%",
+            height: SEARCH_H,
+            flexDirection: "row",
+            alignItems: "center",
+            borderRadius: SEARCH_H / 2,
+            cursor: "pointer",
+            borderWidth: 1,
+            borderColor: border(),
+            backgroundColor: bg(),
+          }}
+          hoverStyle={{ backgroundColor: alpha(primary(), 0.06), borderColor: alpha(primary(), 0.3) }}
+          activeStyle={{ opacity: 0.7 }}
+        >
+          <View style={{ width: 28, height: "100%", alignItems: "center", justifyContent: "center" }}>
+            <Icon name="search" size={14} color={faint()} />
+          </View>
+          <View
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: "100%",
+              flexDirection: "row",
+              alignItems: "center",
+              paddingRight: 8,
+              gap: 6,
+              overflow: "hidden",
+            }}
+          >
+            <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: faint() }}>
+              搜索...
+            </Text>
+            <Text
+              style={{
+                flexShrink: 0,
+                fontSize: 10,
+                lineHeight: 10,
+                fontWeight: "500",
+                color: faint(),
+                paddingHorizontal: 5,
+                paddingVertical: 2,
+                borderRadius: 4,
+                borderWidth: 1,
+                borderColor: alpha(border(), 0.5),
+              }}
+            >
+              {shortcutHint}
+            </Text>
+          </View>
+        </View>
+      </View>
+      <View style={{ paddingHorizontal: 10, gap: 2 }}>
+        <View style={{ height: 33 }}>
+          <Text
+            style={{
+              fontSize: 11,
+              lineHeight: 11,
+              fontWeight: "600",
+              letterSpacing: 0.6,
+              color: faint(),
+              paddingHorizontal: 10,
+              paddingTop: 16,
+              paddingBottom: 6,
+            }}
+          >
+            曲库
+          </Text>
+        </View>
+        {LIBRARY.map(([target, label, glyph]) => (
+          <NavRow
+            glyph={glyph}
+            label={label}
+            selected={nav().page === target}
+            onPress={() => {
+              setSearchOpen(false);
+              navigate(target);
+            }}
+          />
+        ))}
+      </View>
+      <LowerSection />
+      {/* 底部设置入口：上方加一条分隔线与更多顶部留白，和上面的列表区分开。 */}
+      <View
+        style={{
+          paddingHorizontal: 10,
+          paddingTop: 12,
+          paddingBottom: 12,
+          borderTopWidth: 1,
+          borderTopColor: sidebarBorder(),
+        }}
+      >
+        <NavRow glyph="settings" label="设置" selected={settingsOpen()} onPress={() => setSettingsOpen(true)} />
+      </View>
+    </View>
+  );
+}
+
+function RescanButton() {
+  const scanning = () => progress().scanning;
+  return (
+    <View
+      role="button"
+      accessibilityLabel="重新扫描"
+      desktop={{ windowDrag: false }}
+      onPress={() => {
+        if (!scanning()) scan();
+      }}
+      style={{
+        width: 22,
+        height: 22,
+        borderRadius: 6,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: scanning() ? 0.4 : 1,
+      }}
+      hoverStyle={scanning() ? undefined : { backgroundColor: alpha(primary(), 0.08) }}
+      activeStyle={scanning() ? undefined : { opacity: 0.6 }}
+    >
+      <Icon name="refresh" size={14} color={faint()} />
+    </View>
+  );
+}
+
+function LowerSection() {
+  // 主视图变化时自动联动侧栏下半部。
+  effect(() => {
+    const page = nav().page;
+    untracked(() => {
+      if (page === "folders") setSidebarSection("folders");
+      else if (page === "genres") setSidebarSection("tags");
+      else if (page === "playlist") setSidebarSection("playlists");
+    });
+  });
+
+  const options: SelectOption[] = [
+    {
+      label: "歌单",
+      pick: () => {
+        setSidebarSection("playlists");
+        const page = untracked(nav).page;
+        if (page === "folders" || page === "genres") {
+          const first = untracked(playlists)[0];
+          if (first) navigate("playlist", first.id);
+        }
+      },
+    },
+    {
+      label: "标签",
+      pick: () => {
+        setSidebarSection("tags");
+        navigate("genres");
+      },
+    },
+    {
+      label: "文件夹",
+      pick: () => {
+        setSidebarSection("folders");
+        navigate("folders");
+      },
+    },
+  ];
+
+  const trigger = (
+    <View
+      role="button"
+      accessibilityLabel="切换视图"
+      style={{
+        width: 116,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingTop: 16,
+        paddingBottom: 6,
+        cursor: "pointer",
+      }}
+    >
+      <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", letterSpacing: 0.6, color: faint() }}>
+        {SECTION_LABEL[sidebarSection()]}
+      </Text>
+      <Icon name="chevronDown" size={10} color={faint()} />
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, minHeight: 0 }}>
+      {/* 小标题行：左侧是视图切换，右侧是该视图的快捷操作（新建歌单 / 重新扫描 +
+          添加文件夹）。 */}
+      <View style={{ height: 33, flexDirection: "row", alignItems: "center", paddingHorizontal: 10 }}>
+        <View style={{ flex: 1 }}>
+          <SelectWithTrigger
+            current={SECTION_LABEL[sidebarSection()]}
+            label="切换视图"
+            options={options}
+            width={116}
+            trigger={trigger}
+          />
+        </View>
+        <View style={{ paddingTop: 10 }}>
+          <If when={sidebarSection() === "playlists"}>
+            <AddPlaylistButton />
+          </If>
+          <If when={sidebarSection() === "folders"}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <RescanButton />
+              <AddFolderButton />
+            </View>
+          </If>
+        </View>
+      </View>
+      <If when={sidebarSection() === "tags"}>
+        <TagsSidebarList />
+      </If>
+      <If when={sidebarSection() === "playlists"}>
+        <PlaylistsSidebarList />
+      </If>
+      <If when={sidebarSection() === "folders"}>
+        <TreeSidebarList />
+      </If>
+    </View>
+  );
+}

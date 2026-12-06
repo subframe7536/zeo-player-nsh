@@ -560,3 +560,71 @@ fn flush_waits_for_queued_jobs() {
     assert!(crate::flush(std::time::Duration::from_secs(2)));
     assert!(done.load(Ordering::SeqCst));
 }
+
+// --- 歌单 ---------------------------------------------------------------------
+
+fn playlist_db() -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    migrate(&conn).unwrap();
+    conn
+}
+
+const PLAYLISTS_JSON: &str = r#"{"playlists":[
+  {"id":3,"name":"我喜欢","kind":"manual","tracks":["/m/b.flac","/m/a.flac"],"favorite":true},
+  {"id":1,"name":"手动","kind":"manual","tracks":["/m/x/1.mp3","/m/x/2.mp3","/m/y.mp3"]},
+  {"id":7,"name":"智能","kind":"smart","rule":{"match_all":false,"conditions":[{"field":"bit_rate","op":"greater","value":"256"}],"sort":"year_desc","limit":25}}
+]}"#;
+
+#[test]
+fn playlists_json_imports_once_and_round_trips() {
+    let dir = std::env::temp_dir().join(format!("zeo-db-pl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("playlists.json");
+    std::fs::write(&file, PLAYLISTS_JSON).unwrap();
+    let conn = playlist_db();
+    assert!(crate::playlists::import_json_once(&conn, &file));
+    assert!(!file.exists(), "导入后改名");
+    assert!(dir.join("playlists.json.bak").exists());
+    let lists = crate::playlists::load(&conn).unwrap();
+    assert_eq!(
+        lists.iter().map(|l| l.id).collect::<Vec<_>>(),
+        vec![3, 1, 7],
+        "保持文件顺序"
+    );
+    assert!(lists[0].favorite && !lists[0].smart);
+    assert_eq!(lists[0].tracks, vec!["/m/b.flac", "/m/a.flac"]);
+    assert_eq!(lists[1].tracks.len(), 3);
+    let rule: serde_json::Value = serde_json::from_str(lists[2].rule.as_deref().unwrap()).unwrap();
+    assert_eq!(rule["sort"], "year_desc");
+    assert_eq!(rule["limit"], 25);
+    assert!(lists[2].tracks.is_empty());
+    // 再来一次：表不空，不再导入（.bak 也不会被当成源）。
+    std::fs::write(&file, PLAYLISTS_JSON).unwrap();
+    assert!(!crate::playlists::import_json_once(&conn, &file));
+    assert!(file.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn corrupt_playlists_json_is_left_alone() {
+    let dir = std::env::temp_dir().join(format!("zeo-db-pl-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("playlists.json");
+    std::fs::write(&file, "{not json").unwrap();
+    let conn = playlist_db();
+    assert!(!crate::playlists::import_json_once(&conn, &file));
+    assert!(file.exists(), "坏文件原样留着");
+    assert!(crate::playlists::load(&conn).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn playlist_rows_replace_and_parse() {
+    let lists = crate::playlists::parse_json(PLAYLISTS_JSON.as_bytes()).unwrap();
+    let mut conn = playlist_db();
+    crate::playlists::replace_in(&mut conn, &lists).unwrap();
+    assert_eq!(crate::playlists::load(&conn).unwrap(), lists);
+    assert!(crate::playlists::parse_json(br#"{"playlists":[{"id":1}]}"#).is_none());
+}

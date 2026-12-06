@@ -1,0 +1,742 @@
+// 全屏播放（原 ui-now-playing）：模糊封面铺底、整体压暗；左半区居中一列——封面、曲名
+// 与「更多」、艺术家 / 专辑、标签、细波形进度与音频信息、线框控制按钮、音量；右半区
+// 居中的歌词（`LyricsScroller`，Rust）。没有歌词时不显示歌词区，左列在整页居中。
+import {
+  Clipboard,
+  computed,
+  createAnimatedValue,
+  effect,
+  Easing,
+  Image,
+  keymap,
+  platform,
+  reduceMotion,
+  signal,
+  Text,
+  untracked,
+  View,
+  windowSize,
+} from "nsh";
+import { Menu, Popover } from "nsh/base";
+import { Library, LyricsScroller, Player, Shell, WaveBars } from "zeo-native";
+import { ALL_ACTIONS, inFullPlayer, isHold } from "../../keybinds";
+import { ArtistLinks } from "../../ui/components/ArtistLinks";
+import { IconButton, OnDarkButton, RADIUS_MD } from "../../ui/components/Button";
+import { Scrub, Slider, SliderStyle } from "../../ui/components/Slider";
+import { Icon, type IconName } from "../../ui/icons/Icon";
+import { PlayPause } from "../../ui/icons/PlayPause";
+import { blackA, border, controlsRight, fg, input, likeRed, mutedFg, popover, topInset, whiteA } from "../../ui/theme";
+import {
+  artwork,
+  config,
+  conflicted,
+  currentLiked,
+  currentLyrics,
+  currentMeta,
+  currentPath,
+  cycleLoopMode,
+  effectiveLyricsOffset,
+  formatTime,
+  fullCoveredTs,
+  fullScreen,
+  keybinds,
+  keysSuspended,
+  lyricsOffset,
+  nudgeLyricsOffset,
+  openEditInfo,
+  playback,
+  progressFraction,
+  reveal,
+  runKeybind,
+  seekPreview,
+  seekTo,
+  setFullScreen,
+  setLyricsOffset,
+  setVolume,
+  setVolumeLive,
+  shownPlaying,
+  shownTime,
+  toggle,
+  toggleLikeCurrent,
+  toggleMute,
+  volume,
+} from "../../store";
+import { AddToSubmenu, Item, popupStyle, Separator } from "../base/TrackMenu";
+
+/** 打开：淡入并从下方滑入，先快后慢。 */
+const IN_MS = 380;
+const IN_EASE = Easing.bezier(0.22, 1.0, 0.36, 1.0);
+/** 收起：淡出并向下滑出，先慢后快，比打开短。 */
+const OUT_MS = 240;
+const OUT_EASE = Easing.bezier(0.4, 0.0, 1.0, 1.0);
+/** 开合时滑动的距离（点）。 */
+const SHEET_SLIDE = 56;
+/** 切歌滑入距离。 */
+const SLIDE = 36;
+/** 左列宽度（= 封面边长）的上限。 */
+const COLUMN = 326;
+/** 歌词区上下的留白。 */
+const LYRICS_BOTTOM = 32;
+/** 偏移栏占位宽度。 */
+const RAIL_W = 48;
+/** 数值格宽度。 */
+const TRIGGER_W = 34;
+
+/** 是否显示歌词区：没在播放或这首没有歌词时不显示。歌词载入前保持上一首的结果。 */
+function useLyricsShown() {
+  const decide = (): boolean | null => {
+    if (playback().path == null) return false;
+    const l = currentLyrics();
+    return l == null ? null : l.lines > 0;
+  };
+  const shown = signal(untracked(decide) ?? true);
+  effect(() => {
+    const next = decide();
+    if (next != null && next !== untracked(shown)) shown.set(next);
+  });
+  return shown;
+}
+
+/** 全屏播放的宿主：按 `fullScreen` 淡入 / 淡出；淡入结束才算盖住窗口。 */
+export function FullPlayerHost() {
+  const open = signal(false);
+  let closing = false;
+  const fade = createAnimatedValue(0);
+  const doOpen = () => {
+    if (untracked(open) && !closing) return;
+    closing = false;
+    open.set(true);
+    reveal.update((r) => r + 1);
+    if (untracked(reduceMotion)) {
+      fade.set(1);
+      fullCoveredTs.set(true);
+      return;
+    }
+    void fade.timing(1, { duration: IN_MS, easing: IN_EASE }).then((done) => {
+      if (done.finished && untracked(open) && !closing) fullCoveredTs.set(true);
+    });
+  };
+  const doClose = () => {
+    if (!untracked(open) || closing) return;
+    fullCoveredTs.set(false);
+    closing = true;
+    if (untracked(reduceMotion)) {
+      fade.set(0);
+      closing = false;
+      open.set(false);
+      return;
+    }
+    void fade.timing(0, { duration: OUT_MS, easing: OUT_EASE }).then((done) => {
+      if (done.finished && closing) {
+        closing = false;
+        open.set(false);
+      }
+    });
+  };
+  effect(() => (fullScreen() ? untracked(doOpen) : untracked(doClose)));
+  return (
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "box-none" }}>
+      <If when={open()}>
+        <FullPlayer fade={fade} onClose={() => setFullScreen(false)} />
+      </If>
+    </View>
+  );
+}
+
+type Animated = ReturnType<typeof createAnimatedValue>;
+
+/** 切歌过渡：内容淡入并从切歌方向滑入，背景的模糊封面慢一些交叉淡入；等新封面就绪
+ * 再换背景（新图在上层淡入，旧图留在下层垫底）。 */
+function useSwap() {
+  const content = createAnimatedValue(1);
+  const shift = createAnimatedValue(0);
+  const lyricsShift = createAnimatedValue(0);
+  const backdrop = createAnimatedValue(1);
+  const underAlpha = createAnimatedValue(1);
+  const top = signal<string | null>(untracked(artwork) ?? null);
+  const under = signal<string | null>(null);
+  let gen = 0;
+  effect(() => {
+    const p = playback();
+    const ready = p.coversReady || p.error != null;
+    const next = artwork() ?? null;
+    untracked(() => {
+      const current = top();
+      if (!ready || current === next) return;
+      const my = ++gen;
+      top.set(next);
+      if (reduceMotion()) {
+        under.set(null);
+        underAlpha.set(0);
+        backdrop.set(1);
+        return;
+      }
+      under.set(current);
+      if (next != null) {
+        underAlpha.set(1);
+        backdrop.set(0);
+        void backdrop.timing(1, { duration: 700, easing: "easeOut" });
+      } else {
+        void underAlpha.timing(0, { duration: 700, easing: "easeOut" });
+      }
+      setTimeout(() => {
+        if (gen === my) {
+          under.set(null);
+          underAlpha.set(0);
+        }
+      }, 750);
+    });
+  });
+  let previous: [string | null, number] | null = null;
+  effect(() => {
+    const now: [string | null, number] = [playback().path ?? null, playback().index];
+    untracked(() => {
+      const before = previous;
+      previous = now;
+      // 打开全屏时不动画；只在曲目真的换了时动画。
+      if (before == null || before[0] === now[0] || now[0] == null || reduceMotion()) return;
+      const dir = now[1] < before[1] ? -1 : 1;
+      const ease = Easing.bezier(0.22, 1.0, 0.36, 1.0);
+      content.set(0);
+      shift.set(dir * SLIDE);
+      lyricsShift.set(dir * SLIDE * 0.6);
+      void content.timing(1, { duration: 320, easing: "easeOut" });
+      void shift.timing(0, { duration: 420, easing: ease });
+      void lyricsShift.timing(0, { duration: 480, easing: ease });
+    });
+  });
+  return { content, shift, lyricsShift, backdrop, underAlpha, top, under };
+}
+
+/** 全屏播放页（`fade` 为 0→1 的开合进度，同时驱动透明度与上下滑动）。 */
+function FullPlayer(props: { fade: Animated; onClose: () => void }) {
+  // 键位可自定义（「全屏播放中」组）：换绑时全撤重绑；`full_close` 收起，其余走 `runKeybind`。
+  effect(() => {
+    if (keysSuspended()) return;
+    const map = keybinds();
+    const bad = conflicted();
+    const offs: (() => void)[] = [];
+    for (const action of ALL_ACTIONS) {
+      if (!inFullPlayer(action)) continue;
+      const key = map.get(action) ?? "";
+      if (key === "" || bad.has(action)) continue;
+      try {
+        offs.push(
+          keymap.bind(
+            key,
+            () => (action === "full_close" ? props.onClose() : runKeybind(action)),
+            isHold(action) ? { repeat: true } : undefined,
+          ),
+        );
+      } catch {
+        // 平台保留键：绑不上就不绑。
+      }
+    }
+    return () => offs.forEach((off) => off());
+  });
+  const swap = useSwap();
+  const lyricsShown = useLyricsShown();
+  // 背景模糊：macOS 烘在图片上（容器滤镜不画），Windows 挂在容器上。
+  const win = platform.os === "windows";
+  const layer = (src: () => string | null, alpha: Animated) => (
+    <View
+      style={{
+        position: "absolute",
+        top: -40,
+        right: -40,
+        bottom: -40,
+        left: -40,
+        opacity: alpha,
+        filter: win ? "blur(32px)" : undefined,
+      }}
+    >
+      <If when={src() != null}>
+        <Image
+          src={src() ?? ""}
+          blurRadius={win ? undefined : 32}
+          style={{ position: "absolute", top: -40, right: -40, bottom: -40, left: -40, objectFit: "cover", opacity: 0.9 }}
+        />
+      </If>
+    </View>
+  );
+  return (
+    <View
+      testID="now-playing"
+      style={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 50,
+        overflow: "hidden",
+        opacity: props.fade,
+        transform: [{ translateY: props.fade.interpolate({ inputRange: [0, 1], outputRange: [SHEET_SLIDE, 0] }) }],
+      }}
+    >
+      <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "#2a2a2c" }}>
+        {layer(swap.under, swap.underAlpha)}
+        {layer(swap.top, swap.backdrop)}
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: blackA(0.5) }} />
+      </View>
+      <View style={{ flex: 1, flexDirection: "row" }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
+          <LeftColumn swap={swap} lyricsShown={lyricsShown} />
+        </View>
+        <If when={lyricsShown()}>
+          <View style={{ flex: 1, alignItems: "center", paddingLeft: 16, paddingRight: 0, paddingTop: topInset(), paddingBottom: LYRICS_BOTTOM }}>
+            <LyricsColumn swap={swap} />
+          </View>
+        </If>
+      </View>
+      <View desktop={{ windowDrag: true }} style={{ position: "absolute", top: 0, left: 0, right: 0, height: topInset() }} />
+      {/* 收起按钮在标题栏这一行里垂直居中、靠右（Windows 上紧挨窗口按钮左边）。 */}
+      <View desktop={{ windowDrag: false }} style={{ position: "absolute", top: (topInset() - 32) / 2, right: controlsRight() + 8 }}>
+        <OnDarkButton side={32} accessibilityLabel="收起" tip="收起" onPress={props.onClose}>
+          <Icon name="chevronDown" size={18} color={whiteA(0.7)} />
+        </OnDarkButton>
+      </View>
+    </View>
+  );
+}
+
+/** 左列宽度跟着窗口走：有歌词时左右分半，窗口矮封面也跟着缩。 */
+function columnSize(lyricsShown: () => boolean): number {
+  const share = lyricsShown() ? windowSize().width / 2 : windowSize().width;
+  return Math.min(Math.max(Math.min(share - 72, windowSize().height - 380), 140), COLUMN);
+}
+
+/** 进度条下方的小字：24-bit / 96kHz / 2304kbps / Stereo。 */
+function audioLine(): string {
+  const m = currentMeta();
+  if (!m) return "";
+  const parts: string[] = [];
+  if (m.bitDepth != null && m.bitDepth > 0) parts.push(`${m.bitDepth}-bit`);
+  if (m.sampleRate != null) {
+    const khz = m.sampleRate / 1000;
+    parts.push(Number.isInteger(khz) ? `${khz}kHz` : `${khz.toFixed(1)}kHz`);
+  }
+  if (m.bitRate != null) parts.push(`${m.bitRate}kbps`);
+  if (m.channels === 1) parts.push("Mono");
+  else if (m.channels === 2) parts.push("Stereo");
+  else if (m.channels != null && m.channels > 2) parts.push(`${m.channels}ch`);
+  return parts.join(" / ");
+}
+
+/** 流派按设置里的分隔符拆开、去空去重（同标签页）。 */
+function splitGenres(raw: string[], separators: string[]): string[] {
+  const out: string[] = [];
+  for (const value of raw) {
+    let parts = [value];
+    for (const sep of separators) if (sep !== "") parts = parts.flatMap((p) => p.split(sep));
+    for (const part of parts.map((p) => p.trim())) if (part !== "" && !out.includes(part)) out.push(part);
+  }
+  return out;
+}
+
+/** 标签行：品质、年份、流派（按设置的分隔符拆开，最多 3 个）、编码。 */
+function tagList(): [string, boolean][] {
+  const m = currentMeta();
+  if (!m) return [];
+  const out: [string, boolean][] = [];
+  if (m.qualityTag) out.push([m.qualityTag, true]);
+  if (m.year != null) out.push([String(m.year), false]);
+  for (const g of splitGenres(m.genres, config().genre_separators).slice(0, 3)) out.push([g, false]);
+  if (m.codec) out.push([m.codec, false]);
+  return out;
+}
+
+function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () => boolean }) {
+  const size = () => columnSize(props.lyricsShown);
+  const artistNames = computed(() => Library.splitArtists(playback().artist));
+  const skip = (glyph: IconName, label: string, press: () => void) => (
+    <OnDarkButton side={44} accessibilityLabel={label} tip={label} onPress={press}>
+      <Icon name={glyph} size={18} color={whiteA(0.85)} />
+    </OnDarkButton>
+  );
+  const modeIcon = (): IconName =>
+    playback().loopMode === "single" ? "repeatOne" : playback().loopMode === "random" ? "shuffle" : "repeat";
+  return (
+    <View style={{ width: size(), flexShrink: 0 }}>
+      {/* 换曲时封面与曲目信息一起淡入、从切歌方向滑入；进度与控制不动。 */}
+      <View style={{ opacity: props.swap.content, transform: [{ translateX: props.swap.shift }] }}>
+        <View
+          class="shadow-xl"
+          style={{
+            width: size(),
+            height: size(),
+            borderRadius: 10,
+            overflow: "hidden",
+            backgroundColor: whiteA(0.08),
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name="note" size={96} color={whiteA(0.3)} />
+          <If when={artwork() != null}>
+            <Image src={artwork() ?? ""} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, objectFit: "cover" }} />
+          </If>
+        </View>
+        <View style={{ height: 24 }} />
+        <View style={{ height: 28, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ flex: 1, numberOfLines: 1, fontSize: 20, lineHeight: 20, fontWeight: "600", color: whiteA(0.95) }}>
+            {playback().title === "" ? "Zeo Player" : playback().title}
+          </Text>
+          <MoreMenu />
+        </View>
+        <View style={{ gap: 6, paddingTop: 14 }}>
+          <View style={{ height: 18, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Icon name="person" size={13} color={whiteA(0.6)} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <ArtistLinks artists={artistNames()} size={13} color={whiteA(0.7)} hoverColor={whiteA(0.95)} />
+            </View>
+          </View>
+          <View style={{ height: 18, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Icon name="disc" size={13} color={whiteA(0.6)} />
+            <Text style={{ flex: 1, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: whiteA(0.7) }}>{playback().album}</Text>
+          </View>
+        </View>
+        {/* 标签只占一行（多了裁掉），没有标签时也留出这一行：进度条位置不跳动。 */}
+        <View style={{ marginTop: 14, height: 20, overflow: "hidden" }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {tagList().map(([label, strong]) => (
+              <View
+                style={{
+                  height: 20,
+                  paddingHorizontal: 7,
+                  justifyContent: "center",
+                  borderRadius: 4,
+                  backgroundColor: strong ? "#7fae8a73" : whiteA(0.14),
+                }}
+              >
+                <Text style={{ numberOfLines: 1, fontSize: 11, lineHeight: 11, fontWeight: "500", color: whiteA(0.85) }}>
+                  {label}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+      <View style={{ paddingTop: 28 }}>
+        <WaveformSeek />
+      </View>
+      <View style={{ paddingTop: 20 }}>
+        {/* 两侧是循环模式与喜欢（最小），中间是上一首 / 播放 / 下一首，播放键最大。 */}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18 }}>
+          <OnDarkButton side={36} accessibilityLabel="循环模式（顺序 / 单曲 / 随机）" tip="循环模式" onPress={cycleLoopMode}>
+            <Icon name={modeIcon()} size={16} color={whiteA(0.85)} />
+          </OnDarkButton>
+          {skip("prevLine", "上一首", () => Player.prev())}
+          <OnDarkButton
+            side={56}
+            accessibilityLabel="播放/暂停"
+            class="transition-transform duration-[120ms] active:scale-[0.92]"
+            onPress={toggle}
+          >
+            <PlayPause size={34} playing={shownPlaying()} color={whiteA(0.95)} />
+          </OnDarkButton>
+          {skip("nextLine", "下一首", () => Player.next())}
+          <OnDarkButton side={36} accessibilityLabel="喜欢" tip="喜欢" onPress={toggleLikeCurrent}>
+            <Icon name={currentLiked() ? "heartFilled" : "heart"} size={16} color={likeRed()} />
+          </OnDarkButton>
+        </View>
+      </View>
+      <View style={{ paddingTop: 18 }}>
+        <VolumeRow />
+      </View>
+    </View>
+  );
+}
+
+/** 进度区：开着「波形进度条」时是波形（Rust `WaveBars`），关掉时是普通细轨；下方已播
+ * 时间、音频信息、总时长。 */
+function WaveformSeek() {
+  const duration = () => playback().duration;
+  const small = { fontSize: 12, lineHeight: 12, color: whiteA(0.75) } as const;
+  return (
+    <View style={{ width: "100%", height: 26 + 26, gap: 10 }}>
+      <If
+        when={config().waveform_progress}
+        else={
+          <View style={{ width: "100%", height: 26, justifyContent: "center" }}>
+            <Slider
+              look={SliderStyle.HORIZONTAL}
+              label="播放进度"
+              fraction={progressFraction()}
+              track={whiteA(0.2)}
+              fill={whiteA(0.9)}
+              thumb={whiteA(1)}
+              onMove={(f) => seekPreview.set(f * untracked(duration))}
+              onRelease={(f) => seekTo(f * untracked(duration))}
+              style={{ width: "100%" }}
+            />
+          </View>
+        }
+      >
+        <Scrub
+          vertical={false}
+          label="播放进度"
+          fraction={progressFraction()}
+          onMove={(f) => seekPreview.set(f * untracked(duration))}
+          onRelease={(f) => seekTo(f * untracked(duration))}
+          style={{ width: "100%", height: 26 }}
+        >
+          <WaveBars path={currentPath() ?? undefined} fraction={progressFraction()} style={{ width: "100%", height: 26 }} />
+        </Scrub>
+      </If>
+      <View style={{ height: 16, flexDirection: "row", alignItems: "center" }}>
+        <Text class="tabular-nums" style={{ ...small, width: 48 }}>
+          {formatTime(shownTime())}
+        </Text>
+        <Text style={{ flex: 1, textAlign: "center", numberOfLines: 1, fontSize: 10.5, lineHeight: 10.5, color: whiteA(0.45) }}>
+          {audioLine()}
+        </Text>
+        <Text class="tabular-nums" style={{ ...small, width: 48, textAlign: "right" }}>
+          {formatTime(duration())}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** 音量行：静音钮 + 滑条 + 百分比（拖动中图标与百分比跟手，抬起再提交）。 */
+function VolumeRow() {
+  const live = signal<number | null>(null);
+  const shown = () => live() ?? volume();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <OnDarkButton side={28} accessibilityLabel="静音" tip="静音" onPress={toggleMute}>
+        <Icon name={shown() <= 0 ? "mute" : "volume"} size={15} color={whiteA(0.7)} />
+      </OnDarkButton>
+      <Slider
+        look={SliderStyle.HORIZONTAL}
+        label="音量"
+        fraction={volume()}
+        track={whiteA(0.2)}
+        fill={whiteA(0.9)}
+        thumb={whiteA(1)}
+        onMove={(f) => {
+          live.set(f);
+          setVolumeLive(f);
+        }}
+        onRelease={(f) => {
+          setVolume(f);
+          live.set(null);
+        }}
+        style={{ flex: 1 }}
+      />
+      <Text class="tabular-nums" style={{ width: 26, textAlign: "right", fontSize: 11, lineHeight: 11, color: whiteA(0.55) }}>
+        {String(Math.round(shown() * 100))}
+      </Text>
+    </View>
+  );
+}
+
+/** 「⋯」：添加到歌单、编辑元数据、在访达中显示、拷贝文件路径。 */
+function MoreMenu() {
+  const path = () => untracked(currentPath);
+  return (
+    <Menu
+      offset={4}
+      popupClass="shadow-lg"
+      popupStyle={popupStyle(200, 2000)}
+      trigger={
+        <View
+          role="button"
+          accessibilityLabel="更多"
+          hoverStyle={{ backgroundColor: whiteA(0.1) }}
+          activeStyle={{ opacity: 0.6 }}
+          style={{ width: 28, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
+        >
+          <Icon name="more" size={18} color={whiteA(0.7)} />
+        </View>
+      }
+    >
+      <AddToSubmenu paths={() => (path() != null ? [path()!] : [])} />
+      <Separator />
+      <Item
+        label="编辑元数据…"
+        glyph="edit"
+        onSelect={() => {
+          const p = path();
+          if (p != null) openEditInfo(p);
+        }}
+      />
+      <Item
+        label={Shell.revealLabel()}
+        glyph="reveal"
+        onSelect={() => {
+          const p = path();
+          if (p != null) Shell.reveal(p);
+        }}
+      />
+      <Separator />
+      <Item
+        label="拷贝文件路径"
+        glyph="copy"
+        onSelect={() => {
+          const p = path();
+          if (p != null) void Clipboard.writeText(p);
+        }}
+      />
+    </Menu>
+  );
+}
+
+/** 歌词列：有歌词时滚动区（Rust），载入中一行提示；有时间轴的歌词在右边缘放偏移栏
+ * （悬停歌词区才浮现）。 */
+function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
+  const has = () => (currentLyrics()?.lines ?? 0) > 0;
+  const timed = () => currentLyrics()?.timed === true;
+  return (
+    <View
+      class="group/lyrics"
+      style={{
+        width: "100%",
+        height: "100%",
+        flexDirection: "row",
+        opacity: props.swap.content,
+        transform: [{ translateX: props.swap.lyricsShift }],
+      }}
+    >
+      <View style={{ flex: 1, height: "100%", minWidth: 0 }}>
+        <If
+          when={has()}
+          else={
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 15, lineHeight: 15, color: whiteA(0.4) }}>
+                {currentLyrics() == null && playback().path != null ? "正在载入歌词…" : "暂无歌词"}
+              </Text>
+            </View>
+          }
+        >
+          <Each of={[currentPath() ?? ""]}>
+            {(p) => (
+              <LyricsScroller
+                path={p()}
+                offsetMs={effectiveLyricsOffset()}
+                align={config().lyrics_align}
+                timestamps={config().lyrics_timestamps}
+                blur={config().lyrics_blur}
+                reveal={reveal()}
+                style={{ flex: 1, width: "100%" }}
+              />
+            )}
+          </Each>
+        </If>
+      </View>
+      <If when={timed()}>
+        <OffsetRail />
+      </If>
+    </View>
+  );
+}
+
+/** `+0.5s` / `−0.5s`（一位小数、带符号；负号用 `−`）。 */
+function fmtOffset(ms: number): string {
+  return `${ms < 0 ? "−" : "+"}${(Math.abs(ms) / 1000).toFixed(1)}s`;
+}
+
+/** 右边缘的偏移栏：竖排 [+] 数值 [−]，数值悬停变铅笔、点开竖向滑条弹层；± 按 0.5 秒
+ * 步进，全局偏移非零时弹层多两行小字。平时隐藏，悬停歌词区或弹层打开时浮现。 */
+function OffsetRail() {
+  const open = signal(false);
+  const hovered = signal(false);
+  const pen = () => hovered() && !open();
+  const value = () => (lyricsOffset() === 0 ? "0s" : fmtOffset(lyricsOffset()));
+  const fraction = () => (lyricsOffset() + 30000) / 60000;
+  const apply = (f: number) => setLyricsOffset(Math.round((f * 60000 - 30000) / 100) * 100);
+  const global = () => config().global_lyrics_offset_ms;
+  return (
+    <View style={{ height: "100%", width: RAIL_W, flexShrink: 0, justifyContent: "center", alignItems: "center" }}>
+      <View
+        class={`transition-opacity duration-200 ${open() ? "opacity-100" : "opacity-0 group-hover/lyrics:opacity-100 group-focus-within/lyrics:opacity-100"}`}
+        style={{ alignItems: "center", gap: 2, paddingVertical: 4, paddingHorizontal: 1, borderRadius: 12, backgroundColor: whiteA(0.06) }}
+      >
+        <OnDarkButton side={28} accessibilityLabel="歌词提前" onPress={() => nudgeLyricsOffset(500)}>
+          <Icon name="plus" size={14} color={whiteA(0.85)} />
+        </OnDarkButton>
+        <Popover
+          open={open()}
+          onOpenChange={(e) => open.set(e.open)}
+          placement="left"
+          align="center"
+          offset={12}
+          margin={8}
+          popupClass="shadow-md"
+          popupStyle={{ borderRadius: RADIUS_MD, borderWidth: 1, borderColor: border(), backgroundColor: popover(), overflow: "hidden" }}
+          trigger={
+            <View
+              role="button"
+              accessibilityLabel="调整歌词时间偏移"
+              onMouseEnter={() => hovered.set(true)}
+              onMouseLeave={() => hovered.set(false)}
+              activeStyle={{ opacity: 0.8 }}
+              style={{ width: TRIGGER_W, height: 28, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text
+                class="tabular-nums transition-opacity duration-150"
+                style={{ fontSize: 10, lineHeight: 10, color: whiteA(0.8), opacity: pen() ? 0 : 1 }}
+              >
+                {value()}
+              </Text>
+              <View
+                class="transition-opacity duration-150"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  left: 0,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  pointerEvents: "none",
+                  opacity: pen() ? 1 : 0,
+                }}
+              >
+                <Icon name="edit" size={14} color={whiteA(0.85)} />
+              </View>
+            </View>
+          }
+        >
+          <View style={{ alignItems: "center", paddingHorizontal: 8, paddingTop: 12, paddingBottom: 6, gap: 6 }}>
+            <Slider
+              look={SliderStyle.VERTICAL}
+              label="歌词偏移"
+              fraction={fraction()}
+              track={input()}
+              fill={fg()}
+              thumb={fg()}
+              onMove={apply}
+              onRelease={apply}
+              style={{ height: 140 }}
+            />
+            <IconButton
+              name="refresh"
+              size={12}
+              label="重置歌词偏移"
+              tint={mutedFg()}
+              tip="重置"
+              disabled={lyricsOffset() === 0}
+              onPress={() => nudgeLyricsOffset(null)}
+            />
+            <If when={global() !== 0}>
+              <View style={{ alignItems: "center", gap: 3, paddingBottom: 4 }}>
+                <Text class="tabular-nums" style={{ fontSize: 10, lineHeight: 10, color: mutedFg() }}>
+                  全局
+                </Text>
+                <Text class="tabular-nums" style={{ fontSize: 10, lineHeight: 10, color: mutedFg() }}>
+                  {fmtOffset(global())}
+                </Text>
+              </View>
+            </If>
+          </View>
+        </Popover>
+        <OnDarkButton side={28} accessibilityLabel="歌词延后" onPress={() => nudgeLyricsOffset(-500)}>
+          <Icon name="minus" size={14} color={whiteA(0.85)} />
+        </OnDarkButton>
+      </View>
+    </View>
+  );
+}
+

@@ -14,10 +14,9 @@
 //!
 //! 余下的平台代码：
 //!
-//! - macOS：找到主窗口后挂单实例的「显示已有窗口」通知（主线程，GCD
-//!   主队列）。Dock 图标「重新打开」与 Windows 任务栏 / Alt+Tab 都由 NSH
-//!   自己显示窗口，界面侧订阅窗口状态、`visible` 由假变真时调
-//!   [`shown_by_system`]。
+//! - macOS：没有。Dock 图标「重新打开」与 Windows 任务栏 / Alt+Tab 都由
+//!   NSH 报 `reopen` / 自己显示窗口，界面侧订阅窗口状态、`visible` 由假
+//!   变真时调 [`shown_by_system`]。
 //! - Windows：子类化 NSH 窗口（类名 `NshWindow`）的窗口过程——激活时把
 //!   媒体键钩子挪回链首，窗口销毁后直接结束进程（见 `exit_now`），句柄
 //!   交给引擎的 SMTC 缩略图（`zeo_engine::set_hwnd`）；托盘在自己的
@@ -43,13 +42,13 @@ pub const MIN_HEIGHT: f32 = 720.0;
 thread_local! {
     static INSTANCE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// 主窗口的 `WindowRef`（窗口模型 v2：`main_window()` 是不可见的应用
-    /// 宿主，窗口请求得发给用户窗口自己）。`zeo_ui_store::install` 在窗口
+    /// 宿主，窗口请求得发给用户窗口自己）。`zeo-native` 的 `ShellHook` 在窗口
     /// 内容里拿 `current_window()` 存进来；hide / show 只在界面线程调。
     static MAIN_WINDOW: std::cell::RefCell<Option<nsh_core::element::desktop::WindowRef>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// 由 `zeo_ui_store::install` 在窗口内容里调用（那里 `current_window()`
+/// 由 `zeo-native` 的 `ShellHook` 在窗口内容里调用（那里 `current_window()`
 /// 才是真正的用户窗口；装在窗口外的调用拿到的是宿主）。
 pub fn set_main_window(win: nsh_core::element::desktop::WindowRef) {
     MAIN_WINDOW.with(|w| *w.borrow_mut() = Some(win));
@@ -60,7 +59,7 @@ fn main_window() -> Option<nsh_core::element::desktop::WindowRef> {
 }
 static INSTANCE_SEQ: AtomicU64 = AtomicU64::new(1);
 
-/// 把当前线程绑到一个应用实例（`zeo_ui_store::install` 在引擎线程调）。
+/// 把当前线程绑到一个应用实例（`zeo-native` 的 `ShellHook` 在引擎线程调）。
 pub fn bind_instance() -> u64 {
     let id = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
     INSTANCE.set(id);
@@ -231,7 +230,6 @@ pub fn start() {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::single_instance::enforce();
     platform::start();
 }
 
@@ -263,7 +261,7 @@ static BEFORE_EXIT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 /// 收尾只跑一次（`quit` 之后 Windows 的 `WM_DESTROY` 还会再走 `exit_now`）。
 static EXIT_FLUSHED: AtomicBool = AtomicBool::new(false);
 
-/// 注入退出前的收尾（`zeo_ui_store::install` 调；只认第一次）。
+/// 注入退出前的收尾（`zeo-native` 的 `Shell.start` 调；只认第一次）。
 pub fn set_before_exit(hook: fn()) {
     let _ = BEFORE_EXIT.set(hook);
 }

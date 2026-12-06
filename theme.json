@@ -28,7 +28,16 @@
       "sidebar-border": "#ececef",
       "bar": "rgb(255 255 255 / 0.86)",
       "faint": "#a1a1aa",
-      "hover": "rgb(0 0 0 / 0.045)"
+      "hover": "rgb(0 0 0 / 0.045)",
+      "app-bg": "#ffffff",
+      "app-sidebar": "#f7f7f8",
+      "app-bar": "rgb(255 255 255 / 0.86)",
+      "app-primary": "#171717",
+      "app-primary-foreground": "#fafafa",
+      "like-red": "#e5484d",
+      "quality-hq": "#16a34a",
+      "quality-sq": "#2563eb",
+      "quality-hires": "#ca8a04"
     },
     "dark": {
       "background": "#141416",
@@ -55,7 +64,16 @@
       "sidebar-border": "rgb(255 255 255 / 0.06)",
       "bar": "rgb(30 30 33 / 0.88)",
       "faint": "#71717a",
-      "hover": "rgb(255 255 255 / 0.05)"
+      "hover": "rgb(255 255 255 / 0.05)",
+      "app-bg": "#141416",
+      "app-sidebar": "#18181b",
+      "app-bar": "rgb(30 30 33 / 0.88)",
+      "app-primary": "#e5e5e5",
+      "app-primary-foreground": "#171717",
+      "like-red": "#f2555a",
+      "quality-hq": "#22c55e",
+      "quality-sq": "#60a5fa",
+      "quality-hires": "#eab308"
     }
   }
 }

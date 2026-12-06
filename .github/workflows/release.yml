@@ -51,6 +51,19 @@ jobs:
       - uses: ./.github/actions/setup
       # 图标按平台由 nsh.json 的 icon 对象给（Windows 满幅，见 AGENTS.md「应用图标」）。
       - run: nsh package . --target ${{ matrix.target }}
+      # OTA 代码包：只含界面 TSX 的签名包（约 1 MB），已装上的应用下次检查更新时
+      # 先拿它、重启即生效，不必整包下载。release key 由 root key 认证（keys/release.cert，
+      # 已提交），secret 在仓库 secret `RELEASE_SECRET`；信任的 root 在 nsh.json 的
+      # `updater.packages.roots`。每次发版 nsh.json 的 `build` 必须递增。
+      - name: OTA code package (macOS)
+        if: runner.os == 'macOS'
+        env:
+          RELEASE_SECRET: ${{ secrets.RELEASE_SECRET }}
+        run: |
+          printf '%s' "$RELEASE_SECRET" > "$RUNNER_TEMP/release.secret"
+          nsh publish . --key "$RUNNER_TEMP/release.secret" --cert keys/release.cert \
+            --source-map file -o ".nsh/out/ZeoPlayer-code-$(jq -r .version nsh.json)-b$(jq -r .build nsh.json).nshpkg"
+          rm -f "$RUNNER_TEMP/release.secret"
       - name: DMG (macOS)
         if: runner.os == 'macOS'
         # 用户下载的安装镜像：拖 .app 到 Applications。更新归档
@@ -87,6 +100,11 @@ jobs:
         if: runner.os == 'macOS'
         with:
           path: .nsh/out/ZeoPlayer-*.dmg
+          archive: false
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          path: .nsh/out/ZeoPlayer-code-*.nshpkg
           archive: false
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
@@ -136,14 +154,19 @@ jobs:
           skip-decompress: true
       - run: ls -l dist
       - name: Update manifest (latest.json)
+        env:
+          UPDATE_SECRET: ${{ secrets.UPDATE_SECRET }}
         run: |
           # 只喂「版本 + 平台」命名的更新归档；用户整包（ZeoPlayer-macOS /
           # Windows.zip，无版本段）不能进清单。资产 URL 默认解析在清单
           # 旁边——清单本身放在 release 资产里即 releases/latest/download/。
-          nsh update-manifest dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip --entry . --out dist
-          # 要签清单：仓库加 secret UPDATE_SECRET（`nsh keygen` 的 .secret），
-          # nsh.json 的 updater.publicKey 配上 .pub 后启用下面这行：
-          #   nsh update-manifest ... --key update.secret
+          # 清单用 update key 签名（nsh.json 的 updater.publicKey），--package 把
+          # OTA 代码包挂进清单（checkForPackage 查的就是它）。
+          printf '%s' "$UPDATE_SECRET" > "$RUNNER_TEMP/update.secret"
+          nsh update-manifest dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip \
+            --package dist/ZeoPlayer-code-*.nshpkg --key "$RUNNER_TEMP/update.secret" --entry . --out dist \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}"
+          rm -f "$RUNNER_TEMP/update.secret"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

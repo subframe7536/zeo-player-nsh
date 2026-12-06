@@ -47,11 +47,13 @@
 
 ## 开发
 
-需要最新稳定版 [Rust](https://rustup.rs)（2024 edition）和 [NSH CLI](https://nsh.dev)（stable 频道）。
+需要最新稳定版 [Rust](https://rustup.rs)（2024 edition）和 [NSH CLI](https://nsh.dev)（stable 频道）。界面是 TSX（`App.tsx` 与 `src/`），播放、曲库、标签等领域层是 Rust（`crates/`），两者经应用自己的原生模块 `ext/zeo-native` 连接。
 
 ```sh
 nsh run                        # 开发运行
-nsh test                       # 运行测试
+nsh check .                    # Rust 编译检查 + TS 类型检查
+nsh test                       # TS 单元测试与无头界面测试（tests/*.test.tsx）
+cargo test --workspace         # Rust 单元测试
 nsh package . --target macos   # 打包 macOS .app
 nsh package . --target windows # 打包 Windows 安装包
 ```

@@ -1,0 +1,33 @@
+[package]
+name = "zeo-native"
+version = "0.0.0"
+edition = "2024"
+publish = false
+keywords = ["nshm"]
+
+# 应用自己的 nshm（`nsh.json` `"dependencies"` 按路径列出）：TSX 从
+# `zeo-native` 导入这里 `#[native_module]` 注册的模块与组件（白名单组件只有
+# 全屏播放的 `LyricsScroller` / `WaveBars`）。
+
+[dependencies]
+nsh-core.workspace = true
+nsh-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dunce.workspace = true
+dirs.workspace = true
+zeo-shell.workspace = true
+zeo-icons.workspace = true
+# 平铺重导出的领域 crate（测试用 `zeo_native::config` 等路径）。
+zeo-types.workspace = true
+zeo-db.workspace = true
+zeo-metadata.workspace = true
+zeo-library.workspace = true
+zeo-matcher.workspace = true
+ureq.workspace = true
+font-enumeration = "0.9"
+zeo-engine.workspace = true
+
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+rfd = { version = "0.17", default-features = false }

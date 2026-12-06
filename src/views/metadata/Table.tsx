@@ -1,0 +1,457 @@
+// 「元数据」表格（原 ui-view-metadata 的 columns.rs / table/）：nsh/base `DataTable`
+// 的列配置（固定文件名 + 23 个标签列）、可见窗口的单元格文本、行选择交互、
+// 表头排序与 app 侧的列宽拖动（`resizableColumns` 关掉，见 upstream.md）。
+import { computed, Scroll, signal, Text, untracked, View } from "nsh";
+import { DataTable, type DataTableAlign, type DataTableColumn, type DataTablePress, Popover } from "nsh/base";
+import { MetaTable } from "zeo-native";
+import { RADIUS_MD, TextButton } from "../../ui/components/Button";
+import { Checkbox } from "../../ui/components/Checkbox";
+import { Icon } from "../../ui/icons/Icon";
+import { border, card, fg, hover, input, mutedFg, PAGE_X, popover, primary, SIDEBAR } from "../../ui/theme";
+import { libraryVersion, metaAnchor, metaColWidths, metaSelected, metaSort } from "../../store";
+
+/** 标签列：key、标题、宽（pt）、对齐。 */
+export const COLUMNS: [string, string, number, DataTableAlign][] = [
+  ["file_name", "文件名", 200, "start"],
+  ["title", "标题", 180, "start"],
+  ["artist", "艺术家", 150, "start"],
+  ["album", "专辑", 160, "start"],
+  ["album_artist", "专辑艺术家", 140, "start"],
+  ["genre", "流派", 120, "start"],
+  ["year", "年份", 75, "end"],
+  ["track_number", "音轨号", 70, "end"],
+  ["track_total", "音轨总数", 70, "end"],
+  ["disc_number", "碟号", 65, "end"],
+  ["discs_total", "碟总数", 65, "end"],
+  ["composer", "作曲", 130, "start"],
+  ["conductor", "指挥", 120, "start"],
+  ["lyricist", "作词", 120, "start"],
+  ["publisher", "发行商", 130, "start"],
+  ["comment", "注释", 150, "start"],
+  ["lyrics", "歌词", 160, "start"],
+  ["copyright", "版权", 140, "start"],
+  ["rating", "评分", 85, "center"],
+  ["pictures", "封面状态", 80, "center"],
+  ["track_replay_gain", "音轨增益", 85, "end"],
+  ["track_replay_peak", "音轨峰值", 80, "end"],
+  ["album_replay_gain", "专辑增益", 85, "end"],
+  ["album_replay_peak", "专辑峰值", 80, "end"],
+];
+
+export const COLUMN_GROUPS: [string, string[]][] = [
+  [
+    "基本信息",
+    [
+      "file_name",
+      "title",
+      "artist",
+      "album",
+      "album_artist",
+      "genre",
+      "year",
+      "track_number",
+      "track_total",
+      "disc_number",
+      "discs_total",
+    ],
+  ],
+  ["人员与版权", ["composer", "conductor", "lyricist", "publisher", "copyright"]],
+  ["封面与歌词", ["rating", "pictures", "lyrics", "comment"]],
+  ["ReplayGain", ["track_replay_gain", "track_replay_peak", "album_replay_gain", "album_replay_peak"]],
+];
+
+/** 默认列：「基本信息」与「封面与歌词」（共 15 列）。 */
+export function defaultColumns(): string[] {
+  return COLUMN_GROUPS.filter(([g]) => g === "基本信息" || g === "封面与歌词").flatMap(([, keys]) => keys);
+}
+
+const titleOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[1] ?? key;
+const widthOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[2] ?? 120;
+
+/** 表格行点击选择：shift 连续范围（替换）；⌘ / Ctrl 切换；无修饰点唯一已选行取消；
+ * 其余改为只选该行。 */
+export function applyRowPress(list: string[], row: number, shift: boolean, toggle: boolean): void {
+  const path = list[row];
+  if (path == null) return;
+  const selected = new Set(untracked(metaSelected));
+  let anchor = untracked(metaAnchor);
+  if (shift) {
+    const from = anchor != null ? list.indexOf(anchor) : -1;
+    const start = from >= 0 ? from : row;
+    const [lo, hi] = [Math.min(start, row), Math.max(start, row)];
+    metaSelected.set(new Set(list.slice(lo, hi + 1)));
+    return;
+  }
+  if (toggle) {
+    if (!selected.delete(path)) selected.add(path);
+    anchor = path;
+  } else if (selected.size === 1 && selected.has(path)) {
+    selected.clear();
+    anchor = null;
+  } else {
+    selected.clear();
+    selected.add(path);
+    anchor = path;
+  }
+  metaSelected.set(selected);
+  metaAnchor.set(anchor);
+}
+
+export interface TableProps {
+  /** 当前显示序的路径。 */
+  paths: () => string[];
+  /** 与 `paths` 对齐的 id。 */
+  ids: () => number[];
+  /** 显示的列（按 `COLUMNS` 顺序）。 */
+  visible: () => string[];
+}
+
+/** 标签表格：选中态由 `metaSelected` 驱动行底色；表格自身的 `selection` 恒空。 */
+export function MetaDataTable(props: TableProps) {
+  const visibleWindow = signal<[number, number]>([0, 120]);
+  const guideX = signal<number | null>(null);
+  const keys = computed(() => COLUMNS.map(([k]) => k).filter((k) => props.visible().includes(k)));
+  const columns = computed((): DataTableColumn[] => {
+    const widths = metaColWidths();
+    return keys().map((key) => ({
+      key,
+      title: titleOf(key),
+      width: widths[key] ?? widthOf(key),
+      align: COLUMNS.find(([k]) => k === key)?.[3] ?? "start",
+      sortable: false,
+      resizable: false,
+      fixed: key === "file_name",
+      // 固定文件名列：全表唯一的竖线，横向滚动时标出固定区边界。
+      headerClass: key === "file_name" ? "bg-card border-r border-border" : null,
+      cellClass: key === "file_name" ? "border-r border-border" : null,
+    }));
+  });
+  const range = () => {
+    const total = props.ids().length;
+    const [s, e] = visibleWindow();
+    const start = Math.min(s, total);
+    return [start, Math.max(start, Math.min(e, total))] as const;
+  };
+  const data = computed(() => {
+    libraryVersion();
+    const [start, end] = range();
+    return MetaTable.cells(props.ids().slice(start, end), keys());
+  });
+  const rowClasses = computed(() => {
+    const [start, end] = range();
+    const set = metaSelected();
+    return props
+      .paths()
+      .slice(start, end)
+      .map((p) => (set.has(p) ? "bg-primary/10" : "bg-card"));
+  });
+  return (
+    <View style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+      <DataTable
+        style={{ flex: 1 }}
+        accessibilityLabel="元数据表"
+        classes={{
+          header: "bg-card border-b border-border",
+          headerContent: "h-full self-stretch",
+          headerCell: "text-muted-foreground font-medium",
+          cell: "px-3",
+          row: "border-b border-border/50",
+          rowHover: "bg-muted/60",
+        }}
+        columns={columns()}
+        rowCount={props.ids().length}
+        dataStart={range()[0]}
+        data={data()}
+        rowHeight={36}
+        headerHeight={36}
+        fontSize={13}
+        stripe={false}
+        resizableColumns={false}
+        movableColumns={false}
+        selectOnModifierPress={false}
+        selection={{}}
+        rowClasses={rowClasses()}
+        sort={metaSort()}
+        renderHeaderCell={(cell) => (
+          // 按位置从显示列推出当前列（上游自定义表头只在渲染器变化时重跑）。
+          <HeadCell column={cell.column} keys={keys} guideX={guideX} />
+        )}
+        onVisibleRowsChange={(e) => {
+          const { start, end } = e.range;
+          const [s, en] = untracked(visibleWindow);
+          if (start < s + 15 || end + 15 > en) visibleWindow.set([Math.max(0, start - 60), end + 60]);
+        }}
+        empty={
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>没有匹配的曲目</Text>
+          </View>
+        }
+        onRowPress={(p: DataTablePress) =>
+          applyRowPress(untracked(props.paths), p.row, p.shift, p.platform || p.control)
+        }
+        onSortChange={(e) => metaSort.set(e.sort)}
+      />
+      <If when={guideX() != null}>
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: guideX() ?? 0,
+            width: 2,
+            backgroundColor: primary(),
+            zIndex: 50,
+            pointerEvents: "none",
+          }}
+        />
+      </If>
+    </View>
+  );
+}
+
+/** 表头格：标题（点击排序：升 → 降 → 取消）+ 排序箭头 + 右缘的列宽把手。 */
+function HeadCell(props: { column: number; keys: () => string[]; guideX: { set: (v: number | null) => void } }) {
+  const key = () => props.keys()[props.column] ?? null;
+  return (
+    <Each of={key() != null ? [key()!] : []}>
+      {(k) => <HeadCellFor colKey={k()} guideX={props.guideX} />}
+    </Each>
+  );
+}
+
+function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) => void } }) {
+  const key = props.colKey;
+  const align = COLUMNS.find(([k]) => k === key)?.[3] ?? "start";
+  const hovered = signal(false);
+  const dragging = signal(false);
+  let origin: [number, number, number] | null = null;
+  let lastTap = 0;
+  const toggleSort = () => {
+    const s = untracked(metaSort);
+    if (s && s.key === key) metaSort.set(s.direction === "ascending" ? { key, direction: "descending" } : null);
+    else metaSort.set({ key, direction: "ascending" });
+  };
+  const arrow = () => {
+    const s = metaSort();
+    return s && s.key === key ? (s.direction === "ascending" ? "▲" : "▼") : null;
+  };
+  return (
+    <View
+      style={{
+        width: "100%",
+        height: 36,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: align === "end" ? "flex-end" : align === "center" ? "center" : "flex-start",
+      }}
+    >
+      <View
+        onPress={toggleSort}
+        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, cursor: "pointer" }}
+      >
+        <Text style={{ fontSize: 12, lineHeight: 12, fontWeight: "600", color: mutedFg() }}>{titleOf(key)}</Text>
+        <If when={arrow() != null} else={<View style={{ width: 0 }} />}>
+          <Text style={{ fontSize: 9, lineHeight: 9, color: primary(), marginLeft: 4 }}>{arrow() ?? ""}</Text>
+        </If>
+      </View>
+      <View
+        testID={`resize:${key}`}
+        onMouseEnter={() => hovered.set(true)}
+        onMouseLeave={() => hovered.set(false)}
+        onStartShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(e) => {
+          dragging.set(true);
+          const cur = untracked(metaColWidths)[key] ?? widthOf(key);
+          // 把手 14pt 宽、贴列线：列线页面 x = 落点 + 落点到把手右缘的距离。
+          const toRight = Math.min(14, Math.max(0, 14 - e.locationX));
+          const tableLeft = SIDEBAR + PAGE_X + 1;
+          const guide = e.pageX + toRight - tableLeft - 2;
+          origin = [e.pageX, cur, guide];
+          props.guideX.set(guide);
+          return true;
+        }}
+        onResponderMove={(e) => {
+          if (!origin) return;
+          const [x0, w, g] = origin;
+          props.guideX.set(g + Math.max(e.pageX - x0, 50 - w));
+        }}
+        onResponderRelease={(e) => finish(e.pageX)}
+        onResponderTerminate={(e) => finish(e.pageX)}
+        style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 14, cursor: "col-resize" }}
+      >
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            right: 0,
+            width: 2,
+            backgroundColor: primary(),
+            pointerEvents: "none",
+            opacity: hovered() || dragging() ? 1 : 0,
+          }}
+        />
+      </View>
+    </View>
+  );
+
+  function finish(pageX: number) {
+    dragging.set(false);
+    if (!origin) return;
+    const [x0, w] = origin;
+    origin = null;
+    props.guideX.set(null);
+    const delta = pageX - x0;
+    if (Math.abs(delta) < 2) {
+      const now = Date.now();
+      // 双击把手：还原默认列宽。
+      if (now - lastTap < 350) {
+        metaColWidths.update((m) => ({ ...m, [key]: widthOf(key) }));
+        lastTap = 0;
+        return;
+      }
+      lastTap = now;
+    }
+    metaColWidths.update((m) => ({ ...m, [key]: Math.max(50, w + delta) }));
+  }
+}
+
+/** 「显示列」下拉：列显隐多选，按分组罗列全部列。 */
+export function ColumnSelector(props: { visible: () => string[]; setVisible: (cols: string[]) => void }) {
+  const open = signal(false);
+  const close = () => open.set(false);
+  const toggle = (key: string) => {
+    const cur = untracked(props.visible);
+    if (cur.includes(key)) {
+      if (cur.length > 1) props.setVisible(cur.filter((k) => k !== key));
+    } else {
+      props.setVisible(COLUMNS.map(([k]) => k).filter((k) => k === key || cur.includes(k)));
+    }
+  };
+  const trigger = (
+    <View
+      role="button"
+      accessibilityLabel="列显示设置"
+      desktop={{ windowDrag: false }}
+      hoverStyle={{ backgroundColor: hover() }}
+      activeStyle={{ opacity: 0.8 }}
+      style={{
+        height: 32,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 10,
+        borderRadius: RADIUS_MD,
+        borderWidth: 1,
+        borderColor: input(),
+        cursor: "pointer",
+        backgroundColor: open() ? hover() : card(),
+      }}
+    >
+      <Icon name="columns" size={14} color={mutedFg()} />
+      <Text style={{ fontSize: 13, lineHeight: 13, color: fg() }}>
+        {`显示列 (${props.visible().length}/${COLUMNS.length})`}
+      </Text>
+      <Icon name="chevronDown" size={12} color={mutedFg()} />
+    </View>
+  );
+  return (
+    <View>
+      <If when={open()}>
+        <View
+          testID="column_selector_overlay"
+          onPress={close}
+          onContextMenu={close}
+          style={{ position: "absolute", top: -2000, left: -2000, width: 8000, height: 8000 }}
+        />
+      </If>
+      <Popover
+        open={open()}
+        onOpenChange={(e) => open.set(e.open)}
+        placement="bottom"
+        align="start"
+        offset={6}
+        margin={8}
+        trigger={trigger}
+      >
+        <View
+          class="shadow-md"
+          desktop={{ windowDrag: false }}
+          style={{
+            width: 230,
+            height: 356,
+            borderRadius: RADIUS_MD,
+            borderWidth: 1,
+            borderColor: border(),
+            backgroundColor: popover(),
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              height: 36,
+              paddingHorizontal: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: border(),
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text style={{ fontSize: 12, lineHeight: 12, fontWeight: "600", color: mutedFg() }}>选择显示列</Text>
+            <View style={{ flexDirection: "row", gap: 4 }}>
+              <TextButton variant="ghost" size="xs" label="默认" onPress={() => props.setVisible(defaultColumns())} />
+              <TextButton
+                variant="ghost"
+                size="xs"
+                label="全选"
+                onPress={() => props.setVisible(COLUMNS.map(([k]) => k))}
+              />
+            </View>
+          </View>
+          <ColumnList visible={props.visible} toggle={toggle} />
+        </View>
+      </Popover>
+    </View>
+  );
+}
+
+function ColumnList(props: { visible: () => string[]; toggle: (key: string) => void }) {
+  return (
+    <ScrollList>
+      <View style={{ padding: 6, gap: 2 }}>
+        {COLUMN_GROUPS.map(([group, keys]) => (
+          <>
+            <View style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 }}>
+              <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", color: mutedFg() }}>{group}</Text>
+            </View>
+            {keys.map((key) => (
+              <View
+                onPress={() => props.toggle(key)}
+                hoverStyle={{ backgroundColor: hover() }}
+                activeStyle={{ opacity: 0.85 }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderRadius: 4,
+                  cursor: "pointer",
+                }}
+              >
+                <Checkbox checked={props.visible().includes(key)} label={titleOf(key)} onChange={() => props.toggle(key)} />
+                <Text style={{ flex: 1, fontSize: 13, lineHeight: 13, color: fg() }}>{titleOf(key)}</Text>
+              </View>
+            ))}
+          </>
+        ))}
+      </View>
+    </ScrollList>
+  );
+}
+
+function ScrollList(props: { children: unknown }) {
+  return <Scroll style={{ flex: 1, minHeight: 0 }}>{props.children as never}</Scroll>;
+}

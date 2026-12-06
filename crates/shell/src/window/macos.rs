@@ -1,60 +1,6 @@
-use std::time::Duration;
-
-use dispatch2::DispatchQueue;
-use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSApplication, NSWindow};
-
-thread_local! {
-    /// 主窗口，挂钩时记下。隐藏（`orderOut`）后它的 `canBecomeMainWindow`
-    /// 变成 NO，再按条件去 `windows()` 里找会找不到（托盘「显示」因此
-    /// 无效），而系统警告框（`_NSAlertPanel`）也有代理，不能只看代理。
-    static MAIN: std::cell::RefCell<Option<Retained<NSWindow>>> = const { std::cell::RefCell::new(None) };
-}
-
-fn main_window(mtm: MainThreadMarker) -> Option<Retained<NSWindow>> {
-    if let Some(window) = MAIN.with(|m| m.borrow().clone()) {
-        return Some(window);
-    }
-    let app = NSApplication::sharedApplication(mtm);
-    let window = app
-        .windows()
-        .iter()
-        .find(|w| w.delegate().is_some() && w.canBecomeMainWindow())?;
-    MAIN.with(|m| *m.borrow_mut() = Some(window.clone()));
-    Some(window)
-}
-
-/// 挂钩 NSH 的共享代理（单实例通知）；窗口还没建好时稍后重试。Dock
-/// 重开由 NSH 自己显示窗口，界面侧从窗口状态的 `visible` 跳变得知。
-fn hook(attempt: u32) {
-    DispatchQueue::main().exec_async(move || {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return;
-        };
-        let Some(window) = main_window(mtm) else {
-            if attempt < 100 {
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(200));
-                    hook(attempt + 1);
-                });
-            }
-            return;
-        };
-        let Some(delegate) = window.delegate() else {
-            return;
-        };
-        let object: &AnyObject = delegate.as_ref();
-        // 「显示已有窗口」分布式通知：第二份实例 post 时这个对象响应
-        // `zeoPlayerShow:`（`single_instance` 里说明）。
-        crate::single_instance::observe(object);
-    });
-}
-
-pub fn start() {
-    hook(0);
-}
+/// macOS 没有要挂的平台钩子：单实例交给 LaunchServices（Dock / `open`
+/// 只会唤起已有实例），Dock 重开经 NSH 的 `reopen` 事件由界面显示窗口。
+pub fn start() {}
 
 pub fn trim_memory() {
     unsafe extern "C" {

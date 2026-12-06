@@ -1,7 +1,7 @@
-//! 平台外壳：窗口生命周期 / 关闭行为 / 托盘 / 单实例（`single_instance`），
-//! 以及文件管理器 reveal。UI 与引擎经这里的自由函数触达平台能力。
+//! 平台外壳：窗口生命周期 / 关闭行为 / 托盘，以及文件管理器 reveal。
+//! UI 与引擎经这里的自由函数触达平台能力。单实例只用 NSH 自带的能力
+//! （`nsh.json` 的 `"singleInstance"` + macOS 的 LaunchServices）。
 
-pub mod single_instance;
 pub mod tray;
 pub mod window;
 

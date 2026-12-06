@@ -1,0 +1,298 @@
+// 新建 / 编辑歌单的弹窗与智能歌单的条件编辑器（原 ui-view-playlists 的 editor.rs）。
+import { computed, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
+import { Select as BaseSelect } from "nsh/base";
+import { Browse, Library } from "zeo-native";
+import {
+  ALL_FIELDS,
+  ALL_SORTS,
+  type Condition,
+  defaultCondition,
+  fieldGroup,
+  fieldKind,
+  fieldLabel,
+  fieldOps,
+  fieldUnit,
+  isComplete,
+  opLabel,
+  type Rule,
+  ruleToJson,
+  sortLabel,
+} from "../../playlists";
+import { IconButton, TextButton } from "../../ui/components/Button";
+import {
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  Modal,
+  Select,
+  type SelectOption,
+  SelectTrigger,
+  TabList,
+  TabTrigger,
+} from "../../ui/components/Form";
+import { TextInput } from "../../ui/components/TextInput";
+import { border, destructive, faint, fg, mutedFg, popover, primary } from "../../ui/theme";
+import { type Draft, editor, libraryVersion, saveDraft } from "../../store";
+
+const MUTED_14 = { fontSize: 14, lineHeight: 14 } as const;
+
+/** 新建 / 编辑歌单的弹窗（`editor` 有草稿时显示）。 */
+export function EditorDialog() {
+  const draft = signal<Draft>(untracked(editor) ?? { id: null, name: "", rule: null, add: [] });
+  const close = () => editor.set(null);
+  const save = () => saveDraft(untracked(draft));
+  const initial = untracked(draft);
+  const smart = initial.rule != null;
+  const heading = initial.id == null ? (smart ? "新建智能歌单" : "新建歌单") : smart ? "编辑智能歌单" : "重命名歌单";
+  return (
+    <Modal onClose={close}>
+      <DialogContent width={smart ? 640 : 425}>
+        <DialogHeader title={heading} description={smart ? "按条件从曲库自动聚合，曲库变化时跟着更新。" : null} />
+        <TextInput
+          accessibilityLabel="歌单名称"
+          autoFocus
+          defaultValue={initial.name}
+          placeholder="歌单名称"
+          style={{ width: "100%" }}
+          onChange={(e) => draft.update((d) => ({ ...d, name: e.value }))}
+          // 只在回车 / 「保存」时提交：名称框自动聚焦，点规则里任何一个输入框都会让它
+          // 失焦，失焦保存会把弹窗直接关掉。
+          onSubmit={() => save()}
+        />
+        {smart ? <RuleEditor draft={draft} /> : null}
+        <DialogFooter>
+          <TextButton variant="outline" size="default" label="取消" onPress={close} />
+          <TextButton variant="default" size="default" label={heading.startsWith("新建") ? "创建" : "保存"} onPress={save} />
+        </DialogFooter>
+      </DialogContent>
+    </Modal>
+  );
+}
+
+/** 智能规则编辑：全部 / 任一、条件行、添加条件、排序、数量上限、实时匹配数。 */
+function RuleEditor(props: { draft: Signal<Draft> }) {
+  const draft = props.draft;
+  const rule = () => draft().rule!;
+  const change = (f: (r: Rule) => Rule) => draft.update((d) => (d.rule ? { ...d, rule: f(d.rule) } : d));
+  const count = computed(() => rule().conditions.length);
+  const matched = computed(() => {
+    libraryVersion();
+    return Browse.ruleCount(JSON.stringify(ruleToJson(rule())));
+  });
+  const chip = (label: string, all: boolean) => (
+    <TabTrigger on={rule().match_all === all} label={label} press={() => change((r) => ({ ...r, match_all: all }))} />
+  );
+  return (
+    <View style={{ gap: 12, flexShrink: 1, minHeight: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>符合以下</Text>
+        <TabList>
+          {chip("全部", true)}
+          {chip("任一", false)}
+        </TabList>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>条件</Text>
+        <TextButton
+          variant="ghost"
+          size="sm"
+          glyph="plus"
+          label="添加条件"
+          onPress={() => change((r) => ({ ...r, conditions: [...r.conditions, defaultCondition()] }))}
+        />
+        <View style={{ flex: 1 }} />
+        <Text
+          class="tabular-nums transition-colors duration-300"
+          style={{ ...MUTED_14, fontWeight: "500", color: primary() }}
+        >
+          {`匹配 ${matched()} 首`}
+        </Text>
+      </View>
+      <Scroll style={{ flexShrink: 1, maxHeight: 300 }}>
+        <View style={{ gap: 8 }}>
+          {/* 行数变化（添加 / 删除）时整组重建；改字段、条件、值只更新所在行。 */}
+          <Each of={Array.from({ length: count() }, (_, i) => i)}>
+            {(i) => <ConditionRow draft={draft} index={i()} />}
+          </Each>
+        </View>
+      </Scroll>
+      <View style={{ height: 1, backgroundColor: border() }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>排序</Text>
+        <Select
+          current={sortLabel(rule().sort)}
+          label="排序"
+          width={170}
+          options={ALL_SORTS.map((o) => ({ label: sortLabel(o), pick: () => change((r) => ({ ...r, sort: o })) }))}
+        />
+        <View style={{ width: 12 }} />
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>最多</Text>
+        <TextInput
+          small
+          accessibilityLabel="数量上限"
+          keyboardType="number-pad"
+          defaultValue={untracked(rule).limit != null ? String(untracked(rule).limit) : ""}
+          placeholder="不限"
+          style={{ width: 80 }}
+          onChange={(e) => {
+            const n = Number.parseInt(e.value.trim(), 10);
+            const limit = Number.isFinite(n) && n > 0 && /^\d+$/.test(e.value.trim()) ? n : null;
+            change((r) => ({ ...r, limit }));
+          }}
+        />
+        <Text style={{ ...MUTED_14, color: mutedFg() }}>首</Text>
+      </View>
+    </View>
+  );
+}
+
+/** 一行条件：字段、比较方式、值、单位、删除。 */
+function ConditionRow(props: { draft: Signal<Draft>; index: number }) {
+  const get = () => props.draft().rule?.conditions[props.index] ?? defaultCondition();
+  const change = (f: (c: Condition) => Condition) =>
+    props.draft.update((d) => {
+      if (!d.rule || props.index >= d.rule.conditions.length) return d;
+      const conditions = d.rule.conditions.slice();
+      conditions[props.index] = f(conditions[props.index]);
+      return { ...d, rule: { ...d.rule, conditions } };
+    });
+  const remove = () =>
+    props.draft.update((d) => {
+      if (!d.rule) return d;
+      const conditions =
+        d.rule.conditions.length > 1
+          ? d.rule.conditions.filter((_, i) => i !== props.index)
+          : [defaultCondition()];
+      return { ...d, rule: { ...d.rule, conditions } };
+    });
+  return <ConditionEditor get={get} change={change} remove={remove} />;
+}
+
+export interface ConditionEditorProps {
+  get: () => Condition;
+  change: (f: (c: Condition) => Condition) => void;
+  remove?: (() => void) | null;
+}
+
+/** 单个条件的编辑器行（字段、比较方式、值、单位、删除）：智能歌单与文件夹筛选共用。 */
+export function ConditionEditor(props: ConditionEditorProps) {
+  const field = computed(() => props.get().field);
+  const fieldOptions: SelectOption[] = ALL_FIELDS.map((f, i) => ({
+    heading: i === 0 || fieldGroup(ALL_FIELDS[i - 1]) !== fieldGroup(f) ? fieldGroup(f) : null,
+    label: fieldLabel(f),
+    pick: () =>
+      props.change((c) => {
+        // 标签只能从列表里选，换过去时把自由文本的值也清掉。
+        const value = fieldKind(c.field) !== fieldKind(f) || f === "genre" ? "" : c.value;
+        const op = fieldOps(f).includes(c.op) ? c.op : fieldOps(f)[0];
+        return { field: f, op, value };
+      }),
+  }));
+  const unit = () => {
+    const c = props.get();
+    return fieldKind(c.field) === "date" ? "天内" : fieldUnit(c.field);
+  };
+  const invalid = () => {
+    const c = props.get();
+    return c.value.trim() !== "" && !isComplete(c);
+  };
+  const placeholder = (): string => {
+    const f = field();
+    switch (fieldKind(f)) {
+      case "text":
+        return f === "format" ? "mp3 / flac / wav" : "";
+      case "number":
+        return f === "duration" ? "3:30" : "数值";
+      case "date":
+        return "天数";
+    }
+  };
+  return (
+    // 行比输入框高 8 pt：聚焦环（3 pt）才不会被滚动区裁掉。
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 4 }}>
+      {props.remove ? <IconButton name="close" size={16} label="删除条件" tint={mutedFg()} onPress={() => props.remove!()} /> : null}
+      <Select current={fieldLabel(props.get().field)} label="字段" width={120} options={fieldOptions} />
+      {/* 比较方式随字段变：字段换了整个下拉重建。 */}
+      <Each of={[field()]}>
+        {(f) => (
+          <Select
+            current={opLabel(props.get().op)}
+            label="条件"
+            width={110}
+            options={fieldOps(f()).map((o) => ({ label: opLabel(o), pick: () => props.change((c) => ({ ...c, op: o })) }))}
+          />
+        )}
+      </Each>
+      <View style={{ flex: 1, maxWidth: 320, flexDirection: "row", alignItems: "center" }}>
+        {/* 值：标签是从曲库现有标签里选，其余是输入框；换了字段时重建，打字时不重建。 */}
+        <Each of={[field()]}>
+          {(f) =>
+            f() === "genre" ? (
+              <TagSelect current={() => props.get().value} pick={(v) => props.change((c) => ({ ...c, value: v }))} />
+            ) : (
+              <TextInput
+                small
+                accessibilityLabel="值"
+                value={props.get().value}
+                placeholder={placeholder()}
+                style={{ flex: 1, minWidth: 80 }}
+                onChange={(e) => props.change((c) => ({ ...c, value: e.value }))}
+              />
+            )
+          }
+        </Each>
+      </View>
+      <Text style={{ width: 70, numberOfLines: 1, fontSize: 12, lineHeight: 12, color: invalid() ? destructive() : faint() }}>
+        {invalid() ? "无效" : unit()}
+      </Text>
+    </View>
+  );
+}
+
+/** 标签条件的值：从曲库现有标签里选（忽略大小写去重、按小写名排序），可搜索。 */
+function TagSelect(props: { current: () => string; pick: (v: string) => void }) {
+  const tags = computed(() => {
+    libraryVersion();
+    const map = new Map<string, string>();
+    for (const t of Library.knownTags()) if (!map.has(t.toLowerCase())) map.set(t.toLowerCase(), t);
+    return [...map.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((e) => e[1]);
+  });
+  return (
+    <BaseSelect
+      style={{ flex: 1, minWidth: 0 }}
+      items={tags().map((t) => ({ value: t, title: t }))}
+      value={props.current() !== "" ? props.current() : null}
+      searchable
+      searchPlaceholder="搜索标签"
+      searchAccessibilityLabel="搜索标签"
+      accessibilityLabel="值"
+      placement="bottom"
+      align="start"
+      offset={4}
+      margin={8}
+      onChange={(e) => {
+        if (e.value != null) props.pick(e.value);
+      }}
+      popupClass="shadow-lg"
+      popupStyle={{
+        minWidth: 200,
+        padding: 4,
+        borderRadius: 10,
+        overflow: "hidden",
+        borderWidth: 1,
+        borderColor: border(),
+        backgroundColor: popover(),
+      }}
+      itemClass="focus:bg-hover"
+      itemStyle={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, fontSize: 13, lineHeight: 13, color: fg() }}
+      searchStyle={{ height: 32, paddingHorizontal: 10, fontSize: 13, color: fg() }}
+      empty={
+        <View style={{ height: 48, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
+            {tags().length === 0 ? "曲库里还没有标签" : "没有匹配的标签"}
+          </Text>
+        </View>
+      }
+      trigger={<SelectTrigger current={props.current()} label="值" width={0} placeholder="选择标签" />}
+    />
+  );
+}
+

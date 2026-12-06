@@ -20,7 +20,7 @@ use zeo_metadata::MetaCache;
 pub use zeo_types::config::*;
 
 /// 窗口应用请求：设置变了要把行为应用到窗口，但 store 在 shell
-/// （`zeo-shell`）之下不能反向依赖——由上层（`zeo_ui_store::install`）注入钩子。
+/// （`zeo-shell`）之下不能反向依赖——由上层（`zeo-native` 的 `Shell.start`）注入钩子。
 pub enum WindowApply {
     /// 「点关闭按钮」的行为。
     CloseAction(CloseAction),
