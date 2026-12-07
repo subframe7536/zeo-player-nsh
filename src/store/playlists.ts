@@ -7,10 +7,9 @@ import { AlertDialog } from "nsh/base";
 import { Playlists, type PlaylistJs } from "zeo-native";
 import { dedup, defaultRule, ensureFavorites, FAVORITES_NAME, type Playlist, type Rule, ruleFromJson, ruleToJson } from "../playlists";
 import { currentPath } from "./engine";
-import { mirror } from "./mirror";
 import { nav, navigate } from "./ui";
 
-const version = mirror(Playlists.versionNow(), Playlists.version());
+const version = await Playlists.version();
 
 function fromJs(p: PlaylistJs): Playlist {
   const base = { id: p.id, name: p.name, ...(p.favorite ? { favorite: true } : {}) };
@@ -35,7 +34,7 @@ function toJs(p: Playlist): PlaylistJs {
 function load(): Playlist[] {
   const lists = Playlists.all().map(fromJs);
   const fixed = ensureFavorites(lists);
-  if (JSON.stringify(fixed) !== JSON.stringify(lists)) {
+  if (fixed.length !== lists.length || fixed.some((p, i) => p !== lists[i])) {
     Playlists.replaceAll(fixed.map(toJs));
   }
   return fixed;

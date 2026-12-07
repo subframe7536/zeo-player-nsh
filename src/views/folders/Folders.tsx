@@ -29,13 +29,13 @@ import {
   sidebarFg,
 } from "../../ui/theme";
 import {
-  config,
   dropFiles,
   fileDragging,
   folderMessage,
   folderOp,
   folderSort,
   formatBytes,
+  hasRoots,
   here,
   nav,
   pickFolderIntoLibrary,
@@ -320,7 +320,7 @@ export function FoldersPage() {
 
   return (
     <View style={{ flex: 1 }} {...fileDropProps}>
-      <If when={config().roots.length > 0} else={<NoLibrary />}>
+      <If when={hasRoots()} else={<NoLibrary />}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <PageHeader
             title={here().title}

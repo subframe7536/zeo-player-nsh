@@ -22,9 +22,6 @@ export const activeLocale = computed<ResolvedLocale>(() =>
   resolveLocale(config().language, localeSettings().languages),
 );
 
-/** Whether the current UI locale is Simplified Chinese. */
-export const isZh = computed<boolean>(() => activeLocale() === "zh-CN");
-
 // Sync nsh/i18n when config or system languages change.
 effect(() => {
   setLocale(activeLocale());

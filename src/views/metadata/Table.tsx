@@ -67,11 +67,13 @@ export function defaultColumns(): string[] {
   return COLUMN_GROUPS.filter(([g]) => g === "meta.table.groupBasic" || g === "meta.table.groupCoverLyrics").flatMap(([, keys]) => keys);
 }
 
+const COL_BY_KEY = new Map(COLUMNS.map((c) => [c[0], c]));
 const titleOf = (key: string) => {
-  const k = COLUMNS.find(([id]) => id === key)?.[1];
+  const k = COL_BY_KEY.get(key)?.[1];
   return k ? t(k as Parameters<typeof t>[0]) : key;
 };
-const widthOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[2] ?? 120;
+const widthOf = (key: string) => COL_BY_KEY.get(key)?.[2] ?? 120;
+const alignOf = (key: string): DataTableAlign => COL_BY_KEY.get(key)?.[3] ?? "start";
 
 /** Table row click selection: Shift selects a contiguous range (replacing); Cmd/Ctrl toggles;
  * clicking the sole selected row without modifiers clears selection; otherwise selects only that row. */
@@ -115,14 +117,17 @@ export interface TableProps {
 export function MetaDataTable(props: TableProps) {
   const visibleWindow = signal<[number, number]>([0, 120]);
   const guideX = signal<number | null>(null);
-  const keys = computed(() => COLUMNS.map(([k]) => k).filter((k) => props.visible().includes(k)));
+  const keys = computed(() => {
+    const visible = new Set(props.visible());
+    return COLUMNS.map(([k]) => k).filter((k) => visible.has(k));
+  });
   const columns = computed((): DataTableColumn[] => {
     const widths = metaColWidths();
     return keys().map((key) => ({
       key,
       title: titleOf(key),
       width: widths[key] ?? widthOf(key),
-      align: COLUMNS.find(([k]) => k === key)?.[3] ?? "start",
+      align: alignOf(key),
       sortable: false,
       resizable: false,
       fixed: key === "file_name",
@@ -131,12 +136,15 @@ export function MetaDataTable(props: TableProps) {
       cellClass: key === "file_name" ? "border-r border-border" : null,
     }));
   });
-  const range = () => {
-    const total = props.ids().length;
-    const [s, e] = visibleWindow();
-    const start = Math.min(s, total);
-    return [start, Math.max(start, Math.min(e, total))] as const;
-  };
+  const range = computed(
+    (): readonly [number, number] => {
+      const total = props.ids().length;
+      const [s, e] = visibleWindow();
+      const start = Math.min(s, total);
+      return [start, Math.max(start, Math.min(e, total))] as const;
+    },
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
   const data = computed(() => {
     libraryVersion();
     const [start, end] = range();
@@ -237,7 +245,7 @@ function HeadCell(props: { column: number; keys: () => string[]; guideX: { set: 
 
 function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) => void } }) {
   const key = props.colKey;
-  const align = COLUMNS.find(([k]) => k === key)?.[3] ?? "start";
+  const align = alignOf(key);
   const hovered = signal(false);
   const dragging = signal(false);
   let origin: [number, number, number] | null = null;
@@ -434,6 +442,7 @@ export function ColumnSelector(props: { visible: () => string[]; setVisible: (co
 }
 
 function ColumnList(props: { visible: () => string[]; toggle: (key: string) => void }) {
+  const visibleSet = computed(() => new Set(props.visible()));
   return (
     <ScrollList>
       <View style={{ padding: 6, gap: 2 }}>
@@ -459,7 +468,7 @@ function ColumnList(props: { visible: () => string[]; toggle: (key: string) => v
                   cursor: "pointer",
                 }}
               >
-                <Checkbox checked={props.visible().includes(key)} label={titleOf(key)} onChange={() => props.toggle(key)} />
+                <Checkbox checked={visibleSet().has(key)} label={titleOf(key)} onChange={() => props.toggle(key)} />
                 <Text style={{ flex: 1, fontSize: 13, lineHeight: 13, color: fg() }}>{titleOf(key)}</Text>
               </View>
             ))}

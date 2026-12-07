@@ -57,14 +57,14 @@ export function MetadataPage() {
     libraryVersion();
     return Library.count();
   });
-  // Prune selected paths that are no longer in the library.
+  // Prune selected paths that are no longer in the library (single batched FFI round-trip).
   effect(() => {
     libraryVersion();
     untracked(() => {
       const sel = metaSelected();
       if (sel.size === 0) return;
-      const live = [...sel].filter((p) => Library.idsOf([p]).length > 0 && Library.row(Library.idsOf([p])[0]) != null);
-      if (live.length !== sel.size) metaSelected.set(new Set(live));
+      const rows = Library.rows(Library.idsOf([...sel]));
+      if (rows.length !== sel.size) metaSelected.set(new Set(rows.map((r) => r.path)));
     });
   });
   const hasSelection = () => metaSelected().size > 0;
@@ -239,7 +239,10 @@ function Panel(props: { paths: () => string[] }) {
           // Numbering follows current display order (not selection-set lexicographic order).
           const set = untracked(metaSelected);
           const ordered = untracked(props.paths).filter((p) => set.has(p));
-          for (const p of set) if (!ordered.includes(p)) ordered.push(p);
+          if (ordered.length < set.size) {
+            const seen = new Set(ordered);
+            for (const p of set) if (!seen.has(p)) ordered.push(p);
+          }
           return <BatchPanel paths={ordered} onClose={clearMetaSelection} />;
         }}
       </Each>

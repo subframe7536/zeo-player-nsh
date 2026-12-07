@@ -3,8 +3,8 @@
 // and lookahead preloading.
 import { computed, effect, signal, untracked } from "nsh";
 import { Library, Meta, type MetaInfoJs } from "zeo-native";
-import { currentPath, playback, queue } from "./engine";
-import { config } from "./library";
+import { currentPath, queue, queueIndex } from "./engine";
+import { config, waveformProgress } from "./library";
 
 /** Metadata of the current track (`null` while loading or unreadable). */
 export const currentMeta = signal<MetaInfoJs | null>(null);
@@ -27,8 +27,10 @@ effect(() => {
   void Meta.lyricsOffset(p).then((v) => still() && lyricsOffset.set(v));
 });
 
+const globalLyricsOffset = computed(() => config().global_lyrics_offset_ms);
+
 /** Effective lyrics offset (per-track + global). */
-export const effectiveLyricsOffset = computed(() => lyricsOffset() + config().global_lyrics_offset_ms);
+export const effectiveLyricsOffset = computed(() => lyricsOffset() + globalLyricsOffset());
 
 /** Set the current track's lyrics offset to `ms` (clamped to +-30000) and persist; no-op if nothing is playing. */
 export function setLyricsOffset(ms: number): void {
@@ -53,8 +55,8 @@ export const fullCoveredTs = signal(false);
 effect(() => {
   currentPath();
   const q = queue();
-  const index = playback().index;
-  const wave = config().waveform_progress;
+  const index = queueIndex();
+  const wave = waveformProgress();
   if (index < 0) return;
   const next = q.slice(index + 1, index + 4);
   if (next.length > 0) Meta.preload(Library.pathsOf(next), wave);

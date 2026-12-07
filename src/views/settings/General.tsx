@@ -14,6 +14,7 @@ import {
   type CloseAction,
   coversOn,
   formatTotal,
+  libraryRoots,
   libraryVersion,
   pickMusicFolders,
   progress,
@@ -88,7 +89,7 @@ export function FoldersSection() {
   const message = signal("");
   const { dragging, props: drop } = useDrop(message);
   const { picking, pick } = usePick(message);
-  const roots = computed(() => config().roots);
+  const roots = libraryRoots;
   const counts = computed(() => {
     libraryVersion();
     return Browse.rootCounts(roots());

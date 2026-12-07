@@ -22,7 +22,7 @@ import {
   primary,
   topInset,
 } from "../../ui/theme";
-import { config, finishWelcome, keyLabelOf, pickMusicFolders, scan } from "../../store";
+import { finishWelcome, hasRoots, keyLabelOf, libraryRoots, pickMusicFolders, scan } from "../../store";
 import { formatDropNote } from "../../store/folders";
 import { AccentSection } from "../settings/Appearance";
 
@@ -81,7 +81,7 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
       props.picking.set(false);
     });
   };
-  const roots = () => config().roots;
+  const roots = libraryRoots;
   return (
     <View
       style={{ gap: 20 }}
@@ -255,7 +255,6 @@ export function WelcomePage() {
   const step = signal(0);
   const message = signal("");
   const picking = signal(false);
-  const hasRoots = computed(() => config().roots.length > 0);
   const fade = createAnimatedValue(untracked(reduceMotion) ? 1 : 0);
   if (!untracked(reduceMotion)) void fade.timing(1, { duration: IN_MS, easing: "easeOut" });
   let leaving = false;

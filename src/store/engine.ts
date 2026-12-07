@@ -1,19 +1,29 @@
-// Playback: engine state mirrors, play intent, seek preview, volume, and playback commands
+// Playback: native engine state signals, play intent, seek preview, volume, and playback commands
 // (formerly playback parts of ui-store install.rs / commands.rs / format.rs).
 import { computed, effect, signal, untracked } from "nsh";
 import { Player } from "zeo-native";
-import { mirror } from "./mirror";
 
 /** Cold player state (playing/paused, loading, duration, volume, loop mode, current track). */
-export const playback = mirror(Player.snapshot(), Player.state());
 /** Current playback position in seconds (~10 Hz). */
-export const playbackTime = mirror(Player.currentTime(), Player.time());
 /** Play queue (track IDs). */
-export const queue = mirror(Player.queueNow(), Player.queue());
 /** Current track's large artwork (`data:` URI). */
-export const artwork = mirror(Player.artworkNow(), Player.artwork());
-/** Current track path (changes only on track change). */
+export const [playback, playbackTime, queue, artwork] = await Promise.all([
+  Player.state(),
+  Player.time(),
+  Player.queue(),
+  Player.artwork(),
+]);
+
+/** Fine-grained cold playback slices so views/effects only wake when their field changes. */
+export const isPlaying = computed(() => playback().playing);
+export const loopMode = computed(() => playback().loopMode);
+export const trackDuration = computed(() => playback().duration);
+export const playbackVolume = computed(() => playback().volume);
+export const queueIndex = computed(() => playback().index);
 export const currentPath = computed(() => playback().path ?? null);
+export const currentTitle = computed(() => playback().title);
+export const currentArtist = computed(() => playback().artist);
+export const currentAlbum = computed(() => playback().album);
 
 /** Engine round-trip allowance (ms) for intent: normal commands settle much sooner;
  * if unfulfilled (e.g. no playable track), expires back to actual state. */
@@ -25,7 +35,7 @@ const intent = signal<[boolean, number] | null>(null);
 
 // Discard intent once fulfilled (engine caught up) or expired, falling back to actual state.
 effect(() => {
-  const playing = playback().playing;
+  const playing = isPlaying();
   untracked(() => {
     const i = intent();
     if (i && (i[0] === playing || Date.now() >= i[1])) intent.set(null);
@@ -33,10 +43,10 @@ effect(() => {
 });
 
 /** Playing state the play button should display: user intent takes priority for instant morphing. */
-export function shownPlaying(): boolean {
+export const shownPlaying = computed(() => {
   const i = intent();
-  return i ? i[0] : playback().playing;
-}
+  return i ? i[0] : isPlaying();
+});
 
 /** Play / pause: records intent first (instant button morph), then sends command.
  * Rapid clicks toggle the intent so stale engine state won't revert them. */
@@ -68,20 +78,18 @@ export function seekTo(seconds: number): void {
 }
 
 /** Current playback position (preview while scrubbing). */
-export function shownTime(): number {
-  return seekPreview() ?? playbackTime();
-}
+export const shownTime = computed(() => seekPreview() ?? playbackTime());
 
 /** Current progress fraction (0..1). */
-export function progressFraction(): number {
-  const duration = playback().duration;
+export const progressFraction = computed(() => {
+  const duration = trackDuration();
   return duration > 0 ? Math.min(shownTime() / duration, 1) : 0;
-}
+});
 
 /** Immediate UI feedback when setting volume (yields once engine reports the same value or times out). */
 const pendingVolume = signal<number | null>(null);
 effect(() => {
-  const v = playback().volume;
+  const v = playbackVolume();
   untracked(() => {
     const p = pendingVolume();
     if (p != null && Math.abs(p - v) < 1e-6) pendingVolume.set(null);
@@ -89,9 +97,7 @@ effect(() => {
 });
 
 /** Volume for display. */
-export function volume(): number {
-  return pendingVolume() ?? playback().volume;
-}
+export const volume = computed(() => pendingVolume() ?? playbackVolume());
 
 /** Set volume (0..1). */
 export function setVolume(v: number): void {

@@ -2,9 +2,7 @@
 // welcome screen, and detail page selections (formerly `zeo-ui-store` UI signals).
 // Views read and write only through this module.
 import { computed, signal, untracked } from "nsh";
-import { Library } from "zeo-native";
-import { config, setConfig } from "./library";
-import type { SidebarSection } from "./library";
+import { config, setConfig, type SidebarSection } from "./library";
 import type { BindScope, KeyAction } from "../keybinds";
 
 /** Sidebar destinations. */
@@ -16,18 +14,15 @@ export interface Nav {
   playlistId: number | null;
 }
 
-const navState = signal<Nav>({ page: "home", playlistId: null });
-
 /** Current navigation state. */
-export const nav = computed<Nav>(() => navState(), {
-  equals: (a, b) => a.page === b.page && a.playlistId === b.playlistId,
-});
+export const nav = signal<Nav>(
+  { page: "home", playlistId: null },
+  { equals: (a, b) => a.page === b.page && a.playlistId === b.playlistId },
+);
 
 /** Navigate to `page` (no-op if already there so repeat clicks don't rebuild the page). */
 export function navigate(page: Page, playlistId: number | null = null): void {
-  const now = untracked(nav);
-  if (now.page === page && now.playlistId === playlistId) return;
-  navState.set({ page, playlistId });
+  nav.set({ page, playlistId });
 }
 
 /** Lower sidebar section currently shown (persisted in config). */
@@ -62,7 +57,7 @@ export { fullCoveredTs as fullCovered } from "./nowPlaying";
  * Shown on first launch (not yet completed and no library folders configured). */
 export const welcome = signal(
   (() => {
-    const c = JSON.parse(Library.configNow()) as { welcome_done: boolean; roots: string[] };
+    const c = untracked(config);
     return !c.welcome_done && c.roots.length === 0;
   })(),
 );
@@ -126,7 +121,7 @@ export function closeEditInfo(): void {
 }
 
 /** Open the Artists page and select `name`; exits full-screen first. */
-export function openArtistIn(name: string): void {
+export function openArtist(name: string): void {
   artistSel.set(name);
   fullScreen.set(false);
   navigate("artists");

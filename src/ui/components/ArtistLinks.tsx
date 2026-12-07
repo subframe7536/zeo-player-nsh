@@ -2,7 +2,7 @@
 // full-screen player — clicking a name opens the Artist detail page; " / " separator
 // is not clickable.
 import { signal, Text, View } from "nsh";
-import { openArtist } from "../../store/nav";
+import { openArtist } from "../../store/ui";
 import { alpha, fg, mutedFg } from "../theme";
 
 export interface ArtistLinksProps {

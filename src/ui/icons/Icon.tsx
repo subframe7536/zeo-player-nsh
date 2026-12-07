@@ -9,12 +9,13 @@ import { parseColor } from "../color";
 export type { IconName } from "./glyphs";
 
 const cache = new Map<string, string>();
+const encoder = new TextEncoder();
 
 function percentEncode(text: string): string {
   let out = "";
   for (const ch of text) {
     if (/[A-Za-z0-9\-._ =/:]/.test(ch)) out += ch === " " ? "%20" : ch;
-    else for (const b of new TextEncoder().encode(ch)) out += `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
+    else for (const b of encoder.encode(ch)) out += `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
   }
   return out;
 }

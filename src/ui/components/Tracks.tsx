@@ -24,12 +24,12 @@ import {
 import {
   coverFor,
   coversOn,
+  currentPath,
   formatBytes,
   formatTime,
   isLiked,
   libraryVersion,
   openAlbum,
-  playback,
   shownPlaying,
   toggle,
   toggleLike,
@@ -302,10 +302,10 @@ export function TrackRowView(props: TrackRowProps) {
   const t = props.track;
   const current = computed(() => {
     const row = t();
-    return row != null && playback().path === row.path;
+    return row != null && currentPath() === row.path;
   });
-  const selected = () => (props.selected ? props.selected() : current());
-  const playing = () => current() && shownPlaying();
+  const selected = props.selected ? computed(props.selected) : current;
+  const playing = computed(() => current() && shownPlaying());
   const title = () => t()?.title ?? "";
   const liked = computed(() => {
     const row = t();

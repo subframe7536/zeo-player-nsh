@@ -1,5 +1,5 @@
 // Bottom floating player bar: cover & title, playback controls & progress, volume & expand (formerly ui-frame's bar.rs).
-import { computed, signal, type Signal, Text, View } from "nsh";
+import { computed, signal, type Signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Button, Popover } from "nsh/base";
 import { Library, Player } from "zeo-native";
@@ -27,10 +27,14 @@ import {
 } from "../ui/theme";
 import {
   coverForAlways,
+  currentArtist,
   currentLiked,
+  currentPath,
+  currentTitle,
   cycleLoopMode,
   formatTime,
   keyTipOf,
+  loopMode,
   playback,
   progressFraction,
   seekPreview,
@@ -42,6 +46,7 @@ import {
   toggle,
   toggleLikeCurrent,
   toggleMute,
+  trackDuration,
   volume,
 } from "../store";
 import { loopIcon, QueueButton } from "./Queue";
@@ -62,10 +67,10 @@ export interface PlayerBarProps {
 }
 
 export function PlayerBar(props: PlayerBarProps) {
-  const hasTrack = () => playback().path != null;
-  const duration = () => playback().duration;
+  const hasTrack = computed(() => currentPath() != null);
+  const error = computed(() => playback().error ?? null);
   // Current track's artist names (split by the configured separator; falls back to whole string if not splittable).
-  const artistNames = computed(() => Library.splitArtists(playback().artist));
+  const artistNames = computed(() => Library.splitArtists(currentArtist()));
   return (
     // Constrained bar width: outer absolute container centers it when wider, keeping 16px side/bottom margin.
     // Container uses box-none so its wider wings don't block clicks and scrolls on the list below.
@@ -98,7 +103,7 @@ export function PlayerBar(props: PlayerBarProps) {
             <View class="group">
               <Cover
                 class="shadow-sm"
-                src={playback().path != null ? coverForAlways(playback().path!, 48) : null}
+                src={currentPath() != null ? coverForAlways(currentPath()!, 48) : null}
                 size={48}
                 radius={RADIUS_MD}
               />
@@ -123,13 +128,13 @@ export function PlayerBar(props: PlayerBarProps) {
           </Button>
           <View style={{ flex: 1, minWidth: 0, gap: STACK_GAP }}>
             <Text style={{ numberOfLines: 1, fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>
-              {hasTrack() ? playback().title : t("player.notPlaying")}
+              {hasTrack() ? currentTitle() : t("player.notPlaying")}
             </Text>
             <If
-              when={hasTrack() && playback().error == null}
+              when={hasTrack() && error() == null}
               else={
                 <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                  {playback().error ?? (hasTrack() ? "" : t("player.pickTrack"))}
+                  {error() ?? (hasTrack() ? "" : t("player.pickTrack"))}
                 </Text>
               }
             >
@@ -142,7 +147,7 @@ export function PlayerBar(props: PlayerBarProps) {
         <View style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
             <IconButton
-              name={loopIcon(playback().loopMode)}
+              name={loopIcon(loopMode())}
               size={14}
               label={t("player.loopMode")}
               tint={fg()}
@@ -198,13 +203,13 @@ export function PlayerBar(props: PlayerBarProps) {
               track={input()}
               fill={fg()}
               thumb={fg()}
-              onMove={(f) => seekPreview.set(f * duration())}
-              onRelease={(f) => (hasTrack() ? seekTo(f * duration()) : seekPreview.set(null))}
+              onMove={(f) => seekPreview.set(f * untracked(trackDuration))}
+              onRelease={(f) => (untracked(hasTrack) ? seekTo(f * untracked(trackDuration)) : seekPreview.set(null))}
               style={{ flex: 1 }}
             />
             <If when={fitsTimes()}>
               <Text class="tabular-nums" style={{ width: 40, fontSize: 11, lineHeight: 11, color: mutedFg() }}>
-                {formatTime(duration())}
+                {formatTime(trackDuration())}
               </Text>
             </If>
           </View>

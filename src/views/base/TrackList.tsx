@@ -23,7 +23,7 @@ import {
   PAGE_X,
   primary,
 } from "../../ui/theme";
-import { openSettings, playback, playList } from "../../store";
+import { currentPath, openSettings, playList } from "../../store";
 import { TrackMenu } from "./TrackMenu";
 
 /** Shown when the library is empty: directs user to Settings to add folders. */
@@ -108,7 +108,7 @@ export function PinnedTrackList(props: {
   let list: ListRef | undefined;
   const viewable = signal<[number, number] | null>(null);
   const currentIndex = computed(() => {
-    const path = playback().path;
+    const path = currentPath();
     if (path == null) return -1;
     const [id] = Library.idsOf([path]);
     return props.ids().indexOf(id);

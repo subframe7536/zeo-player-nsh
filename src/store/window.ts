@@ -8,7 +8,7 @@ import { t } from "nsh/i18n";
 import { Player, Shell } from "zeo-native";
 import { playPauseSvgUri } from "../ui/icons/PlayPause";
 import { forgetCovers } from "./covers";
-import { playback, shownPlaying, toggle } from "./engine";
+import { currentArtist, currentPath, currentTitle, shownPlaying, toggle } from "./engine";
 import { type CloseAction, config, setConfig } from "./library";
 import { activeLocale } from "./i18n";
 
@@ -56,16 +56,13 @@ export function answerClose(action: CloseAction): void {
 // Tray icon and menu track current track, playback state, and locale
 // (omit progress so we don't rebuild the tray every 100 ms).
 const trayKey = computed(
-  () => {
-    const p = playback();
-    return {
-      title: p.title,
-      artist: p.artist,
-      playing: shownPlaying(),
-      hasTrack: p.path != null,
-      locale: activeLocale(),
-    };
-  },
+  () => ({
+    title: currentTitle(),
+    artist: currentArtist(),
+    playing: shownPlaying(),
+    hasTrack: currentPath() != null,
+    locale: activeLocale(),
+  }),
   {
     equals: (a, b) =>
       a.title === b.title &&
@@ -130,7 +127,7 @@ export function installWindow(win: WindowRef, restoring: boolean): void {
   // Reveal once ready: previous track is loaded (player bar & cover accent ready), plus one frame.
   const deadline = Date.now() + REVEAL_MAX_MS;
   const reveal = () => {
-    if (restoring && untracked(playback).path == null && Date.now() < deadline) {
+    if (restoring && untracked(currentPath) == null && Date.now() < deadline) {
       setTimeout(reveal, 16);
       return;
     }

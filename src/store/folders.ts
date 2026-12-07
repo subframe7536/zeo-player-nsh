@@ -6,7 +6,7 @@ import { computed, signal, untracked } from "nsh";
 import { t } from "nsh/i18n";
 import { type DropNote, Folders } from "zeo-native";
 import type { TrackSort } from "../ui/components/Tracks";
-import { config, libraryVersion, pickMusicFolders, scan } from "./library";
+import { libraryRoots, libraryVersion, pickMusicFolders, scan } from "./library";
 import { navigate } from "./ui";
 
 /** Folder create/rename/delete dialog state. */
@@ -35,14 +35,14 @@ export const folderSort = signal<TrackSort | null>(null);
 /** Visible tree rows. */
 export const treeRows = computed(() => {
   libraryVersion();
-  config();
+  libraryRoots();
   return Folders.rows(folderExpanded(), folderExtra());
 });
 
 /** Location shown on the right pane. */
 export const here = computed(() => {
   libraryVersion();
-  config();
+  libraryRoots();
   return Folders.place(folderSel(), folderExtra());
 });
 

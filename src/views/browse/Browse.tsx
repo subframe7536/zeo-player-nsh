@@ -43,13 +43,11 @@ import {
 } from "../../store";
 import { Hero, NoLibrary, PinnedTrackList, TrackList } from "../base/TrackList";
 
-/** All library track IDs (refetched when libraryVersion changes). */
-export const allIds = computed(() => {
-  libraryVersion();
-  return Library.allIds();
-});
 /** Whether the library is empty. */
-export const libraryEmpty = computed(() => allIds().length === 0);
+export const libraryEmpty = computed(() => {
+  libraryVersion();
+  return Library.count() === 0;
+});
 
 function groupsOf(kind: "artists" | "albums" | "genres") {
   return computed(() => {
@@ -70,11 +68,12 @@ function gridColumns(): number {
 export function LibraryPage() {
   // Column sort (page-local state, resets on leave); playback and locate follow display order.
   const sort = signal<TrackSort | null>(null);
-  const ids = sortedIds(allIds, sort);
-  const totals = computed(() => {
+  const allIds = computed(() => {
     libraryVersion();
-    return Browse.totals(allIds());
+    return Library.allIds();
   });
+  const ids = sortedIds(allIds, sort);
+  const totals = computed(() => Browse.totals(allIds()));
   return (
     <View style={{ flex: 1 }}>
       <If when={!libraryEmpty()} else={<NoLibrary />}>

@@ -3,8 +3,7 @@
 // immediate side effects (player, window, rescan).
 import { computed } from "nsh";
 import { t } from "nsh/i18n";
-import { Library, type ScanProgressJs, type WatchStatusJs } from "zeo-native";
-import { mirror } from "./mirror";
+import { Library } from "zeo-native";
 
 export type Appearance = "system" | "light" | "dark";
 export type Language = "system" | "en" | "zh-cn";
@@ -71,17 +70,27 @@ export interface LibraryConfig {
   ffmpeg_path?: string | null;
 }
 
-const configJson = mirror(Library.configNow(), Library.config());
+const [configJson, progress, watcher, libraryVersion] = await Promise.all([
+  Library.config(),
+  Library.progress(),
+  Library.watcher(),
+  Library.version(),
+]);
+
+/** Scan progress. */
+/** Folder watcher status. */
+/** Library version: increments whenever tracks or directory snapshots change. */
+export { libraryVersion, progress, watcher };
 
 /** Library config (notifies only on change). */
 export const config = computed<LibraryConfig>(() => JSON.parse(configJson()) as LibraryConfig);
 
-/** Scan progress. */
-export const progress = mirror<ScanProgressJs>(Library.progressNow(), Library.progress());
-/** Folder watcher status. */
-export const watcher = mirror<WatchStatusJs>(Library.watcherNow(), Library.watcher());
-/** Library version: increments whenever tracks or directory snapshots change. */
-export const libraryVersion = mirror(0, Library.version());
+function arraysEqual(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 /** Update one config key and persist (key is the `library.json` field name; side effects run in Rust). */
 export function setConfig(key: string, value: unknown): void {
@@ -89,11 +98,23 @@ export function setConfig(key: string, value: unknown): void {
 }
 
 /** Visible columns in the Metadata table. */
-export const metadataColumns = computed(() => config().metadata_columns ?? null);
+export const metadataColumns = computed(() => config().metadata_columns ?? null, { equals: arraysEqual });
 /** Artist separators (read wherever artist names are split). */
-export const artistSeparators = computed(() => config().artist_separators, undefined);
+export const artistSeparators = computed(() => config().artist_separators, { equals: arraysEqual });
+/** Genre separators (read wherever genres are split). */
+export const genreSeparators = computed(() => config().genre_separators, { equals: arraysEqual });
+/** Configured library root directories. */
+export const libraryRoots = computed(() => config().roots, { equals: arraysEqual });
+/** Whether at least one library root directory is configured. */
+export const hasRoots = computed(() => libraryRoots().length > 0);
 /** "Show covers in lists" toggle. */
 export const coversOn = computed(() => config().show_covers);
+/** Theme color mode (`"neutral"` / `"cover"` / preset / `"#rrggbb"`). */
+export const themeColor = computed(() => config().theme_color);
+/** Waveform progress toggle. */
+export const waveformProgress = computed(() => config().waveform_progress);
+/** UI font (`"system-ui"` = system font). */
+export const fontFamily = computed(() => config().font ?? "system-ui");
 
 /** Scan all root folders (background). */
 export function scan(): void {
@@ -103,11 +124,6 @@ export function scan(): void {
 /** Rebuild the library (background). */
 export function rebuild(): void {
   Library.rebuild();
-}
-
-/** UI font (`null` = system font). */
-export function fontFamily(): string {
-  return config().font ?? "system-ui";
 }
 
 /** Open system folder picker and return a localized status summary (`null` if cancelled). */

@@ -19,7 +19,17 @@ import {
   STACK_GAP,
   topInset,
 } from "../ui/theme";
-import { coverFor, coversOn, cycleLoopMode, formatTime, libraryVersion, playback, queue } from "../store";
+import {
+  coverFor,
+  coversOn,
+  cycleLoopMode,
+  formatTime,
+  isPlaying,
+  libraryVersion,
+  loopMode,
+  queue,
+  queueIndex,
+} from "../store";
 
 const ROW = 52;
 
@@ -86,7 +96,7 @@ function QueuePanel(props: { open: Signal<boolean> }) {
   const count = computed(() => queue().length);
   // Index column width adapts to the digit count of the queue length.
   const numW = computed(() => Math.max(String(Math.max(count(), 1)).length * 8, 24));
-  const current = computed(() => playback().index);
+  const current = queueIndex;
   const start = Math.max(untracked(current), 0);
   return (
     <View
@@ -103,7 +113,7 @@ function QueuePanel(props: { open: Signal<boolean> }) {
           </Text>
         </View>
         <IconButton
-          name={loopIcon(playback().loopMode)}
+          name={loopIcon(loopMode())}
           size={14}
           label={t("player.loopMode")}
           tint={fg()}
@@ -138,9 +148,9 @@ function QueueRow(props: { id: () => number; index: () => number; numW: () => nu
     libraryVersion();
     return Library.row(props.id());
   });
-  const path = computed(() => Library.pathsOf([props.id()])[0] ?? "");
-  const isCurrent = () => props.current() === props.index();
-  const playing = () => isCurrent() && playback().playing;
+  const path = computed(() => entry()?.path ?? Library.pathsOf([props.id()])[0] ?? "");
+  const isCurrent = computed(() => props.current() === props.index());
+  const playing = computed(() => isCurrent() && isPlaying());
   const title = () => entry()?.title ?? lastSegment(path());
   return (
     <Button

@@ -82,10 +82,19 @@ export function css(c: Rgba | Hsla): string {
   return `#${hex2(rgba.r)}${hex2(rgba.g)}${hex2(rgba.b)}${hex2(rgba.a)}`;
 }
 
-/** Scale the alpha of a color by `factor`. */
+const alphaCache = new Map<string, string>();
+
+/** Scale the alpha of a color by `factor` (memoized). */
 export function withAlpha(color: string, factor: number): string {
+  const f = clamp01(factor);
+  const key = `${color}\0${f}`;
+  const hit = alphaCache.get(key);
+  if (hit !== undefined) return hit;
+  if (alphaCache.size >= 256) alphaCache.clear();
   const c = parseColor(color);
-  return css({ ...c, a: c.a * clamp01(factor) });
+  const out = css({ ...c, a: c.a * f });
+  alphaCache.set(key, out);
+  return out;
 }
 
 /** Light/dark adaptive color (formerly Rust `AdaptiveColor`). */

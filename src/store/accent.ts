@@ -6,7 +6,7 @@ import { Covers } from "zeo-native";
 import { accentOf, applyPalette, customAccent } from "../ui/theme";
 import type { Adaptive } from "../ui/color";
 import { currentPath } from "./engine";
-import { config } from "./library";
+import { themeColor } from "./library";
 
 /** Override accent color (`null` = theme default monochrome). */
 export const accent = signal<Adaptive | null>(null);
@@ -52,7 +52,7 @@ function requestAccent(path: string | null): void {
 }
 
 effect(() => {
-  const mode = config().theme_color;
+  const mode = themeColor();
   const path = currentPath();
   untracked(() => {
     if (mode === "cover") {
@@ -65,7 +65,7 @@ effect(() => {
 });
 
 Covers.onHue((done) => {
-  if (untracked(() => config().theme_color) === "cover" && untracked(currentPath) === done.path) {
+  if (untracked(themeColor) === "cover" && untracked(currentPath) === done.path) {
     setHue(done.hue != null && done.saturation != null ? { hue: done.hue, saturation: done.saturation } : null);
   }
 });

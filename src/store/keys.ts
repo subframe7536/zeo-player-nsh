@@ -16,7 +16,7 @@ import {
   keyLabel,
   type Keybinds,
 } from "../keybinds";
-import { cycleLoopMode, playback, setVolume, toggle, toggleMute } from "./engine";
+import { cycleLoopMode, playbackVolume, setVolume, toggle, toggleMute } from "./engine";
 import { config } from "./library";
 import { toggleLikeCurrent } from "./playlists";
 import {
@@ -31,10 +31,21 @@ import {
   welcome,
 } from "./ui";
 
+function shallowRecordEqual(a: Record<string, string>, b: Record<string, string>): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+const rawKeybinds = computed(() => config().keybinds ?? {}, { equals: shallowRecordEqual });
+const rawGlobalKeybinds = computed(() => config().global_keybinds ?? {}, { equals: shallowRecordEqual });
+
 /** Effective in-window keybind map (action -> key; empty string = unbound). */
-export const keybinds = computed<Keybinds>(() => effectiveKeybinds(config().keybinds ?? {}));
+export const keybinds = computed<Keybinds>(() => effectiveKeybinds(rawKeybinds()));
 /** Effective global keybind map. */
-export const globalKeybinds = computed<Keybinds>(() => effectiveGlobalKeybinds(config().global_keybinds ?? {}));
+export const globalKeybinds = computed<Keybinds>(() => effectiveGlobalKeybinds(rawGlobalKeybinds()));
 /** Conflicted in-window keybind actions. */
 export const conflicted = computed(() => conflictedActions(keybinds()));
 /** Conflicted global keybind actions (duplicates within global map or collisions with local). */
@@ -62,7 +73,7 @@ function windowActive(): boolean {
 
 /** Dispatch `action`. `full_close` is handled by the full-screen player itself. */
 export function runKeybind(action: KeyAction): void {
-  const volumeStep = (d: number) => setVolume(untracked(playback).volume + d);
+  const volumeStep = (d: number) => setVolume(untracked(playbackVolume) + d);
   switch (action) {
     case "toggle":
       return toggle();

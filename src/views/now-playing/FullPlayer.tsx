@@ -32,22 +32,28 @@ import {
   artwork,
   config,
   conflicted,
+  currentAlbum,
+  currentArtist,
   currentLiked,
   currentLyrics,
   currentMeta,
   currentPath,
+  currentTitle,
   cycleLoopMode,
   effectiveLyricsOffset,
   formatTime,
   fullCoveredTs,
   fullScreen,
+  genreSeparators,
   keybinds,
   keysSuspended,
+  loopMode,
   lyricsOffset,
   nudgeLyricsOffset,
   openEditInfo,
   playback,
   progressFraction,
+  queueIndex,
   reveal,
   runKeybind,
   seekPreview,
@@ -61,7 +67,9 @@ import {
   toggle,
   toggleLikeCurrent,
   toggleMute,
+  trackDuration,
   volume,
+  waveformProgress,
 } from "../../store";
 import { AddToSubmenu, Item, popupStyle, Separator } from "../base/TrackMenu";
 
@@ -87,7 +95,7 @@ const TRIGGER_W = 34;
 /** Whether to show the lyrics area: hidden when nothing is playing or track has no lyrics; keeps previous state while loading. */
 function useLyricsShown() {
   const decide = (): boolean | null => {
-    if (playback().path == null) return false;
+    if (currentPath() == null) return false;
     const l = currentLyrics();
     return l == null ? null : l.lines > 0;
   };
@@ -191,7 +199,7 @@ function useSwap() {
   });
   let previous: [string | null, number] | null = null;
   effect(() => {
-    const now: [string | null, number] = [playback().path ?? null, playback().index];
+    const now: [string | null, number] = [currentPath(), queueIndex()];
     untracked(() => {
       const before = previous;
       previous = now;
@@ -343,21 +351,21 @@ function tagList(): [string, boolean][] {
   const out: [string, boolean][] = [];
   if (m.qualityTag) out.push([m.qualityTag, true]);
   if (m.year != null) out.push([String(m.year), false]);
-  for (const g of splitGenres(m.genres, config().genre_separators).slice(0, 3)) out.push([g, false]);
+  for (const g of splitGenres(m.genres, genreSeparators()).slice(0, 3)) out.push([g, false]);
   if (m.codec) out.push([m.codec, false]);
   return out;
 }
 
 function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () => boolean }) {
   const size = () => columnSize(props.lyricsShown);
-  const artistNames = computed(() => Library.splitArtists(playback().artist));
+  const artistNames = computed(() => Library.splitArtists(currentArtist()));
   const skip = (glyph: IconName, label: string, press: () => void) => (
     <OnDarkButton side={44} accessibilityLabel={label} tip={label} onPress={press}>
       <Icon name={glyph} size={18} color={whiteA(0.85)} />
     </OnDarkButton>
   );
   const modeIcon = (): IconName =>
-    playback().loopMode === "single" ? "repeatOne" : playback().loopMode === "random" ? "shuffle" : "repeat";
+    loopMode() === "single" ? "repeatOne" : loopMode() === "random" ? "shuffle" : "repeat";
   return (
     <View style={{ width: size(), flexShrink: 0 }}>
       {/* On track switch, cover and info fade in and slide from switch direction; progress and controls stay still. */}
@@ -382,7 +390,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
         <View style={{ height: 24 }} />
         <View style={{ height: 28, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ flex: 1, numberOfLines: 1, fontSize: 20, lineHeight: 20, fontWeight: "600", color: whiteA(0.95) }}>
-            {playback().title === "" ? "Zeo Player" : playback().title}
+            {currentTitle() === "" ? "Zeo Player" : currentTitle()}
           </Text>
           <MoreMenu />
         </View>
@@ -395,7 +403,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
           </View>
           <View style={{ height: 18, flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Icon name="disc" size={13} color={whiteA(0.6)} />
-            <Text style={{ flex: 1, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: whiteA(0.7) }}>{playback().album}</Text>
+            <Text style={{ flex: 1, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: whiteA(0.7) }}>{currentAlbum()}</Text>
           </View>
         </View>
         {/* Single-row tags (clip overflow); keep row height when empty so seekbar position doesn't jump. */}
@@ -453,12 +461,12 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
 /** Seek area: waveform (`WaveBars`, Rust) when "Waveform progress" is on, thin track otherwise;
  * below are elapsed time, audio info, and total duration. */
 function WaveformSeek() {
-  const duration = () => playback().duration;
+  const duration = trackDuration;
   const small = { fontSize: 12, lineHeight: 12, color: whiteA(0.75) } as const;
   return (
     <View style={{ width: "100%", height: 26 + 26, gap: 10 }}>
       <If
-        when={config().waveform_progress}
+        when={waveformProgress()}
         else={
           <View style={{ width: "100%", height: 26, justifyContent: "center" }}>
             <Slider
@@ -607,7 +615,7 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
           else={
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ fontSize: 15, lineHeight: 15, color: whiteA(0.4) }}>
-                {currentLyrics() == null && playback().path != null ? t("nowPlaying.loadingLyrics") : t("nowPlaying.noLyrics")}
+                {currentLyrics() == null && currentPath() != null ? t("nowPlaying.loadingLyrics") : t("nowPlaying.noLyrics")}
               </Text>
             </View>
           }

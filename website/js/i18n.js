@@ -607,10 +607,6 @@ export function getLang() {
   return currentLang;
 }
 
-export function isZh() {
-  return currentLang === "zh-CN";
-}
-
 export function onLangChange(fn) {
   langListeners.add(fn);
   return () => langListeners.delete(fn);
