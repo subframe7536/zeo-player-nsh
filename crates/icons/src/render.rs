@@ -1,6 +1,7 @@
-//! 线条图标的出图：颜色写进 SVG，按（图标, 尺寸, 颜色）缓存；绑定读当前
-//! 外观，切换深浅色时换图。SVG 声明的宽高就是显示尺寸：光栅化按自然尺寸出图
-//! 再缩放会糊边、粗细不匀（Windows 上尤其明显）。
+//! Line icon rendering: embeds color in SVG and caches by `(icon, size, color)`;
+//! reactive bindings read the current appearance and swap images on theme change.
+//! The SVG width/height matches the display size: rasterizing at a larger natural
+//! size and scaling down causes blurry edges and uneven strokes (especially on Windows).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -60,14 +61,14 @@ pub fn icon_uri(icon: Icon, size: f32, color: Hsla) -> SharedString {
     })
 }
 
-/// 一个 `size` 点的图标，颜色随 `tint`（可为绑定）。
+/// A `size`-point icon tinted with `tint` (can be reactive).
 pub fn icon(name: Icon, size: f32, tint: impl Fn() -> AdaptiveColor + 'static) -> Image {
     image(move || icon_uri(name, size, color(tint())))
         .size(px(size))
         .pointer_events(PointerEvents::None)
 }
 
-/// 图标名随状态变化（播放/暂停、静音）。
+/// Icon whose glyph changes with state (e.g. play/pause, mute).
 pub fn icon_dyn(
     name: impl Fn() -> Icon + 'static,
     size: f32,

@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 use std::sync::Arc;
 use zeo_types::meta::{CacheEntry, MetaInfo, ReplayGain};
 
-/// 内存库 + 全部迁移；tracks 表 `name` 列存在性。
+/// In-memory DB + all migrations; check column existence in `tracks`.
 fn columns(conn: &Connection) -> Vec<String> {
     conn.prepare("PRAGMA table_info(tracks)")
         .unwrap()
@@ -15,11 +15,11 @@ fn columns(conn: &Connection) -> Vec<String> {
         .unwrap()
 }
 
-/// v3 库迁到 v4：四个 rg_ 列出现、老行还在且 rg 列为 NULL。
+/// Migrate v3 DB to v4: four `rg_` columns appear, old rows remain with NULL rg columns.
 #[test]
 fn replaygain_migrate_adds_columns() {
     let conn = Connection::open_in_memory().unwrap();
-    // 造一个 v3 的库：v1 建表 + v2/v3 的迁移语句 + user_version=3。
+    // Construct a v3 DB: v1 tables + v2/v3 migrations + user_version=3.
     conn.execute_batch(SCHEMA_V1).unwrap();
     conn.execute_batch(
         "ALTER TABLE tracks ADD COLUMN art_hue REAL;
@@ -48,9 +48,9 @@ fn replaygain_migrate_adds_columns() {
         "rg_album_gain",
         "rg_album_peak",
     ] {
-        assert!(cols.iter().any(|c| c == col), "缺列 {col}");
+        assert!(cols.iter().any(|c| c == col), "missing column {col}");
     }
-    // 老行还在，rg 列为 NULL。
+    // Old row remains with NULL rg columns.
     let (n, tg): (i64, Option<f64>) = conn
         .query_row(
             "SELECT count(*), (SELECT rg_track_gain FROM tracks WHERE path='a.flac') \
@@ -63,7 +63,7 @@ fn replaygain_migrate_adds_columns() {
     assert_eq!(tg, None);
 }
 
-/// 带 ReplayGain 的 CacheEntry 写入后读回相等。
+/// Round-trip CacheEntry with ReplayGain.
 #[test]
 fn replaygain_db_roundtrip() {
     let mut conn = Connection::open_in_memory().unwrap();
@@ -90,19 +90,19 @@ fn replaygain_db_roundtrip() {
     assert_eq!(rows[0].1.value.replaygain, rg);
 }
 
-/// 扩展元数据字段（conductor, lyricist, publisher, copyright, comment, rating, lyrics）写入读回。
+/// Round-trip extended metadata fields (conductor, lyricist, publisher, copyright, comment, rating, lyrics).
 #[test]
 fn extended_meta_db_roundtrip() {
     let mut conn = Connection::open_in_memory().unwrap();
     migrate(&conn).unwrap();
     let meta = MetaInfo {
-        conductor: Some("卡拉扬".into()),
-        lyricist: Some("林夕".into()),
+        conductor: Some("Karajan".into()),
+        lyricist: Some("Lin Xi".into()),
         publisher: Some("Sony Music".into()),
         copyright: Some("© 2026".into()),
-        comment: Some("经典版本".into()),
+        comment: Some("Classic edition".into()),
         rating: Some(5),
-        lyrics: Some("[00:01.00]歌词".into()),
+        lyrics: Some("[00:01.00]Lyrics".into()),
         ..Default::default()
     };
     let entry = CacheEntry {
@@ -115,16 +115,16 @@ fn extended_meta_db_roundtrip() {
     let rows = load_meta_from(&conn).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0, "track.flac");
-    assert_eq!(rows[0].1.value.conductor.as_deref(), Some("卡拉扬"));
-    assert_eq!(rows[0].1.value.lyricist.as_deref(), Some("林夕"));
+    assert_eq!(rows[0].1.value.conductor.as_deref(), Some("Karajan"));
+    assert_eq!(rows[0].1.value.lyricist.as_deref(), Some("Lin Xi"));
     assert_eq!(rows[0].1.value.publisher.as_deref(), Some("Sony Music"));
     assert_eq!(rows[0].1.value.copyright.as_deref(), Some("© 2026"));
-    assert_eq!(rows[0].1.value.comment.as_deref(), Some("经典版本"));
+    assert_eq!(rows[0].1.value.comment.as_deref(), Some("Classic edition"));
     assert_eq!(rows[0].1.value.rating, Some(5));
-    assert_eq!(rows[0].1.value.lyrics.as_deref(), Some("[00:01.00]歌词"));
+    assert_eq!(rows[0].1.value.lyrics.as_deref(), Some("[00:01.00]Lyrics"));
 }
 
-/// 每曲歌词偏移：写入读回；归零删行。
+/// Per-track lyrics offset: round-trip; setting to 0 deletes the row.
 #[test]
 fn lyric_offset_roundtrip() {
     let conn = Connection::open_in_memory().unwrap();
@@ -139,7 +139,7 @@ fn lyric_offset_roundtrip() {
     assert_eq!(n, 0);
 }
 
-/// 文件移动 / 改名把偏移换到新路径。
+/// File move/rename moves the offset to the new path.
 #[test]
 fn lyric_offset_follows_move() {
     let conn = Connection::open_in_memory().unwrap();
@@ -154,7 +154,7 @@ fn lyric_offset_follows_move() {
     assert_eq!(lyrics_offset_on(&conn, "/n/a.flac").unwrap(), 500);
 }
 
-/// 文件夹删除清掉下面的偏移，外面的不动。
+/// Folder deletion removes offsets under it, leaving outside ones untouched.
 #[test]
 fn lyric_offset_removed_under_folder() {
     let conn = Connection::open_in_memory().unwrap();
@@ -177,7 +177,7 @@ fn lyric_offset_removed_under_folder() {
     assert_eq!(lyrics_offset_on(&conn, &outside).unwrap(), 400);
 }
 
-/// 波形缓存：写入读回；指纹不符读不到。
+/// Waveform cache: round-trip; fingerprint mismatch returns None.
 #[test]
 fn waveform_roundtrip() {
     let conn = Connection::open_in_memory().unwrap();
@@ -191,7 +191,7 @@ fn waveform_roundtrip() {
     assert_eq!(waveform_bars_on(&conn, "/m/a.flac", 8).unwrap(), None);
 }
 
-/// 文件移动 / 改名把波形换到新路径。
+/// File move/rename moves waveform cache to the new path.
 #[test]
 fn waveform_follows_move() {
     let conn = Connection::open_in_memory().unwrap();
@@ -209,7 +209,7 @@ fn waveform_follows_move() {
     );
 }
 
-/// 删掉文件的元数据时波形行一并清掉。
+/// Deleting file metadata also removes its waveform row.
 #[test]
 fn waveform_removed_with_file() {
     let conn = Connection::open_in_memory().unwrap();
@@ -219,7 +219,7 @@ fn waveform_removed_with_file() {
     assert_eq!(waveform_bars_on(&conn, "/m/a.flac", 7).unwrap(), None);
 }
 
-/// v4 库迁到 v5：lyrics_offsets 表出现、老行还在。
+/// Migrate v4 DB to v5: `lyrics_offsets` table appears, old rows remain.
 #[test]
 fn migrate_from_v4_keeps_tracks() {
     let conn = Connection::open_in_memory().unwrap();
@@ -252,12 +252,12 @@ fn migrate_from_v4_keeps_tracks() {
         .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 1);
-    // 新表可写。
+    // New table is writable.
     set_lyrics_offset_on(&conn, "a.flac", 100).unwrap();
     assert_eq!(lyrics_offset_on(&conn, "a.flac").unwrap(), 100);
 }
 
-/// 往 tracks 里插一行最小曲目。
+/// Insert a minimal track row into `tracks`.
 fn track(conn: &Connection, path: &str, artist: &str) {
     conn.execute(
         "INSERT INTO tracks (path, stamp, size, modified, title, artist, album, \
@@ -268,8 +268,8 @@ fn track(conn: &Connection, path: &str, artist: &str) {
     .unwrap();
 }
 
-/// 播放统计：计数与排序；曲库里没有的历史路径算进总数、不进排行。
-/// 艺术家榜与「最近」含零播放的（补在末位），「最常播放」仍只听过的。
+/// Play stats: counts and ordering; historical paths not in library count toward total but not rankings.
+/// Artist and recent lists include zero-play tracks (at the end); top tracks also include them at the end.
 #[test]
 fn play_stats_counts_and_orders() {
     let conn = Connection::open_in_memory().unwrap();
@@ -277,8 +277,8 @@ fn play_stats_counts_and_orders() {
     track(&conn, "a", "X");
     track(&conn, "b", "X");
     track(&conn, "c", "Y");
-    track(&conn, "d", "Z"); // 零播放
-    // a×3、c×2、b×1，外加一条孤儿记录（曲库已没有该文件）。
+    track(&conn, "d", "Z"); // zero plays
+    // a*3, c*2, b*1, plus an orphan record (file no longer in library).
     for (p, at) in [
         ("a", 1),
         ("c", 2),
@@ -292,9 +292,9 @@ fn play_stats_counts_and_orders() {
     }
     let s = play_stats_on(&conn, 4, 0, 0, 10).unwrap();
     assert_eq!(s.total, 7);
-    assert_eq!(s.since, 3); // played_at 5、6、7
-    assert_eq!(s.week_secs, 7.0); // 全部 played_at >= 0 都计
-    // 零播放的 d 计 0 也上榜（排末位）。
+    assert_eq!(s.since, 3); // played_at 5, 6, 7
+    assert_eq!(s.week_secs, 7.0); // all played_at >= 0 count
+    // Zero-play track d appears at the end with count 0.
     assert_eq!(
         s.top_tracks,
         vec![
@@ -304,8 +304,8 @@ fn play_stats_counts_and_orders() {
             ("d".to_owned(), 0)
         ]
     );
-    // 艺术家播放明细按标签原文分组（不截断）：X = a×3 + b×1、最近 6；
-    // Y = c×2、最近 5；零播放的 Z 计 0、最近 0 排末位。
+    // Artist play breakdown grouped by raw tag (not truncated): X = a*3 + b*1, last 6;
+    // Y = c*2, last 5; zero-play Z has count 0 and last 0 at the end.
     assert_eq!(
         s.artist_plays,
         vec![
@@ -314,11 +314,11 @@ fn play_stats_counts_and_orders() {
             ("Z".to_owned(), 0, 0)
         ]
     );
-    // 去重，最新在前；零播放的 d 排在最后。
+    // Deduplicated, newest first; zero-play d is last.
     assert_eq!(s.recent, vec!["a", "c", "b", "d"]);
 }
 
-/// 文件移动 / 改名：播放记录换到新路径。
+/// File move/rename: play records move to the new path.
 #[test]
 fn play_stats_follow_move() {
     let conn = Connection::open_in_memory().unwrap();
@@ -332,12 +332,12 @@ fn play_stats_follow_move() {
     .unwrap();
     let s = play_stats_on(&conn, 0, 0, 0, 10).unwrap();
     assert_eq!(s.total, 1);
-    // 元数据行与播放记录一起换到新路径。
+    // Metadata row and play records move together to the new path.
     assert_eq!(s.top_tracks, vec![("/n/a.flac".to_owned(), 1)]);
     assert_eq!(s.recent, vec!["/n/a.flac"]);
 }
 
-/// 收藏时间：周新增计数、取消、回填补 0、移动跟随。
+/// Like timestamps: weekly new count, unlike, 0-backfill, move tracking.
 #[test]
 fn likes_week_and_follow_move() {
     let conn = Connection::open_in_memory().unwrap();
@@ -350,12 +350,12 @@ fn likes_week_and_follow_move() {
     .unwrap();
     conn.execute("DELETE FROM likes WHERE path = 'b'", [])
         .unwrap();
-    // week_start=150：a(100) 不计、old(0) 不计。
+    // week_start=150: a(100) and old(0) are excluded.
     let s = play_stats_on(&conn, 0, 150, 0, 10).unwrap();
     assert_eq!(s.week_likes, 0);
     let s = play_stats_on(&conn, 0, 50, 0, 10).unwrap();
-    assert_eq!(s.week_likes, 1, "只有 liked_at>=50 的 a 算新增");
-    // 收藏路径跟随 move_meta。
+    assert_eq!(s.week_likes, 1, "only a with liked_at>=50 counts as new");
+    // Like path follows move_meta.
     move_meta_on(&conn, &[("a".to_owned(), "/n/a".to_owned(), 1, 1)]).unwrap();
     let n: i64 = conn
         .query_row("SELECT COUNT(*) FROM likes WHERE path = '/n/a'", [], |r| {
@@ -365,7 +365,7 @@ fn likes_week_and_follow_move() {
     assert_eq!(n, 1);
 }
 
-/// 「新添加」：added_at 倒序、不在曲库的不进榜、移动跟随。
+/// "Recently Added": `added_at` descending, tracks not in library excluded, follows move.
 #[test]
 fn new_added_orders_and_follows_move() {
     let conn = Connection::open_in_memory().unwrap();
@@ -378,25 +378,44 @@ fn new_added_orders_and_follows_move() {
     )
     .unwrap();
     let s = play_stats_on(&conn, 0, 0, 0, 10).unwrap();
-    assert_eq!(s.new_added, vec!["new", "old"], "gone 不在曲库不进榜");
+    assert_eq!(
+        s.new_added,
+        vec!["new", "old"],
+        "gone is not in library and excluded"
+    );
     move_meta_on(&conn, &[("new".to_owned(), "/n/new".to_owned(), 1, 1)]).unwrap();
     let s = play_stats_on(&conn, 0, 0, 0, 10).unwrap();
-    assert_eq!(s.new_added[0], "/n/new", "入库时间跟随 move_meta");
+    assert_eq!(
+        s.new_added[0], "/n/new",
+        "added timestamp follows move_meta"
+    );
 }
 
-/// 连续收听：本地日序去重；今天没听算到昨天，断档归零。
+/// Consecutive listening days: deduplicated local day indices; counts to yesterday if not played today, resets on gap.
 #[test]
 fn streak_counts_consecutive_days() {
-    // days 是 DESC 序的本地日序号。
+    // `days` is DESC-ordered local day indices.
     assert_eq!(streak_days(&[], 10), 0);
     assert_eq!(streak_days(&[10, 9, 8], 10), 3);
-    assert_eq!(streak_days(&[9, 8, 7], 10), 3, "今天没听：昨天的连段仍算");
-    assert_eq!(streak_days(&[8, 7], 10), 0, "昨天也没听：连击已断");
-    assert_eq!(streak_days(&[10, 8], 10), 1, "中间断档只算最近一段");
-    assert_eq!(streak_days(&[12, 11, 10, 9], 10), 2, "未来日跳过");
+    assert_eq!(
+        streak_days(&[9, 8, 7], 10),
+        3,
+        "not played today: yesterday's streak still counts"
+    );
+    assert_eq!(
+        streak_days(&[8, 7], 10),
+        0,
+        "not played yesterday either: streak broken"
+    );
+    assert_eq!(
+        streak_days(&[10, 8], 10),
+        1,
+        "gap in middle: only count most recent segment"
+    );
+    assert_eq!(streak_days(&[12, 11, 10, 9], 10), 2, "skip future days");
 }
 
-/// 清元数据（重建曲库 / 删除文件）不动播放记录。
+/// Clearing metadata (library rebuild / file deletion) preserves play records.
 #[test]
 fn play_stats_survive_clear() {
     let conn = Connection::open_in_memory().unwrap();
@@ -409,11 +428,11 @@ fn play_stats_survive_clear() {
         .unwrap();
     assert_eq!(n, 1);
     let s = play_stats_on(&conn, 0, 0, 0, 10).unwrap();
-    assert_eq!(s.total, 1); // 历史还在
-    assert!(s.top_tracks.is_empty()); // 排行只显示曲库里还在的
+    assert_eq!(s.total, 1); // History remains
+    assert!(s.top_tracks.is_empty()); // Rankings only show tracks still in library
 }
 
-/// v5 库迁到 v6：plays 表出现、老行还在。
+/// Migrate v5 DB to v6: `plays` table appears, old rows remain.
 #[test]
 fn play_stats_migrate_from_v5() {
     let conn = Connection::open_in_memory().unwrap();
@@ -447,13 +466,13 @@ fn play_stats_migrate_from_v5() {
         .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 1);
-    // 新表可写。
+    // New table is writable.
     record_play_on(&conn, "a.flac", 1, 10.0).unwrap();
     assert_eq!(play_stats_on(&conn, 0, 0, 0, 10).unwrap().total, 1);
 }
 
-/// 标签历史：批次与快照来回读、按路径过滤、封面三态、超出保留数量时
-/// 淘汰最老的、文件移动 / 删除跟随。
+/// Tag history: round-trip batches & snapshots, path filtering, three cover states,
+/// eviction of oldest batches beyond retention limit, and move/delete tracking.
 #[test]
 fn tag_history_roundtrip_retention_and_follow() {
     use crate::history::*;
@@ -467,7 +486,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     };
     let b = add_tag_batch_on(
         &mut conn,
-        "艺术家",
+        "Artist",
         100,
         &[
             snap("a.flac", None),
@@ -482,7 +501,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     let batches = tag_batches_on(&conn).unwrap();
     assert_eq!(batches.len(), 1);
     assert_eq!(batches[0].id, b);
-    assert_eq!(batches[0].summary, "艺术家");
+    assert_eq!(batches[0].summary, "Artist");
     assert_eq!(batches[0].paths.len(), 3);
 
     let details = tag_batch_details_on(&conn).unwrap();
@@ -517,7 +536,7 @@ fn tag_history_roundtrip_retention_and_follow() {
         Some(None)
     );
 
-    // 移动跟随、删除清掉；清空后的批次不再列出。
+    // Move follows, delete clears; emptied batches are no longer listed.
     conn.execute(
         "UPDATE tag_snapshots SET path = 'z.flac' WHERE path = 'a.flac'",
         [],
@@ -532,7 +551,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     remove_meta_on(&conn, "z.flac").unwrap();
     assert!(tag_batches_on(&conn).unwrap().is_empty());
 
-    // 只留最近 KEEP_BATCHES 个。
+    // Keep only the most recent KEEP_BATCHES batches.
     for i in 0..(KEEP_BATCHES + 5) {
         add_tag_batch_on(
             &mut conn,
@@ -547,7 +566,7 @@ fn tag_history_roundtrip_retention_and_follow() {
     assert_eq!(batches[0].summary, format!("b{}", KEEP_BATCHES + 4));
 }
 
-/// `flush` 等写线程把之前排进去的任务做完（退出前补写靠它）。
+/// `flush` waits for the writer thread to finish previously queued tasks (relied upon before exit).
 #[test]
 fn flush_waits_for_queued_jobs() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -561,7 +580,7 @@ fn flush_waits_for_queued_jobs() {
     assert!(done.load(Ordering::SeqCst));
 }
 
-// --- 歌单 ---------------------------------------------------------------------
+// --- Playlists ---------------------------------------------------------------
 
 fn playlist_db() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
@@ -570,9 +589,9 @@ fn playlist_db() -> Connection {
 }
 
 const PLAYLISTS_JSON: &str = r#"{"playlists":[
-  {"id":3,"name":"我喜欢","kind":"manual","tracks":["/m/b.flac","/m/a.flac"],"favorite":true},
-  {"id":1,"name":"手动","kind":"manual","tracks":["/m/x/1.mp3","/m/x/2.mp3","/m/y.mp3"]},
-  {"id":7,"name":"智能","kind":"smart","rule":{"match_all":false,"conditions":[{"field":"bit_rate","op":"greater","value":"256"}],"sort":"year_desc","limit":25}}
+  {"id":3,"name":"Favorites","kind":"manual","tracks":["/m/b.flac","/m/a.flac"],"favorite":true},
+  {"id":1,"name":"Manual","kind":"manual","tracks":["/m/x/1.mp3","/m/x/2.mp3","/m/y.mp3"]},
+  {"id":7,"name":"Smart","kind":"smart","rule":{"match_all":false,"conditions":[{"field":"bit_rate","op":"greater","value":"256"}],"sort":"year_desc","limit":25}}
 ]}"#;
 
 #[test]
@@ -584,13 +603,13 @@ fn playlists_json_imports_once_and_round_trips() {
     std::fs::write(&file, PLAYLISTS_JSON).unwrap();
     let conn = playlist_db();
     assert!(crate::playlists::import_json_once(&conn, &file));
-    assert!(!file.exists(), "导入后改名");
+    assert!(!file.exists(), "renamed after import");
     assert!(dir.join("playlists.json.bak").exists());
     let lists = crate::playlists::load(&conn).unwrap();
     assert_eq!(
         lists.iter().map(|l| l.id).collect::<Vec<_>>(),
         vec![3, 1, 7],
-        "保持文件顺序"
+        "preserve file order"
     );
     assert!(lists[0].favorite && !lists[0].smart);
     assert_eq!(lists[0].tracks, vec!["/m/b.flac", "/m/a.flac"]);
@@ -599,7 +618,7 @@ fn playlists_json_imports_once_and_round_trips() {
     assert_eq!(rule["sort"], "year_desc");
     assert_eq!(rule["limit"], 25);
     assert!(lists[2].tracks.is_empty());
-    // 再来一次：表不空，不再导入（.bak 也不会被当成源）。
+    // Second run: table is non-empty, no longer imports (.bak is not treated as source either).
     std::fs::write(&file, PLAYLISTS_JSON).unwrap();
     assert!(!crate::playlists::import_json_once(&conn, &file));
     assert!(file.exists());
@@ -615,7 +634,7 @@ fn corrupt_playlists_json_is_left_alone() {
     std::fs::write(&file, "{not json").unwrap();
     let conn = playlist_db();
     assert!(!crate::playlists::import_json_once(&conn, &file));
-    assert!(file.exists(), "坏文件原样留着");
+    assert!(file.exists(), "corrupt file left intact");
     assert!(crate::playlists::load(&conn).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1,5 +1,6 @@
-//! 音频解码封装：打开文件、逐块解码为交错 f32、精确 seek。
-//! 支持 MP3 / FLAC / WAV / AIFF / AAC / ALAC（M4A）/ OGG（Vorbis / Opus）/ Opus / WavPack / APE。
+//! Audio decoding wrapper: opens files, decodes blocks to interleaved f32, and
+//! performs accurate seeks. Supports MP3 / FLAC / WAV / AIFF / AAC / ALAC (M4A) /
+//! OGG (Vorbis / Opus) / Opus / WavPack / APE.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -47,24 +48,25 @@ struct SymphoniaSource {
     scratch: Vec<f32>,
 }
 
-/// APE 解码在独立线程里提前一帧做。APE 只能整帧解码，一帧动辄几十万
-/// 样本（「超高」压缩约 27 秒）、解一帧要几十毫秒到一秒多——放在引擎线程
-/// 的 `next_block` 里同步解，会让 2 秒的输出缓冲见底、断续爆音，命令也跟着
-/// 卡住。现在解码线程比播放超前一帧，`next_block` 只取现成的样本；只有刚
-/// 打开 / seek 后的第一帧要等（那时缓冲本来就是空的）。
+/// APE decoding runs one frame ahead on a dedicated thread. APE can only decode
+/// whole frames—a single frame can hold hundreds of thousands of samples (~27s at
+/// "Extra High") and take tens of ms to >1s to decode. Decoding synchronously in
+/// `next_block` would drain the 2s output buffer, cause stuttering/clicks, and
+/// stall commands. With lookahead, `next_block` only pops ready samples and only
+/// waits on the first frame after open/seek (when the buffer is already empty).
 struct ApeSource {
     sample_rate: u32,
     channels: usize,
     ctl: Arc<ApeCtl>,
     frames: Receiver<ApeMsg>,
-    /// 当前代数：seek 递增，旧代的帧到了直接丢。
+    /// Current generation: incremented on seek so stale frames are discarded.
     generation: u64,
     frame_buf: Vec<f32>,
     frame_pos: usize,
     pending_skip_samples: usize,
 }
 
-/// 解码线程最多领先消费端的帧数（已解好、还没被取走的）。
+/// Max frames the decode thread may stay ahead of the consumer (decoded but unread).
 const APE_LOOKAHEAD: usize = 1;
 
 struct ApeCtl {
@@ -75,9 +77,9 @@ struct ApeCtl {
 #[derive(Default)]
 struct ApeState {
     generation: u64,
-    /// 当前代已解好、未取走的帧数。
+    /// Frames decoded and unread in the current generation.
     ahead: usize,
-    /// 待执行的 seek：目标样本 + 回执。
+    /// Pending seek: target sample + reply channel.
     seek: Option<(u64, Sender<Result<ape_decoder::SeekResult, String>>)>,
     quit: bool,
 }
@@ -93,16 +95,16 @@ enum Backend {
     Ape(Box<ApeSource>),
 }
 
-/// CUE 虚拟曲目的解码窗口：只输出整轨文件里 `[start, end)` 这一段（帧）。
+/// Decode window for CUE virtual tracks: outputs only `[start, end)` frames from the image file.
 struct Window {
     start: u64,
     end: Option<u64>,
-    /// 下一块第一帧在整个文件里的位置。
+    /// Position of the next block's first frame within the whole file.
     pos: u64,
     buf: Vec<f32>,
 }
 
-/// 一个打开的解码源。
+/// An open decode source.
 pub struct Source {
     backend: Backend,
     window: Option<Window>,
@@ -111,8 +113,8 @@ pub struct Source {
 }
 
 impl Source {
-    /// 打开并探测一个音频文件；CUE 虚拟曲目（`<cue>#<音轨号>`）打开被
-    /// 引用的整轨文件，只解码这条音轨的区段。
+    /// Open and probe an audio file; CUE virtual tracks (`<cue>#<track_num>`) open
+    /// the referenced image file and decode only that track's range.
     pub fn open(path: &Path) -> Result<Source, String> {
         if let Some(r) = zeo_metadata::cue::resolve(path) {
             let mut source = Self::open_file(&r.audio)?;
@@ -130,7 +132,7 @@ impl Source {
             return Ok(source);
         }
         if zeo_metadata::cue::is_virtual(path) {
-            return Err("CUE: 找不到音轨或音频文件".to_owned());
+            return Err("CUE: track or audio file not found".to_owned());
         }
         Self::open_file(path)
     }
@@ -146,9 +148,9 @@ impl Source {
     }
 
     fn open_ape(path: &Path) -> Result<Source, String> {
-        let file = File::open(path).map_err(|e| format!("打开失败: {e}"))?;
+        let file = File::open(path).map_err(|e| format!("Failed to open: {e}"))?;
         let decoder = ape_decoder::ApeDecoder::new(BufReader::new(file))
-            .map_err(|e| format!("APE 打开失败: {e}"))?;
+            .map_err(|e| format!("Failed to open APE: {e}"))?;
         let info = decoder.info().clone();
         let sample_rate = info.sample_rate.max(1);
         let channels = usize::from(info.channels).max(1);
@@ -161,7 +163,7 @@ impl Source {
         std::thread::Builder::new()
             .name("zeo-ape-decode".to_owned())
             .spawn(move || ape_worker(decoder, info, worker_ctl, tx))
-            .map_err(|e| format!("APE 解码线程启动失败: {e}"))?;
+            .map_err(|e| format!("Failed to spawn APE decode thread: {e}"))?;
         Ok(Source {
             backend: Backend::Ape(Box::new(ApeSource {
                 sample_rate,
@@ -180,7 +182,7 @@ impl Source {
     }
 
     fn open_symphonia(path: &Path) -> Result<Source, String> {
-        let file = File::open(path).map_err(|e| format!("打开失败: {e}"))?;
+        let file = File::open(path).map_err(|e| format!("Failed to open: {e}"))?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension() {
@@ -193,19 +195,19 @@ impl Source {
                 FormatOptions::default(),
                 MetadataOptions::default(),
             )
-            .map_err(|e| format!("不支持的格式: {e}"))?;
+            .map_err(|e| format!("Unsupported format: {e}"))?;
         let track = format
             .default_track(TrackType::Audio)
-            .ok_or_else(|| "没有音频轨道".to_owned())?
+            .ok_or_else(|| "No audio track found".to_owned())?
             .clone();
         let params = track
             .codec_params
             .as_ref()
             .and_then(|p| p.audio().cloned())
-            .ok_or_else(|| "缺少音频参数".to_owned())?;
+            .ok_or_else(|| "Missing audio codec parameters".to_owned())?;
         let decoder = codecs()
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
-            .map_err(|e| format!("解码器创建失败: {e}"))?;
+            .map_err(|e| format!("Failed to create decoder: {e}"))?;
         let sample_rate = params.sample_rate.unwrap_or(44_100).max(1);
         let channels = params.channels.map(|c| c.count()).unwrap_or(2).max(1);
         Ok(Source {
@@ -221,7 +223,7 @@ impl Source {
         })
     }
 
-    /// 解码下一块：返回交错 f32 样本（帧数 = len / channels）。`None` 表示结束。
+    /// Decode next block: returns interleaved f32 samples (frames = len / channels), or `None` at EOF.
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, String> {
         let Some(win) = self.window.as_mut() else {
             return self.backend.next_block();
@@ -237,7 +239,7 @@ impl Source {
             let frames = block.len() as u64 / channels;
             let first = win.pos;
             win.pos += frames;
-            // 区段前的（seek 落点略早于起点）丢掉，区段后的截掉。
+            // Drop samples before range (when seek lands slightly early) and trim after range.
             let from = win.start.saturating_sub(first).min(frames);
             let to = win
                 .end
@@ -252,8 +254,9 @@ impl Source {
         }
     }
 
-    /// 精确 seek 到 `seconds`；返回实际落点（秒，可能略早于请求值）。
-    /// CUE 虚拟曲目的时间相对音轨起点。
+    /// Accurate seek to `seconds`; returns the actual landed position in seconds
+    /// (may be slightly earlier than requested). For CUE virtual tracks, time is
+    /// relative to the track start.
     pub fn seek(&mut self, seconds: f64) -> Result<f64, String> {
         let Some(win) = self.window.as_mut() else {
             return self.backend.seek(seconds);
@@ -299,29 +302,29 @@ impl SymphoniaSource {
                             return Ok(Some(&self.scratch));
                         }
                         Err(Error::DecodeError(_)) | Err(Error::IoError(_)) => continue,
-                        Err(e) => return Err(format!("解码错误: {e}")),
+                        Err(e) => return Err(format!("Decode error: {e}")),
                     }
                 }
                 Ok(None) => return Ok(None),
                 Err(Error::ResetRequired) => {
-                    // 轨道列表变化（链式流）：重新取默认轨道并重建解码器。
+                    // Track list changed (chained stream): re-select default track and rebuild decoder.
                     let track = self
                         .format
                         .default_track(TrackType::Audio)
-                        .ok_or_else(|| "轨道重置后没有音频轨道".to_owned())?
+                        .ok_or_else(|| "No audio track after stream reset".to_owned())?
                         .clone();
                     let params = track
                         .codec_params
                         .as_ref()
                         .and_then(|p| p.audio().cloned())
-                        .ok_or_else(|| "轨道重置后缺少音频参数".to_owned())?;
+                        .ok_or_else(|| "Missing audio parameters after stream reset".to_owned())?;
                     self.decoder = codecs()
                         .make_audio_decoder(&params, &AudioDecoderOptions::default())
-                        .map_err(|e| format!("解码器重建失败: {e}"))?;
+                        .map_err(|e| format!("Failed to rebuild decoder: {e}"))?;
                     self.track_id = track.id;
                 }
-                Err(Error::IoError(_)) => return Ok(None), // 截断文件按结束处理
-                Err(e) => return Err(format!("读取错误: {e}")),
+                Err(Error::IoError(_)) => return Ok(None), // Treat truncated file as EOF
+                Err(e) => return Err(format!("Read error: {e}")),
             }
         }
     }
@@ -330,7 +333,7 @@ impl SymphoniaSource {
         let clamped = seconds.clamp(0.0, 24.0 * 3600.0);
         let nanos = (clamped.fract() * 1e9) as u32;
         let time = Time::try_new(clamped.floor() as i64, nanos.min(999_999_999))
-            .ok_or_else(|| "seek 时间非法".to_owned())?;
+            .ok_or_else(|| "Invalid seek time".to_owned())?;
         let seeked = self
             .format
             .seek(
@@ -340,9 +343,9 @@ impl SymphoniaSource {
                     track_id: Some(self.track_id),
                 },
             )
-            .map_err(|e| format!("seek 失败: {e}"))?;
+            .map_err(|e| format!("Seek failed: {e}"))?;
         self.decoder.reset();
-        // actual_ts 是轨道时间基单位；用 fmt 的时间基换回秒。
+        // `actual_ts` is in track time_base units; convert back to seconds.
         if let Some(track) = self.format.tracks().iter().find(|t| t.id == self.track_id)
             && let Some(tb) = track.time_base
         {
@@ -364,12 +367,12 @@ impl ApeSource {
             let msg = self
                 .frames
                 .recv()
-                .map_err(|_| "APE 解码线程已退出".to_owned())?;
+                .map_err(|_| "APE decode thread exited".to_owned())?;
             let generation = match &msg {
                 ApeMsg::Frame(g, _) | ApeMsg::End(g) | ApeMsg::Error(g, _) => *g,
             };
             if generation != self.generation {
-                continue; // seek 之前解好的旧帧
+                continue; // Stale frame decoded before seek
             }
             match msg {
                 ApeMsg::Frame(_, pcm) => {
@@ -380,7 +383,7 @@ impl ApeSource {
                         }
                     }
                     self.ctl.wake.notify_all();
-                    // 用过的缓冲换给下一帧，旧的随消息丢掉。
+                    // Swap buffer to next frame; old buffer drops with the message.
                     self.frame_buf = pcm;
                     let skip = self
                         .pending_skip_samples
@@ -409,7 +412,7 @@ impl ApeSource {
         self.ctl.wake.notify_all();
         let res = answer
             .recv()
-            .map_err(|_| "APE 解码线程已退出".to_owned())??;
+            .map_err(|_| "APE decode thread exited".to_owned())??;
         self.pending_skip_samples = res.skip_samples as usize;
         self.frame_buf.clear();
         self.frame_pos = 0;
@@ -418,15 +421,16 @@ impl ApeSource {
 }
 
 impl Drop for ApeSource {
-    /// 让解码线程退出（它正在解的那一帧解完就走，不在这里等）。
+    /// Ask decode thread to exit (finishes its current in-flight frame without waiting here).
     fn drop(&mut self) {
         self.ctl.state.lock().unwrap().quit = true;
         self.ctl.wake.notify_all();
     }
 }
 
-/// APE 解码线程：从第 0 帧起往前解，领先 [`APE_LOOKAHEAD`] 帧就等；收到 seek
-/// 换代、从新落点接着解；解到尾发 `End` 后等下一次 seek 或退出。
+/// APE decode thread: decodes from frame 0, waits when [`APE_LOOKAHEAD`] frames
+/// ahead; on seek, bumps generation and resumes from the new position; sends `End`
+/// at EOF and waits for next seek or quit.
 fn ape_worker(
     mut decoder: ape_decoder::ApeDecoder<BufReader<File>>,
     info: ape_decoder::ApeInfo,
@@ -446,7 +450,7 @@ fn ape_worker(
                 if let Some((target, reply)) = st.seek.take() {
                     let res = decoder
                         .seek(target)
-                        .map_err(|e| format!("APE seek 失败: {e}"));
+                        .map_err(|e| format!("APE seek failed: {e}"));
                     if let Ok(r) = &res {
                         next_frame = r.frame_index;
                     }
@@ -461,14 +465,14 @@ fn ape_worker(
             }
             generation = st.generation;
         }
-        // 解码不持锁：消费端随时能发 seek、取帧。
+        // Decode without holding the lock so the consumer can seek/pop anytime.
         let msg = if next_frame >= info.total_frames {
             ended = true;
             ApeMsg::End(generation)
         } else {
             let decoded = decoder
                 .decode_frame(next_frame)
-                .map_err(|e| format!("APE 解码错误: {e}"))
+                .map_err(|e| format!("APE decode error: {e}"))
                 .and_then(|pcm| {
                     let mut buf = Vec::new();
                     pcm_bytes_to_f32(
@@ -492,14 +496,14 @@ fn ape_worker(
         {
             let mut st = ctl.state.lock().unwrap();
             if st.generation != generation {
-                continue; // 解的时候 seek 过了：这帧作废
+                continue; // Seek occurred while decoding: discard this frame
             }
             if matches!(msg, ApeMsg::Frame(..)) {
                 st.ahead += 1;
             }
         }
         if out.send(msg).is_err() {
-            return; // 消费端没了
+            return; // Consumer dropped
         }
     }
 }
@@ -546,7 +550,7 @@ fn pcm_bytes_to_f32(
                 }
             }
         }
-        other => return Err(format!("不支持的 APE 位深: {other}")),
+        other => return Err(format!("Unsupported APE bit depth: {other}")),
     }
     Ok(())
 }
@@ -581,17 +585,19 @@ mod tests {
         assert!((out[0] + 1.0).abs() < 1e-6 && out[1].abs() < 1e-6 && out[2] > 0.9999);
     }
 
-    /// 每种新格式一个 2 秒样本（scripts/make-test-music.sh 的
-    /// APE（解码线程提前一帧）：整首解完、到尾后再 seek 回来、来回 seek 的样本
-    /// 与从头解的同一位置一致；中途丢掉 `Source` 不挂住。样本靠 `mac` 生成，
-    /// 没有就跳过。
+    /// APE (background decode thread, 1 frame lookahead): full decode, seek after EOF,
+    /// and back-and-forth seeks match full-decode samples at the same offset; dropping
+    /// `Source` early does not hang. Requires `mac`-generated sample; skipped if missing.
     #[test]
     fn ape_background_decode_seeks_consistently() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(".nsh/tmp/zeo-player-test-formats/lossless.ape");
         if !path.is_file() {
-            eprintln!("跳过：没有 {}（需要 brew install mac）", path.display());
+            eprintln!(
+                "Skipped: missing {} (requires brew install mac)",
+                path.display()
+            );
             return;
         }
         let mut src = Source::open(&path).expect("open");
@@ -600,39 +606,43 @@ mod tests {
         while let Some(block) = src.next_block().expect("next_block") {
             all.extend_from_slice(block);
         }
-        assert!(all.len() / channels >= rate * 3 / 2, "解码帧数不足");
-        // 到尾后、以及来回跳：落点开始的样本与整首解码的同一位置一致。
+        assert!(
+            all.len() / channels >= rate * 3 / 2,
+            "insufficient decoded frames"
+        );
+        // After EOF and back-and-forth seeks: samples at landed offset match full decode.
         for seconds in [1.0, 0.25, 1.5, 0.0, 1.0] {
             let at = src.seek(seconds).expect("seek");
             let offset = (at * rate as f64).round() as usize * channels;
             let block = src
                 .next_block()
                 .expect("next_block")
-                .expect("seek 后有数据");
+                .expect("data after seek");
             assert_eq!(
                 block,
                 &all[offset..offset + block.len()],
-                "seek({seconds}) 落点 {at} 的样本不一致"
+                "seek({seconds}) samples at {at} mismatch"
             );
         }
-        // 只取一块就丢：解码线程自己退出，这里不挂住。
+        // Drop after reading one block: decode thread exits cleanly without hanging.
         let mut early = Source::open(&path).expect("open");
         early.next_block().expect("next_block");
         drop(early);
     }
 
-    /// zeo-player-test-formats）：能打开、总帧数够、seek(1.0) 落点准确、
-    /// 标题与 quality 对、波形生成成功。
+    /// 2s sample per format (from `scripts/make-test-music.sh` `zeo-player-test-formats`):
+    /// opens, decodes enough frames, seeks accurately at 1.0s, matches title/quality,
+    /// and generates waveform successfully.
     #[test]
     fn decodes_every_supported_format() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(".nsh/tmp/zeo-player-test-formats");
         if !dir.is_dir() {
-            eprintln!("跳过：没有 {} 测试语料", dir.display());
+            eprintln!("Skipped: missing {} test fixtures", dir.display());
             return;
         }
-        // （文件名, 期望标题, 期望 quality）
+        // (filename, expected title, expected quality)
         let cases = [
             ("aac.m4a", "格式 aac", "Lossy"),
             ("alac.m4a", "格式 alac", "Lossless"),
@@ -658,28 +668,31 @@ mod tests {
             }
             assert!(
                 frames as f64 >= src.sample_rate as f64 * 1.5,
-                "{name}: 解码帧数 {frames} 不足（sample_rate {}）",
+                "{name}: insufficient decoded frames {frames} (sample_rate {})",
                 src.sample_rate
             );
             match src.seek(1.0) {
-                Ok(at) => assert!((0.9..=1.05).contains(&at), "{name}: seek(1.0) 落点 {at}"),
-                // ADTS 裸流没有索引，symphonia 对它不做精确 seek——只有它允许跳过断言。
+                Ok(at) => assert!(
+                    (0.9..=1.05).contains(&at),
+                    "{name}: seek(1.0) landed at {at}"
+                ),
+                // Raw ADTS streams lack an index, so symphonia skips accurate seek—allow only here.
                 Err(_) if name == "raw.aac" => {}
                 Err(e) => panic!("{name}: seek(1.0): {e}"),
             }
             let meta =
                 zeo_metadata::read_meta(&path).unwrap_or_else(|e| panic!("{name}: read_meta: {e}"));
-            assert_eq!(meta.title, title, "{name}: 标题不符");
+            assert_eq!(meta.title, title, "{name}: title mismatch");
             assert_eq!(
                 meta.quality.as_deref(),
                 Some(quality),
-                "{name}: quality 不符"
+                "{name}: quality mismatch"
             );
             crate::waveform::waveform(&path).unwrap_or_else(|e| panic!("{name}: waveform: {e}"));
         }
     }
 
-    /// 写一个 `secs` 秒的 16-bit 单声道 PCM WAV：第 n 秒的样本值都是 n（便于验证区段）。
+    /// Write a `secs`-second 16-bit mono PCM WAV: samples in second n equal n * 1000.
     fn write_wav(path: &Path, rate: u32, secs: u32) {
         let frames = rate * secs;
         let mut bytes = Vec::new();
@@ -709,7 +722,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let rate = 8000;
-        // CUE 写的是 .wav 以外的名字也能按同名找到（这里故意写 .flac）。
+        // CUE referencing a different extension still resolves by stem (intentionally .flac here).
         write_wav(&dir.join("Album.wav"), rate, 6);
         let cue = dir.join("Album.cue");
         std::fs::write(
@@ -739,7 +752,7 @@ TRACK 03 AUDIO\nTITLE \"Three\"\nPERFORMER \"Guest\"\nINDEX 01 00:05:00\n",
         assert_eq!(three.artist, "Guest");
         assert!((three.duration - 1.0).abs() < 0.01, "{}", three.duration);
 
-        // 解码只出本轨区段：第 3..5 秒，样本值 3000 / 4000 / 5000。
+        // Decoding outputs only this track's range: seconds 2..5 (samples 3000 / 4000 / 5000).
         let mut src = Source::open(two).unwrap();
         let mut samples = Vec::new();
         while let Some(block) = src.next_block().unwrap() {
@@ -750,7 +763,7 @@ TRACK 03 AUDIO\nTITLE \"Three\"\nPERFORMER \"Guest\"\nINDEX 01 00:05:00\n",
         assert_eq!(level(samples[0]), 3000);
         assert_eq!(level(*samples.last().unwrap()), 5000);
 
-        // seek 相对音轨起点。
+        // Seek is relative to track start.
         let at = src.seek(1.5).unwrap();
         assert!((0.0..=1.5).contains(&at) && at > 1.0, "{at}");
         let block = src.next_block().unwrap().unwrap();

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Zeo Player 交互式界面演示样式
-   严格同步 theme.json 与 crates/ui-store/src/theme.rs 的明暗色阶与尺寸常量
+   Zeo Player interactive UI demo styles
+   Synced with theme.json light/dark color scales and size constants
    ========================================================================== */
 
 .showcase-toolbar {
@@ -50,7 +50,7 @@
   color: var(--text-dim);
 }
 
-/* 应用窗口主题变量（精确对应 theme.json） */
+/* App window theme variables (matching theme.json) */
 .zeo-app {
   --z-bg: #ffffff;
   --z-fg: #18181b;
@@ -171,7 +171,7 @@
   flex-shrink: 0;
 }
 
-/* 整体布局骨架 */
+/* Overall layout skeleton */
 .z-shell {
   display: flex;
   width: 100%;
@@ -205,7 +205,7 @@
   flex-direction: column;
 }
 
-/* --- 侧栏 ---------------------------------------------------------------- */
+/* --- Sidebar ------------------------------------------------------------- */
 .z-sidebar {
   width: 100%;
   height: 100%;
@@ -415,7 +415,7 @@
   border-top: 1px solid var(--z-sidebar-border);
 }
 
-/* --- 封面占位与音质徽章 ---------------------------------------------------- */
+/* --- Cover placeholders & quality badges --------------------------------- */
 .z-cover {
   background: var(--z-muted);
   color: var(--z-faint);
@@ -467,7 +467,7 @@
 .z-badge-hires { color: var(--z-hires); }
 .z-badge-cue { color: var(--z-muted-fg); }
 
-/* --- 通用页面与滚动区 ------------------------------------------------------ */
+/* --- Common pages & scroll area ------------------------------------------ */
 .z-page {
   flex: 1;
   min-height: 0;
@@ -514,7 +514,7 @@
   scrollbar-color: var(--z-border) transparent;
 }
 
-/* 按钮通用 */
+/* Common buttons */
 .z-pill-btn {
   height: 36px;
   padding: 0 16px;
@@ -572,7 +572,7 @@
 .z-icon-btn.z-like-btn:hover { color: var(--z-like); }
 .z-icon-btn-xs { width: 24px; height: 24px; border-radius: 6px; }
 
-/* --- 首页视图 ------------------------------------------------------------- */
+/* --- Home view ----------------------------------------------------------- */
 .z-home-hero {
   display: flex;
   align-items: flex-end;
@@ -789,7 +789,7 @@
   text-overflow: ellipsis;
 }
 
-/* --- 音乐库与曲目行 -------------------------------------------------------- */
+/* --- Library & track rows ------------------------------------------------ */
 .z-track-head {
   height: 32px;
   padding: 0 12px;
@@ -925,7 +925,7 @@
   flex-shrink: 0;
 }
 
-/* 曲目行爱心：与 crates/ui-components/src/tracks.rs 一致——未喜欢仅悬停行时显示，已喜欢常显 */
+/* Track row heart: only shown on hover when unliked, always shown when liked */
 .z-track-row .z-icon-btn.z-like-btn {
   opacity: 0;
   color: var(--z-fg);
@@ -942,7 +942,7 @@
   opacity: 1;
 }
 
-/* --- 元数据页 ------------------------------------------------------------- */
+/* --- Metadata page ------------------------------------------------------- */
 .z-meta-toolbar {
   display: flex;
   align-items: center;
@@ -1272,7 +1272,7 @@
   color: var(--z-muted-fg);
 }
 
-/* 右侧单选 / 批量面板（参照 crates/ui-view-metadata/src/panel/single.rs & tech.rs） */
+/* Right-hand single / batch edit panel */
 .z-meta-panel {
   width: 312px;
   flex-shrink: 0;
@@ -1547,7 +1547,7 @@
   line-height: 1.5;
 }
 
-/* --- 底部浮动播放条 -------------------------------------------------------- */
+/* --- Bottom floating player bar ------------------------------------------ */
 .z-bar-dock {
   position: absolute;
   left: 16px;
@@ -1840,7 +1840,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* --- Now-Playing 全屏播放浮层（精确同步 IN 380ms / OUT 240ms + 56px 滑入） --- */
+/* --- Now-Playing full-screen overlay (IN 380ms / OUT 240ms + 56px slide) - */
 .z-np-overlay {
   position: absolute;
   inset: 0;
@@ -2023,7 +2023,7 @@
   background: rgba(127, 174, 138, 0.45);
 }
 
-/* 波形进度条 */
+/* Waveform scrubber */
 .z-np-wave-block {
   margin-top: 22px;
   display: flex;
@@ -2094,7 +2094,7 @@
   text-overflow: ellipsis;
 }
 
-/* 全屏控制键 */
+/* Full-screen controls */
 .z-np-controls {
   margin-top: 16px;
   display: flex;
@@ -2143,7 +2143,7 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-/* 右侧歌词列 */
+/* Right-hand lyrics column */
 .z-np-right {
   flex: 1.15;
   min-width: 0;
@@ -2190,9 +2190,10 @@
 }
 
 /*
- * 滚动视口的上下边缘模糊：叠在 scroller 上的 backdrop 模糊层，遮罩只露出上下边缘，
- * 顶部模糊带窄（锚点在 35%，上方空间小），底部模糊带宽；与滚动位置、高亮行无关，
- * 悬停歌词列时整体淡出。
+ * Top/bottom edge blur of scroll viewport: backdrop blur layer over scroller,
+ * masked to expose only top and bottom edges; top blur band is narrow (anchor
+ * at 35%, small top space), bottom blur band is wider; independent of scroll
+ * position or active line; fades out when hovering the lyrics column.
  */
 .z-lyrics-blur {
   --edge-mask: linear-gradient(180deg, #000 0%, transparent 16%, transparent 56%, #000 100%);
@@ -2233,7 +2234,7 @@
   color: rgba(255, 255, 255, 0.5);
 }
 
-/* 歌词右缘偏移栏 */
+/* Lyrics right-edge offset rail */
 .z-offset-rail {
   width: 44px;
   flex-shrink: 0;
@@ -2260,7 +2261,7 @@
   padding: 4px 2px;
 }
 
-/* 轻量提示气泡 */
+/* Toast notification */
 .z-toast {
   position: absolute;
   top: 14px;
@@ -2277,7 +2278,7 @@
   pointer-events: none;
 }
 
-/* 响应式适配（基于播放器容器宽度，避免中窄宽时播放条留白或进度条过挤） */
+/* Responsive adaptation (based on player container width to avoid gaps or cramped progress bar) */
 @container zeo-app (max-width: 960px) {
   .z-sidebar-slot { width: 196px; }
   .z-featured-rows { display: none; }
@@ -2296,8 +2297,9 @@
   .z-meta-panel { display: none; }
 
   /*
-   * 紧凑播放条（移动端迷你播放器）：封面 + 标题占满左侧，右侧只留 喜欢 / 播放 / 下一首 / 队列；
-   * 不显示进度条与时间（进度在全屏播放里查看），全屏入口由点击封面承担。
+   * Compact player bar (mobile mini player): cover + title fill the left, right
+   * keeps only like / play / next / queue; hides progress bar & time (viewable
+   * in full-screen), and tapping the cover opens full-screen.
    */
   .z-bar-dock { left: 10px; right: 10px; bottom: 10px; }
   .z-bar {
@@ -2319,7 +2321,7 @@
   .z-bar-right > [data-bar-action="expand"] { display: none; }
 }
 
-/* 手机宽度：首页收窄边距，随机推荐卡改为封面在上、文字与按钮在下的竖排 */
+/* Mobile width: narrow Home margins, stack random recommendation card vertically */
 @container zeo-app (max-width: 480px) {
   .z-home-hero { padding: 0 20px 18px; }
   .z-home-scroll { padding: 0 20px 96px; gap: 26px; }
@@ -2339,7 +2341,7 @@
   .z-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* 全屏播放容器宽度不足时自动隐藏右侧歌词列，左列自动居中 */
+/* Auto-hide right-hand lyrics column when full-screen container is too narrow, centering the left column */
 @container zeo-app (max-width: 640px) {
   .z-np-right {
     display: none;

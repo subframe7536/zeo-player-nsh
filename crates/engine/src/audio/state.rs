@@ -1,10 +1,11 @@
 use super::*;
 
-/// 一首曲目应乘的线性增益。
+/// Linear gain multiplier for a track.
 ///
-/// 回退：专辑模式没有专辑增益 → 曲目增益；曲目模式没有曲目增益 →
-/// 专辑增益；都没有 → `fallback_db`（peak 视为无）。`clip_protect` 且
-/// 有峰值时，增益不超过 `1 / peak`；结果钳到 `0.0..=4.0`（+12 dB）。
+/// Fallback: Album mode without album gain -> track gain; Track mode without track
+/// gain -> album gain; neither -> `fallback_db` (peak treated as none). When
+/// `clip_protect` is enabled and peak is known, clamps gain to `<= 1 / peak`.
+/// Final result is clamped to `0.0..=4.0` (+12 dB).
 pub(crate) fn replaygain_factor(cfg: &ReplayGainConfig, rg: &zeo_metadata::ReplayGain) -> f32 {
     if cfg.mode == ReplayGainMode::Off {
         return 1.0;
@@ -29,14 +30,14 @@ pub(crate) fn replaygain_factor(cfg: &ReplayGainConfig, rg: &zeo_metadata::Repla
     factor.clamp(0.0, 4.0)
 }
 
-/// 输出设备的变化（cpal 错误回调转来）。
+/// Output device change (forwarded from cpal error callback).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceEvent {
-    /// 已自动改道到新的默认设备，流照常（macOS）。
+    /// Automatically rerouted to the new default device; stream continues (macOS).
     Rerouted,
-    /// 流失效，要在新的默认设备上重建（Windows 换默认设备）。
+    /// Stream invalidated; must rebuild on the new default device (Windows default device change).
     Invalidated,
-    /// 没有可用的输出设备。
+    /// No output device available.
     Lost,
 }
 
@@ -45,13 +46,13 @@ pub enum EngineCmd {
         path: PathBuf,
         queue: Vec<String>,
     },
-    /// 装载但不播放，停在 `time` 秒（启动时恢复上次的曲目）。
+    /// Load without playing, paused at `time` seconds (restores last track on startup).
     Cue {
         path: PathBuf,
         queue: Vec<String>,
         time: f64,
     },
-    /// 跳到当前队列的第 `n` 首。
+    /// Jump to the `n`-th track in the current queue.
     Jump(i64),
     Play,
     Pause,
@@ -62,46 +63,47 @@ pub enum EngineCmd {
     SetVolume(f64),
     Next,
     Previous,
-    /// 设置循环模式（队列按新模式重排，当前曲目不变）。
+    /// Set loop mode (reorders queue for the new mode; keeps current track).
     SetLoopMode(LoopMode),
-    /// 把路径追加到当前队尾（当前曲目与播放状态不变）。
+    /// Append paths to the end of the current queue (keeps current track and play state).
     QueueAdd(Vec<String>),
-    /// 输出设备事件（见 [`DeviceEvent`]）。
+    /// Output device event (see [`DeviceEvent`]).
     Device(DeviceEvent),
-    /// ReplayGain 设置变了：存进 `rg_config`，当前曲目立即重算增益。
+    /// ReplayGain settings changed: store in `rg_config` and recompute gain for current track.
     SetReplayGain(ReplayGainConfig),
-    /// 文件马上要写回标签（原子替换）前释放解码器：丢掉 `Loaded` 让
-    /// 文件句柄关闭——Windows 上打开中的文件不能改名。`done` 通知
-    /// 发送方句柄真的放下了（写文件必须等它）。位置与播放态由发送方
-    /// 记好，`Reload` 传回来。
+    /// Release decoder before atomic tag write-back: drops `Loaded` to close the
+    /// file handle (open files cannot be renamed on Windows). `done` notifies the
+    /// sender once the handle is actually released. Caller tracks position/playing
+    /// and passes them back via `Reload`.
     Release {
         done: std::sync::mpsc::Sender<()>,
     },
-    /// `Release` 之后、文件已替换：按 `MetaCache` 里的新元数据重载
-    /// 当前曲目（标题 / 封面刷新），seek 回 `position` 秒，恢复
-    /// `playing`。没有当前曲目就不做。
+    /// After `Release` and file replacement: reload current track with fresh metadata
+    /// from `MetaCache` (refreshes title/cover), seek to `position` seconds, and
+    /// restore `playing`. No-op if no track is loaded.
     Reload {
         position: f64,
         playing: bool,
     },
 }
 
-/// 曲目公开状态（跨线程读）：冷字段——换曲 / 封面就绪 / 队列 / 出错
-/// 才变。`Shared::track` 用 `Mutex<Arc<..>>` 持有它：读侧克隆 `Arc`
-/// 只加引用计数，写侧整份换新 `Arc`（指针判变化——不能原地改）。
+/// Public track state (read across threads): cold fields—only change on track
+/// change, cover ready, queue change, or error. `Shared::track` holds `Mutex<Arc<..>>`:
+/// readers clone the `Arc` (refcount bump only), writers swap in a new `Arc`
+/// (change detection by pointer identity; never mutate in place).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrackPublic {
     pub path: Option<String>,
     pub title: String,
     pub artist: String,
     pub album: String,
-    /// 大封面 `data:` URI（`Arc` 共享：快照克隆只加引用计数——轮询
-    /// 每 100ms 取一次快照，克隆 String 会是每秒几 MB 的堆流量）。
-    /// 全屏模糊背景也复用它（滤镜模糊，见 `ui::now_playing`）。
+    /// Large cover `data:` URI (`Arc`-shared: snapshot cloning only bumps refcount,
+    /// avoiding MB/s of heap churn during 100ms polling). Also reused as the
+    /// fullscreen blur background (`ui::now_playing`).
     pub artwork: Option<Arc<str>>,
-    /// 已缓存的列表封面文件路径（供 1 Hz 媒体会话心跳复用，避免每秒同步 stat）。
+    /// Cached list cover file path (reused by 1 Hz media session heartbeat to avoid sync stat).
     pub cover_path: Option<PathBuf>,
-    /// 这首的封面已生成（`artwork` 为 `None` 时即确实没有封面）。
+    /// Cover generation for this track has finished (`artwork: None` means genuinely no cover).
     pub covers_ready: bool,
     pub duration: f64,
     pub queue: Arc<Vec<String>>,
@@ -109,47 +111,47 @@ pub struct TrackPublic {
     pub error: Option<String>,
 }
 
-/// 引擎共享状态（引擎线程写、cpal 回调与读取方读）。
+/// Engine shared state (written by engine thread, read by cpal callback and readers).
 pub struct Shared {
     pub playing: AtomicBool,
     pub loading: AtomicBool,
     pub ready: AtomicBool,
-    pub volume: AtomicU32, // f32 位
-    pub played: AtomicU64, // 输出帧计数（含 seek 基线）
-    /// 本次装载实际播出的输出帧数（`load_track` 清零；seek 不动它）。
+    pub volume: AtomicU32, // f32 bits
+    pub played: AtomicU64, // Output frame count (includes seek baseline)
+    /// Actual output frames played during this load (cleared by `load_track`; untouched by seek).
     pub listened: AtomicU64,
     pub dev_rate: AtomicU32,
     pub ring: Ring,
-    /// 冷字段的共享快照（所有写路径换新 `Arc`，见 [`TrackPublic`]）。
+    /// Shared snapshot of cold fields (all write paths swap in a new `Arc`, see [`TrackPublic`]).
     pub track: Mutex<Arc<TrackPublic>>,
-    /// 淡入淡出时长（毫秒；0 关闭）。
+    /// Fade duration in milliseconds (0 = disabled).
     pub fade_ms: AtomicU32,
-    /// 淡变目标（f32 位，0 或 1；回调朝它推进 `gain`）。
+    /// Fade target (f32 bits, 0 or 1; callback ramps `gain` toward it).
     pub fade_target: AtomicU32,
-    /// 当前淡变增益（f32 位，0..1；播放中由回调写，停着时由引擎写）。
+    /// Current fade gain (f32 bits, 0..1; written by callback while playing, engine while stopped).
     pub gain: AtomicU32,
-    /// 循环模式（[`LoopMode`] 的判别值）。
+    /// Loop mode (discriminant of [`LoopMode`]).
     pub loop_mode: AtomicU8,
-    /// 封面线程代次：换曲 +1，晚到的旧结果自检失效。
+    /// Cover thread generation: incremented on track change so late results self-invalidate.
     pub cover_gen: AtomicU64,
-    /// 输出设备变化时是否暂停（设置项；设备丢失时无论如何都暂停）。
+    /// Whether to pause on output device change (setting; always pauses on device loss).
     pub pause_on_device_change: AtomicBool,
-    /// 播放统计阈值：听过整首的百分比算一次播放（0 = 不用此条件）。
+    /// Play count threshold: percentage of track listened (0 = disabled).
     pub stats_min_percent: AtomicU32,
-    /// 播放统计阈值：实际播出多少秒算一次播放（0 = 不用此条件）。
+    /// Play count threshold: seconds actually played (0 = disabled).
     pub stats_min_secs: AtomicU32,
-    /// 播放记录代次：每记一次播放 +1（界面据此刷新统计）。
+    /// Play count generation: incremented by 1 on each recorded play (UI refreshes stats).
     pub plays_gen: AtomicU64,
-    /// 当前曲目的 ReplayGain 线性增益（f32 位；装载 / 设置变更时由
-    /// 引擎线程写，输出回调读）。
+    /// Linear ReplayGain multiplier for current track (f32 bits; written by engine
+    /// on load/settings change, read by output callback).
     pub rg_factor: AtomicU32,
-    /// ReplayGain 设置（引擎线程与 `SetReplayGain` 的发送方用；
-    /// 输出回调不碰——它只读 `rg_factor`，避免在回调里取锁）。
+    /// ReplayGain settings (used by engine thread and `SetReplayGain` sender;
+    /// output callback never touches this—it only reads `rg_factor` to avoid locking).
     pub rg_config: Mutex<ReplayGainConfig>,
-    /// EQ 配置代次：回调每块比较，变了才 `try_lock` 取新配置重算系数
-    /// （拿不到就下一块再试，回调永不阻塞）。
+    /// EQ config generation: callback compares per block and `try_lock`s only when
+    /// changed (if contended, retries next block—callback never blocks).
     pub eq_gen: AtomicU64,
-    /// 均衡器设置（`set_eq` 的调用方写；回调只在 `try_lock` 成功时读）。
+    /// Equalizer settings (written by `set_eq` callers; callback reads only on `try_lock` success).
     pub eq_config: Mutex<crate::eq::EqConfig>,
 }
 
@@ -167,9 +169,9 @@ impl Shared {
     }
 }
 
-/// 面向 TSX 的完整状态快照：热字段（进度、开关，约 10 Hz 变）拍平，
-/// 冷字段（曲目信息）只带一份共享 `Arc`——UI 轮询按 `Arc::ptr_eq`
-/// 判曲目是否变了，不用每次克隆十几份字段再逐个比较。
+/// Complete state snapshot for TSX: hot fields (progress, toggles, ~10 Hz) are
+/// flattened, while cold fields (track info) carry one shared `Arc`—UI polling
+/// checks `Arc::ptr_eq` instead of cloning/comparing a dozen fields each tick.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
     pub is_playing: bool,
@@ -178,7 +180,7 @@ pub struct Snapshot {
     pub current_time: f64,
     pub volume: f64,
     pub loop_mode: LoopMode,
-    /// 当前曲目状态（冷字段的共享快照）。
+    /// Current track state (shared snapshot of cold fields).
     pub track: Arc<TrackPublic>,
 }
 
@@ -188,7 +190,7 @@ impl Shared {
             is_playing: self.playing.load(Ordering::Relaxed),
             is_loading: self.loading.load(Ordering::Relaxed),
             is_ready: self.ready.load(Ordering::Relaxed),
-            current_time: (self.current_time() * 100.0).round() / 100.0, // timeupdate 精度 0.01s
+            current_time: (self.current_time() * 100.0).round() / 100.0, // timeupdate precision 0.01s
             volume: self.volume(),
             loop_mode: self.loop_mode(),
             track: self.track.lock().unwrap().clone(),
@@ -196,7 +198,7 @@ impl Shared {
     }
 }
 
-/// 引擎句柄：发送命令 + 读共享状态。
+/// Engine handle: sends commands and reads shared state.
 #[derive(Clone)]
 pub struct EngineHandle {
     pub(crate) tx: std::sync::mpsc::Sender<EngineCmd>,
@@ -210,7 +212,7 @@ impl EngineHandle {
             playing: AtomicBool::new(false),
             loading: AtomicBool::new(false),
             ready: AtomicBool::new(false),
-            volume: AtomicU32::new(0.8f32.to_bits()), // 默认音量 0.8（ap-spec）
+            volume: AtomicU32::new(0.8f32.to_bits()), // Default volume 0.8 (ap-spec)
             fade_ms: AtomicU32::new(DEFAULT_FADE_MS),
             fade_target: AtomicU32::new(1f32.to_bits()),
             gain: AtomicU32::new(0f32.to_bits()),

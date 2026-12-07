@@ -1,6 +1,6 @@
 /**
- * 左侧边栏：参照 crates/ui-frame/src/sidebar.rs 与 crates/ui-components/src/nav.rs。
- * 固定 232px 宽，顶部 40px 留给 macOS 交通灯，含搜索胶囊、曲库导航、歌单区与底部设置。
+ * Left sidebar: fixed 232px width, 40px top inset for macOS traffic lights,
+ * containing the search pill, library navigation, playlists, and bottom settings.
  */
 
 import { PLAYLISTS } from "../data.js";

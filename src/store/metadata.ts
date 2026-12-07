@@ -1,36 +1,37 @@
-// 「元数据」页的页面级状态（原 ui-view-metadata 的 page 信号）：选中集与范围锚点、
-// 筛选、排序、显示列与列宽、工具弹窗开关、标签历史还原的重建计数、转换选项。
-// 放在模块级：离开页面再回来、曲库刷新都不丢（同旧版的 in_root 信号）。
+// Page-level state for the Metadata view (formerly ui-view-metadata page signals):
+// selection & range anchor, filter, sort, visible columns & widths, tool dialogs,
+// reload counter after tag-history restore, and conversion options. Kept at module
+// level so state persists across navigation and library refreshes (like old `in_root`).
 import { signal, untracked } from "nsh";
 import type { DataTableSort } from "nsh/base";
 import { MetaTools } from "zeo-native";
 import { config, setConfig } from "./library";
 import { navigate } from "./ui";
 
-/** 选中的路径（插入顺序无关，显示序按表格）。 */
+/** Selected track paths (insertion order irrelevant; display order follows table). */
 export const metaSelected = signal<Set<string>>(new Set());
-/** 范围选择的锚点。 */
+/** Range-selection anchor. */
 export const metaAnchor = signal<string | null>(null);
-/** 筛选框。 */
+/** Filter input. */
 export const metaFilter = signal("");
-/** 表格排序（`null` = 曲库序）。 */
+/** Table sort (`null` = library order). */
 export const metaSort = signal<DataTableSort | null>(null);
-/** 用户拖过的列宽。 */
+/** User-resized column widths. */
 export const metaColWidths = signal<Record<string, number>>({});
 
-/** 工具弹窗。 */
+/** Tool dialogs. */
 export type MetaTool = "match" | "encoding" | "rename" | "convert" | "history";
 export const metaTool = signal<MetaTool | null>(null);
-/** 标签历史还原写盘后 +1：单选面板按磁盘新值重建。 */
+/** Increments after restoring from tag history so the inspector reloads from disk. */
 export const metaReload = signal(0);
 
-/** 清空选中集与锚点。 */
+/** Clear selection and anchor. */
 export function clearMetaSelection(): void {
   metaSelected.set(new Set());
   metaAnchor.set(null);
 }
 
-/** 跳到「元数据」页并选中 `paths` 打开批量自动匹配（右键多选菜单入口）。 */
+/** Navigate to Metadata view with `paths` selected and open batch auto-match (context menu entry). */
 export function openBatchMatch(paths: string[]): void {
   if (paths.length === 0) return;
   metaSelected.set(new Set(paths));
@@ -39,7 +40,7 @@ export function openBatchMatch(paths: string[]): void {
   navigate("metadata");
 }
 
-/** 改名后把选中集里的旧路径换成新路径。 */
+/** Replace old paths with new paths in selection after rename. */
 export function moveSelected(moves: string[][]): void {
   if (moves.length === 0) return;
   const map = new Map(moves.map(([a, b]) => [a, b] as const));
@@ -48,17 +49,17 @@ export function moveSelected(moves: string[][]): void {
   if (a != null && map.has(a)) metaAnchor.set(map.get(a)!);
 }
 
-/** 显示列的持久化（设置里的 `metadata_columns`）。 */
+/** Persist visible columns (`metadata_columns` in settings). */
 export function setMetadataColumns(cols: string[]): void {
   setConfig("metadata_columns", cols);
 }
 
-/** 当前持久化的显示列（没存过为 `null`）。 */
+/** Currently persisted visible columns (`null` if unset). */
 export function savedMetadataColumns(): string[] | null {
   return untracked(config).metadata_columns ?? null;
 }
 
-// --- 转换格式（页面级：关掉弹窗转换照常在后台跑） ----------------------------------
+// --- Format conversion (page-level: keeps running in background after dialog closes) --
 
 export interface ConvertOpts {
   format: string;

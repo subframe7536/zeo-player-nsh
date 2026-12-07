@@ -1,7 +1,9 @@
-//! 查询词构建、文件名回退解析、文本归一化（含轻量简繁统一）与多维候选打分。
+//! Query building, filename fallback parsing, text normalization (with lightweight
+//! Traditional-to-Simplified Chinese folding), and multi-dimensional candidate scoring.
 //!
-//! 打分规则融合了 SPlayer-Next `tagMatch.ts`（时长强校验 + `duration_far` 沉底）
-//! 与 music-tag-web `utils.py`（简繁归并 + 艺术家不符惩罚 + 严格/宽松阈值）。
+//! Scoring combines SPlayer-Next `tagMatch.ts` (strong duration check + `duration_far`
+//! demotion) and music-tag-web `utils.py` (Trad/Simp folding + artist mismatch penalty
+//! + strict/relaxed thresholds).
 
 use std::path::Path;
 
@@ -9,12 +11,13 @@ use zeo_types::config::MatchStrictness;
 
 use crate::model::{MatchCandidate, MatchQuery, MatchedTags, RankedCandidate};
 
-/// 与本地时长差超过 20 秒视为明显不同版本（如 Live / Remix / 伴奏）。
+/// Duration difference > 20s indicates a clearly different version (e.g. Live / Remix / Instrumental).
 pub const DURATION_FAR_MS: i64 = 20_000;
-/// 时长差在 5 秒内视为一致并加分。
+/// Duration difference <= 5s is treated as a match and awarded bonus points.
 pub const DURATION_CLOSE_MS: i64 = 5_000;
 
-/// 常见繁体字 → 简体字轻量映射表（仅用于比对归一化，不改动写回的原始元数据）。
+/// Lightweight Traditional -> Simplified Chinese mapping for comparison normalization
+/// (never alters written metadata).
 const TRAD_TO_SIMP: &[(char, char)] = &[
     ('來', '来'),
     ('個', '个'),
@@ -159,7 +162,7 @@ fn trad_to_simp(c: char) -> char {
         .map_or(c, |idx| TRAD_TO_SIMP[idx].1)
 }
 
-/// 归一化用于比对的文本：小写化、去除标点与空白、简繁统一。
+/// Normalize text for comparison: lowercase, strip punctuation/whitespace, fold Trad -> Simp.
 pub fn normalize_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -215,10 +218,10 @@ fn both_contains(left: &str, right: &str) -> bool {
     !left.is_empty() && !right.is_empty() && (left.contains(right) || right.contains(left))
 }
 
-/// 从文件名主干解析回退的 `(title, artist)`。
+/// Parse fallback `(title, artist)` from a filename stem.
 ///
-/// 常见格式：`01. 周杰伦 - 晴天.flac` → `("晴天", "周杰伦")`，
-/// `02 - 稻香.mp3` → `("稻香", "")`。
+/// Common formats: `01. 周杰伦 - 晴天.flac` -> `("晴天", "周杰伦")`,
+/// `02 - 稻香.mp3` -> `("稻香", "")`.
 pub fn parse_filename_fallback(file_name: &str) -> (String, String) {
     let stem = Path::new(file_name)
         .file_stem()
@@ -254,7 +257,7 @@ fn strip_leading_track_num(s: &str) -> &str {
     s
 }
 
-/// 根据曲目现有标签与文件名构建 [`MatchQuery`]。
+/// Build a [`MatchQuery`] from existing track tags and filename.
 pub fn build_query(
     file_name: &str,
     title: &str,
@@ -288,7 +291,7 @@ pub fn build_query(
     }
 }
 
-/// 给候选列表打分并降序排列；`duration_far` 候选沉底。
+/// Score and sort candidates in descending order; `duration_far` candidates sink to the bottom.
 pub fn rank_candidates(
     candidates: Vec<MatchCandidate>,
     query: &MatchQuery,
@@ -354,7 +357,7 @@ pub fn rank_candidates(
             } else if artist_any_hit {
                 score += 2;
             } else if !ctx_artist.is_empty() && !cand_artist_joined.is_empty() {
-                // 本地有明确艺术家但候选完全不命中：扣分以防同名翻唱误匹配。
+                // Local track has an explicit artist but candidate doesn't match: penalize to avoid cover mismatches.
                 score -= 2;
             }
 
@@ -401,7 +404,7 @@ pub fn rank_candidates(
     ranked
 }
 
-/// 批量自动匹配时判定一条最高分候选是否达到自动采纳阈值。
+/// Determine whether the top candidate meets the auto-accept threshold for batch matching.
 pub fn passes_batch_threshold(top: &RankedCandidate, strictness: MatchStrictness) -> bool {
     if top.duration_far {
         return false;

@@ -1,7 +1,8 @@
-// 曲目的右键菜单（原 ui-views-base 的 track_menu.rs）：播放、添加到歌单、标签、
-// 从歌单移除、编辑元数据、在访达中显示、重命名、删除记录 / 删除文件。
+// Track context menu (formerly ui-views-base's track_menu.rs): play, add to playlist, tags,
+// remove from playlist, edit metadata, reveal in file manager, rename, remove record / delete files.
 import { Text, untracked, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
+import { revealLabel } from "../../store/i18n";
 import { ContextMenu, MenuItem, MenuSeparator, Submenu } from "nsh/base";
 import { Folders, Library, Shell, Tags } from "zeo-native";
 import { askDeleteFiles } from "./FileDialogs";
@@ -9,7 +10,7 @@ import { Icon, type IconName } from "../../ui/icons/Icon";
 import { border, faint, fg, hover, mutedFg, popover } from "../../ui/theme";
 import { addToPlaylist, newPlaylist, newTagPaths, openBatchMatch, openEditInfo, playlists, removeFromPlaylist } from "../../store";
 
-/** 菜单弹层的样子（下拉、右键菜单、子菜单共用）。 */
+/** Shared menu popup style (dropdowns, context menus, submenus). */
 export function popupStyle(min: number, maxH = 420) {
   return {
     minWidth: min,
@@ -23,7 +24,7 @@ export function popupStyle(min: number, maxH = 420) {
   };
 }
 
-/** 菜单项的一行：图标（可无）+ 文字。 */
+/** Menu item row: optional icon + label. */
 export function RowContent(props: { glyph?: IconName | null; label: string }) {
   return (
     <View
@@ -37,7 +38,7 @@ export function RowContent(props: { glyph?: IconName | null; label: string }) {
   );
 }
 
-/** 一个菜单项。 */
+/** Single menu item. */
 export function Item(props: { label: string; glyph?: IconName | null; onSelect: () => void; checked?: boolean }) {
   return (
     <MenuItem accessibilityLabel={props.label} checked={props.checked} onSelect={() => props.onSelect()}>
@@ -65,7 +66,7 @@ function SubmenuTrigger(props: { glyph: IconName; label: string }) {
   );
 }
 
-/** 「添加到歌单」子菜单：新建歌单…，再列出全部手动歌单。`paths` 在选中时取。 */
+/** "Add to Playlist" submenu: "New Playlist..." followed by all manual playlists. `paths` is read on selection. */
 export function AddToSubmenu(props: { paths: () => string[] }) {
   return (
     <Submenu trigger={<SubmenuTrigger glyph="plus" label={t("trackMenu.addToPlaylist")} />}>
@@ -89,14 +90,14 @@ export function AddToSubmenu(props: { paths: () => string[] }) {
   );
 }
 
-/** 「标签」子菜单：新建标签…，再列出曲库已有的全部标签；选中曲目都有的标签带勾，
- * 点它从这些曲目去掉，否则给没有的曲目加上（写回流派字段）。 */
+/** "Tags" submenu: "New Tag..." followed by all known library tags; checked if all selected tracks have the tag
+ * (clicking removes it from them, otherwise adds it to those missing it, writing back to the genre field). */
 export function TagSubmenu(props: { paths: () => string[] }) {
   return (
     <Submenu trigger={<SubmenuTrigger glyph="tag" label={t("trackMenu.tags")} />}>
       <Item label={t("trackMenu.newTag")} glyph="plus" onSelect={() => newTagPaths.set(props.paths())} />
       {(() => {
-        // 子菜单打开时才挂载（菜单按需挂载），这里扫曲库不进行渲染。
+        // Submenu mounts lazily on open, so scanning the library here doesn't impact initial render.
         const tags = Library.knownTags();
         const targets = untracked(props.paths);
         return (
@@ -121,20 +122,20 @@ export function TagSubmenu(props: { paths: () => string[] }) {
 }
 
 export interface TrackMenuProps {
-  /** 被右键的那一行。 */
+  /** The right-clicked row. */
   children: JSX.Element;
-  /** 这一行曲目的路径（`null`：行还没数据）。 */
+  /** Path of this row's track (`null` when row data isn't loaded yet). */
   path: () => string | null;
-  /** 当前所在的手动歌单（可从中移除）。 */
+  /** Current manual playlist ID (can remove from it). */
   from?: number | null;
   play: () => void;
-  /** 重命名文件…（文件夹页给）。 */
+  /** Rename file... (provided by Folders page). */
   rename?: ((path: string) => void) | null;
-  /** 外部多选的路径集合：右键的行在里面且选了多首时，菜单作用于全部。 */
+  /** External multi-selection paths: if the right-clicked row is in it and >1 track is selected, actions apply to all. */
   selectedPaths?: () => string[];
 }
 
-/** 曲目的右键菜单（包着行）。 */
+/** Track context menu wrapping a row. */
 export function TrackMenu(props: TrackMenuProps) {
   const multi = (): string[] => {
     const single = untracked(props.path);
@@ -157,7 +158,7 @@ export function TrackMenu(props: TrackMenuProps) {
           onSelect={() => {
             const id = props.from!;
             const paths = multi();
-            // 下一轮再做：移除会拆掉菜单所在的这一行。
+            // Defer to next tick: removing tears down the row hosting this menu.
             setTimeout(() => paths.forEach((p) => removeFromPlaylist(id, p)), 16);
           }}
         />
@@ -184,7 +185,7 @@ export function TrackMenu(props: TrackMenuProps) {
               }}
             />
             <Item
-              label={Shell.revealLabel()}
+              label={revealLabel()}
               glyph="reveal"
               onSelect={() => {
                 const p = untracked(props.path);

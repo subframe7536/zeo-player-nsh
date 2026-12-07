@@ -1,4 +1,4 @@
-// 应用自己的组件库（原 crates/ui-components）。
+// App component library (formerly `crates/ui-components`).
 export * from "./ArtistLinks";
 export * from "./Button";
 export * from "./Checkbox";

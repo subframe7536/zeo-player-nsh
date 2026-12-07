@@ -1,8 +1,9 @@
-// 「文件夹」页（原 ui-view-folders）：侧栏是曲库根目录的目录树（只列文件夹，可折叠；
-// 选中项的祖先总是展开），右侧是所选文件夹（含子文件夹）的全部曲目。外部文件夹 /
-// 音频文件拖进来加进曲库；曲目行与树行可以拖到树行上真正移动；树行右键做增删改。
+// Folders page (formerly ui-view-folders): sidebar shows a collapsible directory tree of library roots
+// (ancestors of selection stay expanded); right side shows all tracks under the selected folder (including subfolders).
+// Supports dropping external folders/audio files to add to library, dragging rows onto tree rows to move, and tree context menus.
 import { computed, effect, List, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
+import { revealLabel } from "../../store/i18n";
 import { ContextMenu } from "nsh/base";
 import { Browse, Folders, Library, Shell, type TreeRowJs } from "zeo-native";
 import { type Condition, defaultCondition, isComplete } from "../../playlists";
@@ -64,12 +65,12 @@ import {
   treeScroll,
 } from "./drag";
 
-/** 文件夹：面向文件，带格式与大小列。 */
+/** Folders view: file-oriented, includes format and size columns. */
 const FOLDER_COLS: Columns = { number: false, index: false, cover: true, album: true, size: true, format: true };
 
 const MUTED_14 = { fontSize: 14, lineHeight: 14 } as const;
 
-/** 外部文件拖放目标的属性（本页 / 侧栏树共用）。 */
+/** External file drop target props (shared by this page and sidebar tree). */
 const fileDropProps = {
   onFileDragEnter: () => fileDragging.set(true),
   onFileDragLeave: () => fileDragging.set(false),
@@ -79,9 +80,9 @@ const fileDropProps = {
   },
 };
 
-// --- 侧栏树 ---------------------------------------------------------------------
+// --- Sidebar Tree ---------------------------------------------------------------
 
-/** 侧栏文件夹树列表。 */
+/** Sidebar folder tree list. */
 export function TreeSidebarList() {
   return (
     <View style={{ flex: 1, minHeight: 0 }} {...fileDropProps}>
@@ -89,7 +90,7 @@ export function TreeSidebarList() {
         each={treeRows()}
         keyExtractor={(r) => r.path}
         estimatedItemSize={TREE_ROW + ROW_GAP}
-        // 左右各 10pt：行高亮胶囊与 NavRow / 歌单行完全同宽对齐。
+        // 10pt horizontal padding: row highlight pill aligns with NavRow and playlist rows.
         contentStyle={{ rowGap: ROW_GAP, paddingHorizontal: 10, paddingBottom: BAR_SPACE }}
         style={{ flex: 1 }}
         ref={(r) => setTreeList(r)}
@@ -102,8 +103,8 @@ export function TreeSidebarList() {
   );
 }
 
-/** 树里的一行：缩进 + 文件夹图标 + 名字 + 曲目数。图标本体就是折叠标识（有子级时
- * 是展开 / 收起钮）；行能拖起这个文件夹，或作为拖动落下的目标；右键是增删改菜单。 */
+/** Tree row: indent + folder icon + name + track count. Icon doubles as collapse toggle when it has children;
+ * row can be dragged or act as a drop target; right-click opens create/rename/delete menu. */
 function TreeCell(props: { row: () => TreeRowJs }) {
   const r = props.row;
   const selected = () => nav().page === "folders" && here().path === r().path;
@@ -123,7 +124,7 @@ function TreeCell(props: { row: () => TreeRowJs }) {
       style={{
         width: "100%",
         height: TREE_ROW,
-        // 与 NavRow 同位：图标格中心在 30pt，缩进在 10 之上逐层加。
+        // Align with NavRow: icon cell centered at 30pt, adding indent per depth beyond 10pt.
         paddingLeft: 10 + r().depth * INDENT,
         paddingRight: 10,
         flexDirection: "row",
@@ -170,7 +171,7 @@ function TreeCell(props: { row: () => TreeRowJs }) {
       </View>
     </View>
   );
-  // 根目录行是曲库根（设置页管）：不给重命名 / 删除，改成「从曲库移除」。
+  // Root rows are library roots (managed in Settings): disallow rename/delete, offer "Remove from library" instead.
   const isRoot = untracked(r).depth === 0;
   const path = () => untracked(r).path;
   return (
@@ -179,7 +180,7 @@ function TreeCell(props: { row: () => TreeRowJs }) {
       {!isRoot ? (
         <Item label={t("folders.rename")} glyph="edit" onSelect={() => folderOp.set({ kind: "rename", path: path(), dir: true })} />
       ) : null}
-      <Item label={Shell.revealLabel()} glyph="reveal" onSelect={() => Shell.reveal(path())} />
+      <Item label={revealLabel()} glyph="reveal" onSelect={() => Shell.reveal(path())} />
       <Separator />
       {isRoot ? (
         <Item label={t("folders.removeFromLibrary")} glyph="close" onSelect={() => removeRootFolder(path())} />
@@ -190,7 +191,7 @@ function TreeCell(props: { row: () => TreeRowJs }) {
   );
 }
 
-/** 侧栏「文件夹」小标题行的「+」钮。 */
+/** "+" button in the sidebar "Folders" subheader row. */
 export function AddFolderButton() {
   return (
     <View
@@ -214,7 +215,7 @@ export function AddFolderButton() {
   );
 }
 
-// --- 文件夹页 -------------------------------------------------------------------
+// --- Folders Page ---------------------------------------------------------------
 
 export function FoldersPage() {
   const filterConditions = signal<Condition[]>([defaultCondition()]);
@@ -223,7 +224,7 @@ export function FoldersPage() {
   const selectedPaths = signal<Set<string>>(new Set());
   const anchorPath = signal<string | null>(null);
 
-  // 切换文件夹时清空过滤条件并收起筛选、清空选择：只在所在文件夹换身份时复位。
+  // Reset filter conditions, collapse filter panel, and clear selection when switching to a different folder.
   const herePath = computed(() => here().path);
   effect(() => {
     herePath();
@@ -241,14 +242,14 @@ export function FoldersPage() {
   const filtered = computed(() =>
     filterOpen() ? Folders.filter(files(), JSON.stringify(filterConditions()), matchAll()) : files(),
   );
-  // 列头排序：按显示顺序排（选择区间、播放都跟着显示顺序走）。
+  // Column sort: follows display order (selection range and playback use display order).
   const shown = computed(() => {
     const s = folderSort();
     return s ? Browse.sortIds(filtered(), s.key, s.desc) : filtered();
   });
   const shownPaths = computed(() => Library.pathsOf(shown()));
 
-  // 筛选变化时剔除不再可见的选中曲目与锚点。
+  // Prune hidden tracks from selection and anchor when filter changes.
   effect(() => {
     const visible = new Set(shownPaths());
     untracked(() => {
@@ -275,7 +276,8 @@ export function FoldersPage() {
     if (hasActive()) return t("folders.filteredTotal", { count, total });
     const p = here();
     const parts: string[] = [];
-    if (p.trail !== "" && p.trail !== p.title) parts.push(p.trail);
+    const title = p.path == null ? t("folders.rootTitle") : p.title;
+    if (p.trail !== "" && p.trail !== title) parts.push(p.trail);
     if (p.folders > 0) parts.push(t("folders.foldersCount", { count: p.folders }));
     parts.push(t("folders.tracksCount", { count: p.tracks }));
     parts.push(formatBytes(p.bytes));
@@ -283,7 +285,7 @@ export function FoldersPage() {
   };
 
   const onRowPress = (path: string, m: { control: boolean; platform: boolean; shift: boolean }) => {
-    // macOS 按 Cmd、其余按 Ctrl，两个都认。
+    // Support both Cmd on macOS and Ctrl on other platforms.
     const toggle = m.platform || m.control;
     if (m.shift) {
       const list = untracked(shownPaths);
@@ -310,7 +312,7 @@ export function FoldersPage() {
     }
   };
 
-  /** 选中的路径（显示顺序）。 */
+  /** Selected paths in display order. */
   const selectedInOrder = () => {
     const set = selectedPaths();
     return untracked(shownPaths).filter((p) => set.has(p));
@@ -449,7 +451,7 @@ export function FoldersPage() {
               };
               const play = () => playList(untracked(shown), untracked(index));
               const playAction = () => {
-                // 右键「播放」：选了多首且这行在里面时，以选中的曲目为队列。
+                // Context menu "Play": if multiple tracks are selected including this row, play the selection as the queue.
                 const p = untracked(path);
                 const sel = selectedInOrder();
                 if (p != null && sel.includes(p) && sel.length > 1) {
@@ -506,9 +508,9 @@ export function FoldersPage() {
   );
 }
 
-// --- 弹窗与浮层 -------------------------------------------------------------------
+// --- Dialogs & Overlays ---------------------------------------------------------
 
-/** 文件夹增删改弹窗（新建 / 重命名输入名，删除先确认）。 */
+/** Folder create/rename/delete dialog (name input for create/rename, confirmation for delete). */
 export function FolderOpDialog() {
   return (
     <If when={folderOp()}>
@@ -520,8 +522,7 @@ export function FolderOpDialog() {
   );
 }
 
-/** 新建 / 重命名：一个输入框 + 取消 / 确定；回车即确定，名字不合法 / 已存在时错误
- * 文案留在弹窗里。 */
+/** Create / rename dialog: single input + Cancel / Confirm; Enter submits, invalid/duplicate errors stay in dialog. */
 function NameDialog() {
   const op = untracked(folderOp)!;
   const heading =
@@ -567,7 +568,7 @@ function NameDialog() {
   );
 }
 
-/** 「删除文件夹」确认（回收站 / 直接删按「删除文件」设置）。 */
+/** "Delete Folder" confirmation (trash vs. permanent follows "Delete files" setting). */
 function DeleteFolderDialog(props: { path: string }) {
   const permanent = Folders.deletePermanently();
   const close = () => folderOp.set(null);
@@ -597,7 +598,7 @@ function DeleteFolderDialog(props: { path: string }) {
   );
 }
 
-/** 全局拖拽浮层：跟着指针的小条。 */
+/** Global drag ghost: small pill following the pointer. */
 export function DragGhost() {
   return (
     <If when={dragActive() != null && dragPointer() != null}>
@@ -625,7 +626,7 @@ export function DragGhost() {
   );
 }
 
-/** 拖入装饰：外部文件拖到任一文件夹拖放目标期间盖住整窗的虚线遮罩（不接收事件）。 */
+/** Drop overlay: dashed border covering the window while dragging external files over a drop target (pointer-events none). */
 export function DropOverlay() {
   return (
     <If when={fileDragging()}>

@@ -1,5 +1,6 @@
-//! 浏览类查询：艺术家 / 专辑 / 标签分组、分组曲目、列表排序、首页统计。全库
-//! 计算都在这里（按曲库快照 `Arc` 缓存），TSX 只拿分组摘要与曲目 id。
+//! Browse queries: artist / album / genre grouping, group tracks, list sorting,
+//! and home stats. Whole-library computation runs here (cached per library
+//! snapshot `Arc`); TSX only receives group summaries and track ids.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -11,24 +12,24 @@ use zeo_types::config::TrackEntry;
 use crate::ids;
 use crate::library::{album_key, index};
 
-/// 一个分组（艺术家 / 专辑 / 标签）的摘要。
+/// Summary of a group (artist / album / genre).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct GroupJs {
-    /// 分组键（详情页、深链用）。
+    /// Group key (used for detail views and deep links).
     pub key: String,
-    /// 标题（艺术家名 / 专辑名 / 标签）。
+    /// Display title (artist name / album title / genre).
     pub title: String,
-    /// 副标题（专辑的艺术家；其它为空）。
+    /// Subtitle (album artist for albums; empty otherwise).
     pub subtitle: String,
-    /// 曲目中最新的年份。
+    /// Latest year among tracks in the group.
     pub year: Option<u32>,
-    /// 专辑数。
+    /// Number of albums.
     pub album_count: u32,
-    /// 曲目数。
+    /// Number of tracks.
     pub count: u32,
-    /// 总时长（秒）。
+    /// Total duration in seconds.
     pub duration: f64,
-    /// 第一首有封面的曲目路径（取封面用）。
+    /// Path of the first track with artwork (used for cover lookup).
     pub cover: Option<String>,
 }
 
@@ -141,7 +142,7 @@ fn groups_of(kind: &str) -> Arc<Vec<Group>> {
     groups
 }
 
-/// 列表排序的列（列头点选）：`"title"` / `"album"` / `"format"` / `"size"` / `"duration"`。
+/// Column sort key (header click): `"title"` / `"album"` / `"format"` / `"size"` / `"duration"`.
 fn sort_key_cmp(key: &str, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
     match key {
         "album" => compare(a.display_album(), b.display_album()).then_with(|| {
@@ -155,7 +156,7 @@ fn sort_key_cmp(key: &str, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering
     }
 }
 
-/// 文件的音频格式（扩展名大写）；CUE 分轨（`专辑.cue#3`）为 CUE。
+/// Audio format of a file (uppercase extension); CUE virtual tracks (`album.cue#3`) return `"CUE"`.
 pub(crate) fn audio_format(path: &str) -> String {
     std::path::Path::new(path)
         .extension()
@@ -165,75 +166,76 @@ pub(crate) fn audio_format(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// 一批曲目的合计。
+/// Totals for a batch of tracks.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Totals {
-    /// 曲目数。
+    /// Number of tracks.
     pub count: u32,
-    /// 总时长（秒）。
+    /// Total duration in seconds.
     pub duration: f64,
 }
 
-/// 命令面板的曲目结果。
+/// Track search result for the command palette.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SearchHit {
-    /// 曲目 id。
+    /// Track id.
     pub id: u32,
-    /// 标题（缺失时文件名）。
+    /// Title (falls back to file name when missing).
     pub title: String,
-    /// 艺术家。
+    /// Artist.
     pub artist: String,
-    /// 专辑。
+    /// Album.
     pub album: String,
-    /// 文件名。
+    /// File name.
     pub file_name: String,
-    /// 时长（秒）。
+    /// Duration in seconds.
     pub duration: f64,
 }
 
-/// 设置 →「曲库」的统计。
+/// Library statistics shown in Settings -> Library.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct LibraryStats {
-    /// 曲目数。
+    /// Number of tracks.
     pub tracks: u32,
-    /// 专辑数（专辑艺术家 + 专辑名去重）。
+    /// Number of albums (deduplicated by album artist + album title).
     pub albums: u32,
-    /// 艺术家数（艺术家字段去重）。
+    /// Number of artists (deduplicated by artist field).
     pub artists: u32,
-    /// 总时长（秒）。
+    /// Total duration in seconds.
     pub duration: f64,
 }
 
-/// 首页统计。
+/// Home page statistics.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct HomeStats {
-    /// 本周实际播出的秒数。
+    /// Seconds actually played this week.
     pub week_secs: f64,
-    /// 本周新增收藏数。
+    /// Tracks favorited this week.
     pub week_likes: f64,
-    /// 连续收听天数。
+    /// Consecutive listening days.
     pub streak: f64,
-    /// 最近播放（最多 8 首，最新在前；零播放的按入库时间在末）。
+    /// Recently played tracks (up to 8, newest first; unplayed tracks ordered by added time at the end).
     pub recent: Vec<u32>,
-    /// 最新入库（最多 10 首）。
+    /// Newly added tracks (up to 10).
     pub new_added: Vec<u32>,
-    /// 热门艺术家（最多 8 位）。
+    /// Top artists (up to 8).
     pub hot_artists: Vec<HotArtist>,
 }
 
-/// 首页「热门艺术家」的一位。
+/// An entry in the home page "Top Artists" list.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct HotArtist {
-    /// 名字。
+    /// Artist name.
     pub name: String,
-    /// 曲库里含该艺术家的曲目数。
+    /// Number of tracks in the library featuring this artist.
     pub count: u32,
-    /// 含该艺术家且有封面的第一首曲目（头像用）。
+    /// First track featuring this artist that has artwork (used as avatar).
     pub cover: Option<String>,
 }
 
-/// `artist_plays`（艺术家标签原文、播放次数、最近播放时间）按艺术家分隔符拆开
-/// 合并：同名累计次数、取最近时间，按次数降序、时间降序、名字升序取前 `n` 个名。
+/// Splits `artist_plays` (raw artist tag, play count, last played timestamp) by
+/// artist separators and merges entries: sums counts, takes latest timestamp,
+/// and returns the top `n` names sorted by plays desc, last played desc, name asc.
 pub(crate) fn rank_artists(
     rows: &[(String, u64, u64)],
     separators: &[String],
@@ -270,29 +272,29 @@ fn in_library<'a>(paths: impl Iterator<Item = &'a String>, n: usize) -> Vec<u32>
     ids::ids_of(kept)
 }
 
-/// 艺术家 / 专辑 / 标签分组与首页统计。
+/// Artist / album / genre grouping and home statistics.
 #[module]
 pub struct Browse;
 
 #[module]
 impl Browse {
-    /// 全部分组（`kind`：`"artists"` / `"albums"` / `"genres"`），按标题、副标题排序。
+    /// Returns all groups (`kind`: `"artists"` / `"albums"` / `"genres"`), sorted by title and subtitle.
     pub fn groups(kind: String) -> Vec<GroupJs> {
         groups_of(&kind).iter().map(|g| g.summary.clone()).collect()
     }
 
-    /// 一个分组；艺术家键找不到时按艺术家分隔符拆开再找（组合名深链到第一位）。
+    /// Finds a group; for artists, falls back to splitting by artist separators (deep-linking to the first match).
     pub fn group(kind: String, key: String) -> Option<GroupJs> {
         Self::find(&kind, &key).map(|g| g.0)
     }
 
-    /// 分组里的曲目（按专辑、碟号、曲目号）。
+    /// Returns track ids in a group (ordered by album, disc number, track number).
     pub fn group_ids(kind: String, key: String) -> Vec<u32> {
         Self::find(&kind, &key).map(|g| g.1).unwrap_or_default()
     }
 
-    /// 按列稳定排序（`key`：`"title"` / `"album"` / `"format"` / `"size"` /
-    /// `"duration"`；相等的保持原顺序）。
+    /// Stably sorts track ids by column (`key`: `"title"` / `"album"` / `"format"` /
+    /// `"size"` / `"duration"`; preserves original order on ties).
     pub fn sort_ids(ids: Vec<u32>, key: String, desc: bool) -> Vec<u32> {
         let ix = index();
         let mut rows: Vec<(u32, Option<&TrackEntry>)> = ids
@@ -312,7 +314,7 @@ impl Browse {
         rows.into_iter().map(|(id, _)| id).collect()
     }
 
-    /// 一批曲目的合计（不在曲库的跳过）。
+    /// Returns totals for a batch of tracks (skipping any not in the library).
     pub fn totals(ids: Vec<u32>) -> Totals {
         let ix = index();
         let mut out = Totals::default();
@@ -325,7 +327,7 @@ impl Browse {
         out
     }
 
-    /// 随机抽 `n` 首（Fisher–Yates 洗牌取前 n）。
+    /// Randomly picks `n` tracks (Fisher-Yates shuffle, taking the first `n`).
     pub fn pick(n: u32) -> Vec<u32> {
         let ix = index();
         let mut out: Vec<&TrackEntry> = ix.tracks.iter().collect();
@@ -345,8 +347,9 @@ impl Browse {
         ids::ids_of(out.iter().map(|t| t.path.as_str()))
     }
 
-    /// 歌单里的曲目（显示顺序）：手动歌单按加入顺序、跳过不在曲库的路径；智能歌单
-    /// 按规则从曲库选出。歌单不在时为空。
+    /// Returns track ids in a playlist (display order): manual playlists preserve
+    /// insertion order and skip missing tracks; smart playlists evaluate rules
+    /// against the library. Returns empty if the playlist does not exist.
     pub fn playlist_ids(id: u32) -> Vec<u32> {
         let Some(row) = zeo_db::playlists().into_iter().find(|p| p.id == id as u64) else {
             return Vec::new();
@@ -361,7 +364,7 @@ impl Browse {
         in_library(row.tracks.iter(), usize::MAX)
     }
 
-    /// 按智能歌单规则（`Rule` 的 JSON）从曲库选出的曲目；规则不合法时为空。
+    /// Selects tracks matching a smart playlist `Rule` JSON; returns empty if invalid.
     pub fn rule_ids(rule: String) -> Vec<u32> {
         let Ok(rule) = serde_json::from_str::<crate::rule::Rule>(&rule) else {
             return Vec::new();
@@ -371,12 +374,13 @@ impl Browse {
         ids::ids_of(picked.iter().map(|t| t.path.as_str()))
     }
 
-    /// 智能歌单规则当前匹配的曲目数（编辑弹窗的实时计数）。
+    /// Returns the count of tracks currently matching a smart playlist rule (live count in editor dialog).
     pub fn rule_count(rule: String) -> u32 {
         Self::rule_ids(rule).len() as u32
     }
 
-    /// 命令面板的曲目搜索：标题 / 艺术家 / 专辑 / 文件名包含查询（不分大小写），最多 `limit` 首。
+    /// Command palette track search: case-insensitive substring match against
+    /// title / artist / album / file name, up to `limit` tracks.
     pub fn search(query: String, limit: u32) -> Vec<SearchHit> {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
@@ -411,7 +415,7 @@ impl Browse {
             .collect()
     }
 
-    /// 命令面板的艺术家：名字包含查询（不分大小写），按名排序取前 `limit` 个。
+    /// Command palette artist search: case-insensitive substring match, sorted by name, up to `limit`.
     pub fn search_artists(query: String, limit: u32) -> Vec<String> {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
@@ -429,7 +433,7 @@ impl Browse {
             .collect()
     }
 
-    /// 设置 →「曲库」的统计。
+    /// Library statistics for Settings -> Library.
     pub fn library_stats() -> LibraryStats {
         let ix = index();
         let t = &ix.tracks;
@@ -449,7 +453,7 @@ impl Browse {
         }
     }
 
-    /// 每个根目录下的曲目数（与 `roots` 对齐）。
+    /// Track counts per root directory (aligned with `roots`).
     pub fn root_counts(roots: Vec<String>) -> Vec<u32> {
         let sep = std::path::MAIN_SEPARATOR;
         let ix = index();
@@ -465,18 +469,19 @@ impl Browse {
             .collect()
     }
 
-    /// 本地时间的小时（0–23，问候语用）。
+    /// Current local hour (0-23, used for greetings).
     pub fn local_hour() -> u32 {
         let now = zeo_types::config::unix_now();
         zeo_types::config::local_hour(now, zeo_types::config::local_offset_seconds())
     }
 
-    /// 统计数据的代次：引擎每记一次播放、入库表每对账一次都会变（首页据此重读）。
+    /// Stats generation counter: increments whenever the engine records a play or
+    /// the added table reconciles (used by the home page to refresh).
     pub fn stats_generation() -> f64 {
         (zeo_engine::Player::global().plays_generation() + zeo_db::added_generation()) as f64
     }
 
-    /// 首页统计（后台读库）。
+    /// Home page statistics (queried in the background).
     pub async fn home_stats() -> HomeStats {
         let stats = blocking(|| {
             let now = zeo_types::config::unix_now();

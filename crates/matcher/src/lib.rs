@@ -1,7 +1,8 @@
-//! `zeo-matcher`：在线元数据自动匹配引擎。
+//! `zeo-matcher`: online metadata auto-matching engine.
 //!
-//! 隔离所有外部 HTTP 请求、多平台协议适配、候选打分排序、封面临时下载与批量调度，
-//! 不依赖任何 UI 或音频引擎 crate，遵循工作区自底向上分层约束。
+//! Isolates all external HTTP requests, multi-platform protocol adapters,
+//! candidate scoring/ranking, temporary cover downloads, and batch scheduling.
+//! Depends on no UI or audio engine crates, following the bottom-up workspace layering.
 
 pub mod batch;
 pub mod model;
@@ -24,14 +25,15 @@ pub use rank::{
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 
-/// 统一的元数据匹配服务（内置全部 P0/P1 数据源，也支持注入 mock provider 供测试）。
+/// Unified metadata matching service (includes all built-in P0/P1 providers,
+/// and supports injecting mock providers for testing).
 pub struct MatcherService {
     agent: ureq::Agent,
     providers: HashMap<MatchSource, Arc<dyn MetadataProvider>>,
 }
 
 impl MatcherService {
-    /// 构造默认服务，注册全部内置音乐平台。
+    /// Construct the default service with all built-in music providers registered.
     pub fn new() -> Self {
         let agent = provider::build_agent();
         let list: Vec<Arc<dyn MetadataProvider>> = vec![
@@ -49,7 +51,7 @@ impl MatcherService {
         }
     }
 
-    /// 测试或定制场景：注入自定义提供方列表。
+    /// For testing or custom setups: inject a custom list of providers.
     pub fn with_providers(list: Vec<Arc<dyn MetadataProvider>>) -> Self {
         Self {
             agent: provider::build_agent(),
@@ -57,7 +59,8 @@ impl MatcherService {
         }
     }
 
-    /// 按指定平台搜索并打分排序；`MatchSource::Smart` 会并发聚合默认国内四源。
+    /// Search a specific provider and rank results; `MatchSource::Smart` queries
+    /// the four default Chinese providers concurrently.
     pub fn search(
         &self,
         source: MatchSource,
@@ -80,13 +83,13 @@ impl MatcherService {
             );
         }
         let Some(p) = self.providers.get(&source) else {
-            return Err(format!("不支持的数据源: {}", source.label()));
+            return Err(format!("Unsupported data source: {}", source.label()));
         };
         let raw = p.search(query.keyword.trim(), limit)?;
         Ok(rank_candidates(raw, query))
     }
 
-    /// 并发查询多个平台，合并候选并统一打分排序（取前 15 条）。
+    /// Query multiple providers concurrently, merge candidates, and rank (top 15).
     pub fn search_multi(
         &self,
         sources: &[MatchSource],
@@ -113,7 +116,7 @@ impl MatcherService {
                 .into_iter()
                 .map(|h| {
                     h.join()
-                        .unwrap_or_else(|_| Err("搜索线程异常退出".to_owned()))
+                        .unwrap_or_else(|_| Err("Search worker thread panicked".to_owned()))
                 })
                 .collect()
         });
@@ -130,14 +133,14 @@ impl MatcherService {
             }
         }
         if !any_ok {
-            return Err(last_err.unwrap_or_else(|| "全部数据源搜索失败".to_owned()));
+            return Err(last_err.unwrap_or_else(|| "All data sources failed to search".to_owned()));
         }
         let mut ranked = rank_candidates(merged, query);
         ranked.truncate(15);
         Ok(ranked)
     }
 
-    /// 拉取指定候选的 LRC 歌词。
+    /// Fetch LRC lyrics for the given candidate.
     pub fn fetch_lyric(&self, candidate: &MatchCandidate) -> Result<Option<String>, String> {
         let Some(p) = self.providers.get(&candidate.source) else {
             return Ok(None);
@@ -145,12 +148,12 @@ impl MatcherService {
         p.fetch_lyric(candidate)
     }
 
-    /// 下载在线封面原字节与 MIME 类型。
+    /// Download online cover raw bytes and MIME type.
     pub fn download_cover(&self, url: &str) -> Result<(Vec<u8>, String), String> {
         provider::download_cover_bytes(&self.agent, url)
     }
 
-    /// 下载在线封面并落盘到临时目录，返回 `(本地路径, 原始字节, MIME)`。
+    /// Download online cover to a temp directory, returning `(local_path, raw_bytes, MIME)`.
     pub fn download_cover_to_file(
         &self,
         url: &str,
@@ -167,7 +170,7 @@ impl MatcherService {
             .collect();
         let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = dir.join(format!("{safe_stem}-{seq}.{ext}"));
-        std::fs::write(&path, &bytes).map_err(|e| format!("保存临时封面失败: {e}"))?;
+        std::fs::write(&path, &bytes).map_err(|e| format!("Failed to save temp cover: {e}"))?;
         Ok((path, bytes, mime))
     }
 }
@@ -178,20 +181,21 @@ impl Default for MatcherService {
     }
 }
 
-/// 全局共享默认匹配服务实例。
+/// Global shared default matcher service instance.
 pub fn default_service() -> Arc<MatcherService> {
     static SVC: OnceLock<Arc<MatcherService>> = OnceLock::new();
     SVC.get_or_init(|| Arc::new(MatcherService::new())).clone()
 }
 
-/// 为单次弹窗或批量会话分配独立的临时封面目录（关闭时调用 [`cleanup_temp_dir`] 删除）。
+/// Allocate a dedicated temp cover directory for a single dialog or batch
+/// session (call [`cleanup_temp_dir`] when closing).
 pub fn new_session_temp_dir() -> PathBuf {
     let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     std::env::temp_dir().join(format!("zeo-match-{pid}-{seq}"))
 }
 
-/// 清理会话临时目录（忽略不存在等错误）。
+/// Clean up a session temp directory (ignores missing/error).
 pub fn cleanup_temp_dir(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }

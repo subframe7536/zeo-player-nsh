@@ -1,4 +1,4 @@
-/// 流派切分：任一分隔符处切开 → trim 每段 → 去空段、去重。
+/// Split genres: split on any separator -> trim each segment -> drop empty & deduplicate.
 pub fn split_genres(raw: &[String], separators: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for value in raw {
@@ -19,7 +19,7 @@ pub fn split_genres(raw: &[String], separators: &[String]) -> Vec<String> {
     out
 }
 
-/// 艺术家切分：任一分隔符处切开 → trim 每段 → 去空段、去重。
+/// Split artists: split on any separator -> trim each segment -> drop empty & deduplicate.
 pub fn split_artists(raw: &str, separators: &[String]) -> Vec<String> {
     let raw = raw.trim();
     if raw.is_empty() {

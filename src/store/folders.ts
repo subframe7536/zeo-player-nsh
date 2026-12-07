@@ -1,70 +1,71 @@
-// 文件夹页的界面状态（原 ui-view-folders 的 state.rs / ops.rs）：选中的文件夹、
-// 展开集合、本次会话新建的空文件夹、操作弹窗、提示、拖入遮罩、列头排序。目录树与
-// 文件操作在 Rust（`Folders`）。侧栏树、文件夹页、拖动浮层与弹窗共用这一份。
+// Folders view UI state (formerly ui-view-folders state.rs / ops.rs): selected folder,
+// expanded set, empty folders created this session, operation dialogs, status message,
+// drop overlay, and column sort. Directory tree and file ops live in Rust (`Folders`).
+// Shared by sidebar tree, folders page, drag overlay, and dialogs.
 import { computed, signal, untracked } from "nsh";
 import { t } from "nsh/i18n";
-import { Folders, Library } from "zeo-native";
+import { type DropNote, Folders } from "zeo-native";
 import type { TrackSort } from "../ui/components/Tracks";
-import { config, libraryVersion, scan } from "./library";
+import { config, libraryVersion, pickMusicFolders, scan } from "./library";
 import { navigate } from "./ui";
 
-/** 文件夹增删改弹窗。 */
+/** Folder create/rename/delete dialog state. */
 export type FileOp =
   | { kind: "newFolder"; parent: string }
   | { kind: "rename"; path: string; dir: boolean }
   | { kind: "deleteFolder"; path: string };
 
-/** 选中的文件夹（`null`：第一个根）。 */
+/** Selected folder (`null` = first root). */
 export const folderSel = signal<string | null>(null);
-/** 展开的文件夹。 */
+/** Expanded folders. */
 export const folderExpanded = signal<string[]>([]);
-/** 本次会话建出来还没曲目的空文件夹（靠它挂进树）。 */
+/** Empty folders created in this session (kept in the tree via this list). */
 export const folderExtra = signal<string[]>([]);
-/** 结果提示（页头副标题短暂显示）。 */
+/** Result message (briefly shown in the page header subtitle). */
 export const folderMessage = signal("");
-/** 文件夹增删改弹窗。 */
+/** Active folder operation dialog. */
 export const folderOp = signal<FileOp | null>(null);
-/** 有外部文件拖在任一文件夹拖放目标上：全窗遮罩据此显示。 */
+/** External files being dragged over any folder drop target (controls full-window overlay). */
 export const fileDragging = signal(false);
-/** 系统文件夹选择器开着：「+」钮去抖。 */
+/** System folder picker is open (debounces the "+" button). */
 export const picking = signal(false);
-/** 曲目列表的列头排序（切换文件夹保留）。 */
+/** Track list column sort (preserved across folder switches). */
 export const folderSort = signal<TrackSort | null>(null);
 
-/** 可见的树行。 */
+/** Visible tree rows. */
 export const treeRows = computed(() => {
   libraryVersion();
   config();
   return Folders.rows(folderExpanded(), folderExtra());
 });
 
-/** 右侧显示的位置。 */
+/** Location shown on the right pane. */
 export const here = computed(() => {
   libraryVersion();
   config();
   return Folders.place(folderSel(), folderExtra());
 });
 
-/** 选中并定位到一个文件夹：它与祖先展开，切到文件夹页。 */
+/** Select and reveal a folder: expands it and ancestors, navigates to folders page. */
 export function selectFolder(path: string): void {
   folderSel.set(path);
   folderExpanded.set(Folders.expandTo(untracked(folderExpanded), path));
   navigate("folders");
 }
 
-/** 只选中并展开（操作完成后定位，不切页）。 */
+/** Select and expand only (reveals after an op without switching pages). */
 function focusFolder(path: string): void {
   folderSel.set(path);
   folderExpanded.set(Folders.expandTo(untracked(folderExpanded), path));
 }
 
-/** 展开 / 收起。 */
+/** Expand / collapse a folder. */
 export function toggleFolder(path: string, open: boolean): void {
   folderExpanded.update((e) => (open ? e.filter((p) => p !== path) : [...e, path]));
 }
 
 let messageTimer: ReturnType<typeof setTimeout> | null = null;
-/** 结果提示：副标题显示几秒后自动清掉（期间被新提示顶掉则不动）。 */
+/** Show a result message in the subtitle for a few seconds (skipped if superseded). */
 export function showMessage(text: string): void {
   folderMessage.set(text);
   if (messageTimer) clearTimeout(messageTimer);
@@ -73,7 +74,7 @@ export function showMessage(text: string): void {
   }, 5000);
 }
 
-/** 移动后会话里的空文件夹记录跟着换前缀。 */
+/** Update prefix of session empty-folder records after a move. */
 function moveExtra(src: string, dest: string): void {
   folderExtra.update((list) =>
     list.map((d) => (d === src || d.startsWith(src + sepOf(src)) ? dest + d.slice(src.length) : d)),
@@ -84,8 +85,8 @@ function sepOf(path: string): string {
   return path.includes("\\") && !path.includes("/") ? "\\" : "/";
 }
 
-/** 「新建文件夹」/「重命名」的确定：校验名字（不合法 / 已存在时返回错误文案留在
- * 弹窗里），合法就关掉弹窗开工。 */
+/** Confirm "New Folder" / "Rename": validates name (returns error text to keep
+ * dialog open if invalid/existing); closes dialog and executes if valid. */
 export function submitName(name: string): string | null {
   const op = untracked(folderOp);
   if (!op) return null;
@@ -116,11 +117,30 @@ export function submitName(name: string): string | null {
   return null;
 }
 
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+function formatFolderError(raw: string): string {
+  if (raw === "empty") return t("folders.err.empty");
+  if (raw === "separator") return t("folders.err.separator");
+  if (raw === "drive_root") return t("folders.err.driveRoot");
+  if (raw === "exists") return t("folders.err.exists");
+  if (raw.startsWith("create_failed:")) {
+    return t("folders.err.createFailed", { error: raw.slice("create_failed:".length) });
+  }
+  if (raw.startsWith("move_exists:")) {
+    const [name, target] = raw.slice("move_exists:".length).split("\t");
+    return t("folders.err.moveExists", { name: name ?? "", target: target ?? "" });
+  }
+  if (raw.startsWith("move_failed:")) {
+    const [name, error] = raw.slice("move_failed:".length).split("\t");
+    return t("folders.err.moveFailed", { name: name ?? "", error: error ?? "" });
+  }
+  return raw;
 }
 
-/** 后台改名；成功后定位（文件夹定位到自己，文件定位到所在文件夹）。 */
+function errorText(e: unknown): string {
+  return formatFolderError(e instanceof Error ? e.message : String(e));
+}
+
+/** Rename in background; reveals target on success (the folder itself, or parent for files). */
 async function renamePath(src: string, dest: string, dir: boolean): Promise<void> {
   const name = Folders.nameOf(dest);
   const ok = await Folders.rename(src, dest);
@@ -133,7 +153,7 @@ async function renamePath(src: string, dest: string, dir: boolean): Promise<void
   }
 }
 
-/** 「删除文件夹」确认：后台删，成功后定位到父目录。 */
+/** Confirm "Delete Folder": deletes in background, reveals parent on success. */
 export async function runDelete(path: string): Promise<void> {
   folderOp.set(null);
   const name = Folders.nameOf(path);
@@ -147,7 +167,7 @@ export async function runDelete(path: string): Promise<void> {
   }
 }
 
-/** 拖动落下：把这些条目移进 `target`；文件夹定位到新位置，文件定位到目标。 */
+/** Drop into folder: moves sources into `target` and reveals the new folder or target. */
 export function moveInto(sources: string[], dir: boolean, name: string, target: string): void {
   const r = Folders.moveInto(sources, target);
   if (r.moved > 0) {
@@ -157,35 +177,52 @@ export function moveInto(sources: string[], dir: boolean, name: string, target: 
     } else {
       selectFolder(target);
     }
-    if (r.error) showMessage(t("folders.movedPartial", { moved: r.moved, error: r.error }));
+    if (r.error) showMessage(t("folders.movedPartial", { moved: r.moved, error: formatFolderError(r.error) }));
     else if (sources.length === 1) showMessage(t("folders.movedOne", { name, target }));
     else showMessage(t("folders.movedMany", { moved: r.moved, target }));
   } else if (r.error) {
-    showMessage(r.error);
+    showMessage(formatFolderError(r.error));
   }
 }
 
-/** 外部文件拖进来：进曲库并定位。 */
+export function formatDropNote(n: DropNote): string {
+  switch (n.kind) {
+    case "added":
+      return t("folders.drop.added", { path: n.path });
+    case "already_in_library":
+      return t("folders.drop.alreadyInLibrary", { path: n.path });
+    case "drive_root":
+      return t("folders.drop.driveRoot", { path: n.path });
+    case "not_dir":
+      return t("folders.drop.notDir", { path: n.path });
+    case "access_error":
+      return t("folders.drop.accessError", { path: n.path, error: n.detail });
+    default:
+      return n.detail || n.path;
+  }
+}
+
+/** External files dropped: add to library and reveal. */
 export function dropFiles(uris: string[]): void {
   const r = Folders.addDropped(uris);
   if (r.added) scan();
   if (r.dir) selectFolder(r.dir);
-  showMessage(r.notes.join("；"));
+  showMessage(r.notes.map(formatDropNote).join(t("common.listSep")));
 }
 
-/** 「+」：系统选择器选目录加进曲库；结果写副标题提示，选择器一次只开一个。 */
+/** "+": open system folder picker to add to library; shows result in subtitle, one picker at a time. */
 export function pickFolderIntoLibrary(): void {
   if (untracked(picking)) return;
   picking.set(true);
-  void Library.pickFolders().then((result) => {
+  void pickMusicFolders().then((result) => {
     if (result != null) showMessage(result);
     picking.set(false);
   });
 }
 
-/** 根文件夹从曲库移除（只摘配置与记录，文件不动）。 */
+/** Remove a root folder from the library (config & index only, files untouched). */
 export function removeRootFolder(path: string): void {
-  // 等菜单关掉再摘：行会随树重建一起拆掉。
+  // Wait for menu to close before removing: the row tears down with tree rebuild.
   setTimeout(() => {
     Folders.removeRoot(path);
     showMessage(t("folders.removedRoot", { name: Folders.nameOf(path) }));

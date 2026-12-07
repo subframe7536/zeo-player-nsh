@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-/// 在线元数据匹配的数据源。
+/// Online metadata matching source.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchSource {
-    /// 智能聚合：并发查询多个已启用平台并合并打分。
+    /// Smart aggregation: concurrently query enabled platforms and merge scores.
     #[default]
     Smart,
     QQMusic,
@@ -15,7 +15,7 @@ pub enum MatchSource {
 }
 
 impl MatchSource {
-    /// 全部可选平台（含智能聚合，用于单曲下拉选择）。
+    /// All selectable platforms (including Smart aggregation, for single-track dropdown).
     pub const ALL: [MatchSource; 6] = [
         MatchSource::Smart,
         MatchSource::QQMusic,
@@ -25,7 +25,7 @@ impl MatchSource {
         MatchSource::MusicBrainz,
     ];
 
-    /// 单个具体平台（不含聚合，用于数据源优先级列表）。
+    /// Individual concrete platforms (excluding Smart, for the source priority list).
     pub const PROVIDERS: [MatchSource; 5] = [
         MatchSource::QQMusic,
         MatchSource::NetEase,
@@ -34,10 +34,10 @@ impl MatchSource {
         MatchSource::MusicBrainz,
     ];
 
-    /// 界面显示的平台名称（国内平台使用缩写）。
+    /// Platform name shown in the UI (domestic platforms use abbreviations).
     pub fn label(self) -> &'static str {
         match self {
-            MatchSource::Smart => crate::prefs::tr("智能聚合", "Smart"),
+            MatchSource::Smart => "Smart",
             MatchSource::QQMusic => "QM",
             MatchSource::NetEase => "NCM",
             MatchSource::Kugou => "KGM",
@@ -46,10 +46,10 @@ impl MatchSource {
         }
     }
 
-    /// 候选行里紧凑显示的短标签。
+    /// Compact short label shown in candidate rows.
     pub fn short_label(self) -> &'static str {
         match self {
-            MatchSource::Smart => crate::prefs::tr("聚合", "Smart"),
+            MatchSource::Smart => "Smart",
             MatchSource::QQMusic => "QM",
             MatchSource::NetEase => "NCM",
             MatchSource::Kugou => "KGM",
@@ -59,47 +59,29 @@ impl MatchSource {
     }
 }
 
-/// 批量自动匹配的严格度。
+/// Strictness for batch automatic matching.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchStrictness {
-    /// 标准模式：综合校验标题、艺术家与时长，避免误匹配。
+    /// Standard mode: checks title, artist, and duration together to avoid false matches.
     #[default]
     Standard,
-    /// 宽松模式：允许标题精确命中且时长未严重偏离时采纳。
+    /// Relaxed mode: accepts an exact title match when duration does not deviate severely.
     Relaxed,
 }
 
-impl MatchStrictness {
-    pub fn label(self) -> &'static str {
-        match self {
-            MatchStrictness::Standard => crate::prefs::tr("标准（推荐）", "Standard (Recommended)"),
-            MatchStrictness::Relaxed => crate::prefs::tr("宽松", "Relaxed"),
-        }
-    }
-}
-
-/// 批量写回时的字段覆盖策略。
+/// Field overwrite policy for batch write-back.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WritePolicy {
-    /// 仅补全当前为空的字段（安全默认）。
+    /// Only fill fields that are currently empty (safe default).
     #[default]
     FillEmpty,
-    /// 用匹配结果覆盖已有字段。
+    /// Overwrite existing fields with matched results.
     Overwrite,
 }
 
-impl WritePolicy {
-    pub fn label(self) -> &'static str {
-        match self {
-            WritePolicy::FillEmpty => crate::prefs::tr("仅补全空字段", "Fill empty fields only"),
-            WritePolicy::Overwrite => crate::prefs::tr("覆盖已有字段", "Overwrite existing fields"),
-        }
-    }
-}
-
-/// 批量自动匹配需要写入的字段集合。
+/// Set of fields to write during batch automatic matching.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MatchFields {
@@ -112,9 +94,9 @@ pub struct MatchFields {
     pub disc: bool,
     pub cover: bool,
     pub lyrics: bool,
-    /// 封面写到同名侧车图片（true）还是内嵌标签（false）。
+    /// Write cover to same-name sidecar image (`true`) or embedded tag (`false`).
     pub cover_sidecar: bool,
-    /// 歌词写到同名 `.lrc` 侧车文件（true）还是内嵌标签（false）。
+    /// Write lyrics to same-name `.lrc` sidecar file (`true`) or embedded tag (`false`).
     pub lyrics_sidecar: bool,
 }
 
@@ -136,21 +118,21 @@ impl Default for MatchFields {
     }
 }
 
-/// 持久化的元数据自动匹配偏好（向后兼容写入 `library.json`）。
+/// Persisted metadata auto-match preferences (backward-compatible in `library.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MatchPrefs {
-    /// 单曲弹窗默认选中的平台。
+    /// Default platform selected in the single-track dialog.
     pub single_source: MatchSource,
-    /// 批量匹配是否使用多源并发聚合（false = 按 `batch_sources` 顺序瀑布回退）。
+    /// Whether batch matching uses concurrent multi-source aggregation (`false` = waterfall fallback in `batch_sources` order).
     pub batch_smart: bool,
-    /// 批量匹配启用的数据源及优先级顺序。
+    /// Enabled data sources and priority order for batch matching.
     pub batch_sources: Vec<MatchSource>,
-    /// 批量匹配的严格度。
+    /// Strictness for batch matching.
     pub strictness: MatchStrictness,
-    /// 批量写回策略（仅补全空字段 / 覆盖已有）。
+    /// Batch write-back policy (fill empty fields / overwrite existing).
     pub write_policy: WritePolicy,
-    /// 批量写回勾选的字段。
+    /// Fields checked for batch write-back.
     pub fields: MatchFields,
 }
 

@@ -3,17 +3,17 @@ use serde::{Deserialize, Serialize};
 use super::{Field, FieldType, Op, Sort, parse_number};
 use zeo_types::config::TrackEntry;
 
-/// 智能歌单的规则。
+/// Smart playlist rule.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rule {
-    /// 全部条件都满足（`true`）还是满足任一（`false`）。
+    /// Match all conditions (`true`) or any condition (`false`).
     #[serde(default = "yes")]
     pub match_all: bool,
     #[serde(default)]
     pub conditions: Vec<Condition>,
     #[serde(default)]
     pub sort: Sort,
-    /// 只取排序后的前 N 首（`None`：不限）。
+    /// Keep only the top N tracks after sorting (`None`: unlimited).
     #[serde(default)]
     pub limit: Option<usize>,
 }
@@ -33,7 +33,7 @@ impl Default for Rule {
     }
 }
 
-/// 一个条件：字段、比较方式、值（文本；数值字段按字段的单位解析）。
+/// A single condition: field, operator, and value (text; numeric fields parsed in their own units).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Condition {
     pub field: Field,
@@ -53,7 +53,7 @@ impl Default for Condition {
 }
 
 impl Condition {
-    /// 值为空或解析不了的条件不参与筛选（编辑到一半时列表不清空）。
+    /// Incomplete or unparseable conditions are ignored (so half-edited rules don't empty the list).
     pub fn is_complete(&self) -> bool {
         match self.field.kind() {
             FieldType::Text => !self.value.trim().is_empty(),
@@ -61,7 +61,7 @@ impl Condition {
         }
     }
 
-    /// `now`：当前 Unix 秒（修改时间条件用）。
+    /// `now`: current Unix timestamp in seconds (used by date conditions).
     pub fn matches(&self, t: &TrackEntry, now: u64) -> bool {
         match self.field.kind() {
             FieldType::Text => {
@@ -89,8 +89,8 @@ impl Condition {
                 else {
                     return false;
                 };
-                // 「是」按显示精度比较：时长差 1 秒内、其它差 0.5% 内都算相等
-                // （采样率 44.1 与 44100 Hz、文件大小 3.2 MB 这类）。
+                // `Is` compares at display precision: within 1s for duration, 0.5% for others
+                // (e.g. sample rate 44.1 vs 44100 Hz, file size 3.2 MB).
                 let close = match self.field {
                     Field::Duration => (have - want).abs() < 1.0,
                     Field::Year | Field::Channels => (have - want).abs() < 0.5,
@@ -120,7 +120,7 @@ impl Condition {
 }
 
 impl Rule {
-    /// 筛选、排序、截断。没有完整条件时匹配整个曲库。
+    /// Filters, sorts, and truncates. Matches the whole library when no condition is complete.
     pub fn select(&self, library: &[TrackEntry], now: u64) -> Vec<TrackEntry> {
         let active: Vec<&Condition> = self.conditions.iter().filter(|c| c.is_complete()).collect();
         let mut out: Vec<TrackEntry> = library

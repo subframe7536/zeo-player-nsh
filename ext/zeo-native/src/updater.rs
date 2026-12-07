@@ -1,7 +1,9 @@
-//! 应用自更新的网络层（检查与下载本身是 NSH 的 `nsh/updater`）：经
-//! `set_updater_transport` 接管更新请求——GitHub 地址按设置里的「更新地址」镜像
-//! 前缀改写，按「代理服务器」设置走代理（`ureq`，跟随重定向，支持断点续传）。
-//! 镜像 / 代理每次请求现读配置，改了立即生效。
+//! Network layer for app self-updates (checking and downloading are handled by
+//! NSH's `nsh/updater`): intercepts update requests via `set_updater_transport`,
+//! rewriting GitHub URLs with the configured update mirror prefix and routing
+//! through the configured proxy (`ureq`, following redirects, with resume
+//! support). Mirror and proxy settings are read per request so changes take
+//! effect immediately.
 
 use std::io::Read;
 use std::time::Duration;
@@ -10,10 +12,10 @@ use nsh_core::prelude::*;
 use zeo_library::config::library_store;
 use zeo_types::net::{ProxyConfig, normalize_update_mirror, resolve_proxy_url};
 
-/// 项目的 GitHub 仓库（`nsh.json` 的 `updater.github`）。
+/// GitHub repository for the project (`updater.github` in `nsh.json`).
 pub(crate) const REPO: &str = "subframe7536/zeo-player-nsh";
 
-/// 按镜像前缀改写 `https://github.com/<user>/<repo>...`；镜像为空或非 GitHub 地址原样返回。
+/// Rewrites `https://github.com/<user>/<repo>...` with `mirror` prefix; returns unchanged if empty or non-GitHub.
 pub(crate) fn rewrite_github_url(url: &str, mirror: Option<&str>) -> String {
     let Some(base) = mirror.and_then(normalize_update_mirror) else {
         return url.to_owned();
@@ -27,16 +29,13 @@ pub(crate) fn rewrite_github_url(url: &str, mirror: Option<&str>) -> String {
     }
 }
 
-/// 按代理配置构造 `ureq::Agent`（跟随重定向，连接 15s / 响应头 30s / 单次读 60s 超时，不设整体超时以免大包中断）。
+/// Builds a `ureq::Agent` from proxy config (follows redirects; 15s connect / 30s response headers / 60s per-read timeout; no overall timeout so large packages don't abort).
 fn build_agent(proxy: &ProxyConfig) -> Result<ureq::Agent, String> {
     let proxy = match resolve_proxy_url(proxy)? {
-        Some(url) => Some(ureq::Proxy::new(&url).map_err(|e| {
-            if zeo_types::prefs::is_zh() {
-                format!("代理配置无效（{url}）：{e}")
-            } else {
-                format!("Invalid proxy configuration ({url}): {e}")
-            }
-        })?),
+        Some(url) => Some(
+            ureq::Proxy::new(&url)
+                .map_err(|e| format!("Invalid proxy configuration ({url}): {e}"))?,
+        ),
         None => None,
     };
     let cfg = ureq::config::Config::builder()
@@ -57,7 +56,7 @@ struct ContentRange {
     total: Option<u64>,
 }
 
-/// 解析 RFC 9110 `Content-Range: bytes <start>-<end>/<total|*>`。
+/// Parses RFC 9110 `Content-Range: bytes <start>-<end>/<total|*>`.
 fn parse_content_range(value: &str) -> Option<ContentRange> {
     let parse_digits = |s: &str| -> Option<u64> {
         (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
@@ -88,14 +87,14 @@ fn parse_content_range(value: &str) -> Option<ContentRange> {
     Some(ContentRange { start, len, total })
 }
 
-/// 用给定 `ureq::Agent` 执行一次更新请求（独立出来便于单测）。
+/// Executes one update request using the given `ureq::Agent` (extracted for unit testing).
 fn fetch_with_agent(
     agent: &ureq::Agent,
     url: &str,
     from: u64,
     sink: nsh_core::runtime::UpdaterSink<'_>,
 ) -> Result<(), String> {
-    // 不要透明压缩：续传偏移与 SHA-256 都按原始字节算（同 NSH 自带的 HTTP）。
+    // Disable transparent compression: resume offsets and SHA-256 are computed on raw bytes (matching NSH's built-in HTTP).
     let mut req = agent.get(url).header("Accept-Encoding", "identity");
     if from > 0 {
         req = req.header("Range", format!("bytes={from}-"));
@@ -121,7 +120,7 @@ fn fetch_with_agent(
             .filter(|r| r.start == from && content_length.is_none_or(|cl| cl == r.len));
         match valid {
             Some(range) => (Some(range.len), range.start, range.total),
-            // 范围不匹配时不写片，让 nsh-core 按无响应体处理并重下。
+            // On range mismatch, skip writing chunks so nsh-core treats it as an empty body and restarts.
             None => return Ok(()),
         }
     } else if from > 0 && status == 416 {
@@ -129,7 +128,7 @@ fn fetch_with_agent(
     } else if status == 200 {
         (content_length, 0, content_length)
     } else {
-        // 保持 `HTTP <code>` 前缀，让 nsh-core 的 `is_transient` 能区分 4xx 与 5xx。
+        // Keep the `HTTP <code>` prefix so nsh-core's `is_transient` can distinguish 4xx from 5xx.
         return Err(format!("HTTP {status}"));
     };
 
@@ -156,7 +155,7 @@ fn fetch_with_agent(
     }
 }
 
-/// 更新请求：改写地址、走代理，从 `from` 字节起取（`Range`），把每块交给 `sink`。
+/// Update request handler: rewrites URL, applies proxy, fetches from byte `from` (`Range`), and passes chunks to `sink`.
 fn transport(url: &str, from: u64, sink: nsh_core::runtime::UpdaterSink<'_>) -> Result<(), String> {
     let cfg = library_store().config();
     let url = rewrite_github_url(url, cfg.update_mirror.as_deref());
@@ -164,28 +163,28 @@ fn transport(url: &str, from: u64, sink: nsh_core::runtime::UpdaterSink<'_>) -> 
     fetch_with_agent(&agent, &url, from, sink)
 }
 
-/// 启动时装上更新请求的传输层（只第一次生效）。
+/// Installs the update transport on startup (only the first call takes effect).
 pub(crate) fn install_transport() {
     nsh_core::runtime::set_updater_transport(transport);
 }
 
-/// 更新设置的校验与代理探测。
+/// Update settings validation and proxy detection.
 #[module]
 pub struct Updater;
 
 #[module]
 impl Updater {
-    /// 校验「更新地址」镜像前缀：空为 `null`（官方 GitHub），合法时返回规范化的前缀。
+    /// Validates the update mirror prefix: empty becomes `null` (official GitHub); returns the normalized prefix if valid.
     pub fn validate_mirror(raw: String) -> Result<Option<String>, String> {
         zeo_types::net::validate_update_mirror(&raw)
     }
 
-    /// 校验代理地址（省略协议按 `http://`）：返回规范化的地址。
+    /// Validates a proxy URL (defaults to `http://` if scheme is omitted) and returns the normalized URL.
     pub fn validate_proxy(raw: String) -> Result<String, String> {
         zeo_types::net::validate_proxy_url(&raw)
     }
 
-    /// 探测系统代理（后台）。
+    /// Detects the system proxy in the background.
     pub async fn detect_system_proxy() -> Option<String> {
         blocking(zeo_types::net::detect_system_proxy)
             .await
@@ -193,7 +192,7 @@ impl Updater {
             .flatten()
     }
 
-    /// 镜像前缀拼上本项目路径后的更新清单地址；空 / 非法输入为 `null`。
+    /// Returns the update manifest URL with the mirror prefix applied; `null` if empty or invalid.
     pub fn mirror_preview(raw: String) -> Option<String> {
         let base = zeo_types::net::validate_update_mirror(&raw)
             .ok()

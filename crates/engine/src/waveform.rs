@@ -1,10 +1,10 @@
-//! 56 根波形条，按 ap-spec 的 `createWaveformGenerator` 计算：
+//! 56 waveform bars, computed per ap-spec `createWaveformGenerator`:
 //!
-//! 1. 解码全文件，取第一声道，预计算约 [`PRECOMPUTE_BLOCKS`] 个块的 RMS；
-//! 2. 以 RMS 的第 [`WaveformOptions::amplitude_percentile`] 分位为参考峰值
-//!    （默认 95%：最响的 5% 尖峰被削到上限，波形主体更饱满）；
-//! 3. 重采样到 [`BARS`] 根：每根取所覆盖块的 RMS 均值，除以参考峰值并截到
-//!    0..1，再映射到 `min..max`（默认 0.1..0.9）。
+//! 1. Decode the entire file, take channel 0, and precompute RMS for ~[`PRECOMPUTE_BLOCKS`] blocks;
+//! 2. Take the [`WaveformOptions::amplitude_percentile`] percentile of RMS as the reference peak
+//!    (default 95%: the loudest 5% spikes are clamped to max so the main body stays full);
+//! 3. Resample to [`BARS`] bars: average the covered blocks' RMS, divide by reference peak,
+//!    clamp to 0..1, and map to `min..max` (default 0.1..0.9).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -13,19 +13,19 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use crate::codec::Source;
 
 pub const BARS: usize = 56;
-/// 预计算的 RMS 块数（目标值；实际为 `ceil(总样本 / 块大小)`）。
+/// Target number of precomputed RMS blocks (actual is `ceil(total_samples / block_size)`).
 pub const PRECOMPUTE_BLOCKS: usize = 2000;
-/// 解码时累加平方和的粒度（样本）；预计算块按它对齐，边界误差不超过一粒。
+/// Granularity (samples) for accumulating squared sums during decode; blocks align to this.
 const GRAIN: usize = 64;
 
-/// 归一化参数（全部用默认值）。
+/// Normalization options (all default).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WaveformOptions {
-    /// 最小值。
+    /// Minimum value.
     pub min: f64,
-    /// 最大值。
+    /// Maximum value.
     pub max: f64,
-    /// 参考峰值取 RMS 的哪个分位（0..1）。越低波形越满、余量越少。
+    /// Percentile of RMS used as reference peak (0..1). Lower = fuller waveform, less headroom.
     pub amplitude_percentile: f64,
 }
 
@@ -39,9 +39,9 @@ impl Default for WaveformOptions {
     }
 }
 
-/// 波形条缓存上限：每条 ~0.5KB，按文件驻留不设上限会随库规模涨。
-/// 只留最近用到的（LRU，命中移到队尾）——重算要解码整个文件，播放
-/// 位置附近的几首与全屏页常看的那首基本不会 miss。
+/// Waveform cache capacity: ~0.5KB each, bounded to avoid unbounded growth with
+/// library size. Keeps recently used tracks (LRU, hits move to tail)—recomputing
+/// decodes the whole file, so tracks near playback and the fullscreen view rarely miss.
 const WAVE_CAP: usize = 256;
 type WaveCache = std::sync::Mutex<Vec<(String, u64, Arc<Vec<f64>>)>>;
 
@@ -50,13 +50,14 @@ fn cache() -> &'static WaveCache {
     CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
 }
 
-/// 清空波形 LRU（隐藏到托盘时调）：重算要解码整个文件，但界面已拆，
-/// 显示后当前曲目按需重算。SQLite 里的持久缓存不动，下次直接命中。
+/// Clear waveform LRU (called when hiding to tray): recomputing decodes the whole
+/// file, but the UI is torn down and the current track recomputes on demand when
+/// shown. SQLite persistent cache is untouched.
 pub fn clear() {
     cache().lock().unwrap().clear();
 }
 
-/// 回填 LRU：同键先删、推到队尾（最近用），超 [`WAVE_CAP`] 淘汰最旧。
+/// Insert into LRU: remove existing key, push to tail (most recent), evict oldest over [`WAVE_CAP`].
 fn remember(key: String, stamp: u64, bars: Arc<Vec<f64>>) -> Arc<Vec<f64>> {
     let mut cache = cache().lock().unwrap();
     cache.retain(|(p, _, _)| p != &key);
@@ -67,8 +68,8 @@ fn remember(key: String, stamp: u64, bars: Arc<Vec<f64>>) -> Arc<Vec<f64>> {
     bars
 }
 
-/// 一个文件的 56 根波形条：内存 LRU → SQLite 持久缓存（路径 + 指纹）
-/// → 重算（解码整个文件，最贵）。算出来的写回两级缓存。
+/// 56 waveform bars for a file: memory LRU -> SQLite persistent cache (path + stamp)
+/// -> recompute (full-file decode, most expensive). Computed results populate both caches.
 pub fn waveform(path: &Path) -> Result<Arc<Vec<f64>>, String> {
     let key = path.to_string_lossy().into_owned();
     let stamp = zeo_metadata::cue::stamp(path).map_or(0, |(s, _)| s);
@@ -81,13 +82,13 @@ pub fn waveform(path: &Path) -> Result<Arc<Vec<f64>>, String> {
             return Ok(bars);
         }
     }
-    // SQLite 命中（f32 → f64）直接用并回填 LRU；库不可用、没行、
-    // 长度不是 BARS 都静默落到重算。
+    // SQLite hit (f32 -> f64): use directly and populate LRU; missing DB/row or
+    // wrong length silently falls through to recompute.
     if let Some(f32s) = zeo_db::waveform_bars(&key, stamp).filter(|v| v.len() == BARS) {
         let bars = Arc::new(f32s.into_iter().map(|v| v as f64).collect::<Vec<f64>>());
         return Ok(remember(key, stamp, bars));
     }
-    // 单飞去重：同 (path, stamp) 并发请求共享一次全文件解码。
+    // Singleflight deduplication: concurrent requests for the same (path, stamp) share one decode.
     type Slot = Arc<(Mutex<Option<Result<Arc<Vec<f64>>, String>>>, Condvar)>;
     static IN_FLIGHT: OnceLock<Mutex<HashMap<(String, u64), Slot>>> = OnceLock::new();
     let map = IN_FLIGHT.get_or_init(|| Mutex::new(HashMap::new()));
@@ -125,19 +126,19 @@ pub fn waveform(path: &Path) -> Result<Arc<Vec<f64>>, String> {
     res
 }
 
-/// 解码，累加第一声道每 [`GRAIN`] 个样本的平方和，然后算 RMS 块与波形。
+/// Decode, accumulate squared sums per [`GRAIN`] samples of channel 0, then compute RMS blocks and bars.
 fn compute(path: &Path, options: WaveformOptions) -> Result<Vec<f64>, String> {
     let mut source = Source::open(path)?;
     let channels = source.channels.max(1);
-    // 动态倍增粒度合并：长音频（如 1 小时 96kHz）内存恒定在 ~128KB 以内，
-    // 不会随曲目时长线性膨胀到数十 MB。
+    // Dynamic grain-doubling compaction: keeps memory constant within ~128KB even for
+    // long audio (e.g., 1h 96kHz) instead of growing linearly to tens of MB.
     const MAX_GRAINS: usize = PRECOMPUTE_BLOCKS * 4;
     let mut grains: Vec<(f64, u32)> = Vec::with_capacity(PRECOMPUTE_BLOCKS);
     let mut grain_size: u32 = GRAIN as u32;
     let mut sum = 0.0_f64;
     let mut count = 0_u32;
     while let Some(block) = source.next_block()? {
-        // 交错样本：只取第一声道（与 `getChannelData(0)` 一致）。
+        // Interleaved samples: take channel 0 only (matches `getChannelData(0)`).
         for sample in block.iter().step_by(channels) {
             let s = *sample as f64;
             sum += s * s;
@@ -166,7 +167,7 @@ fn compute(path: &Path, options: WaveformOptions) -> Result<Vec<f64>, String> {
     Ok(resample(&rms, BARS, options))
 }
 
-/// 第 1 步：把平方和颗粒合成约 [`PRECOMPUTE_BLOCKS`] 个块，每块的 RMS。
+/// Step 1: aggregate squared-sum grains into ~[`PRECOMPUTE_BLOCKS`] blocks and compute RMS.
 fn precompute_rms(grains: &[(f64, u32)]) -> Vec<f32> {
     let total: usize = grains.iter().map(|g| g.1 as usize).sum();
     if total == 0 {
@@ -185,7 +186,7 @@ fn precompute_rms(grains: &[(f64, u32)]) -> Vec<f32> {
         .collect()
 }
 
-/// 第 2、3 步：按分位求参考峰值，再重采样到 `bars` 根并映射到 `min..max`。
+/// Steps 2 & 3: compute reference peak by percentile, then resample to `bars` and map to `min..max`.
 pub fn resample(rms: &[f32], bars: usize, options: WaveformOptions) -> Vec<f64> {
     let WaveformOptions {
         min,
@@ -200,7 +201,7 @@ pub fn resample(rms: &[f32], bars: usize, options: WaveformOptions) -> Vec<f64> 
     let mut sorted = rms.to_vec();
     sorted.sort_by(f32::total_cmp);
     let index = ((blocks as f64 * amplitude_percentile).floor() as usize).min(blocks - 1);
-    // 全静音时参考值为 0：退回 1，避免除以零。
+    // Reference is 0 for all-silence: fall back to 1 to avoid division by zero.
     let reference = match sorted[index] as f64 {
         r if r > 0.0 => r,
         _ => 1.0,
@@ -253,13 +254,13 @@ mod tests {
 
     #[test]
     fn top_five_percent_spikes_are_clamped() {
-        // 96% 的块为 0.2，最后 4% 是 1.0 的尖峰：参考值取 95 分位 = 0.2，
-        // 主体顶满（0.9），尖峰被截到 0.9，而不是把主体压到 0.26。
+        // 96% of blocks are 0.2, last 4% are 1.0 spikes: 95th percentile = 0.2,
+        // so main body reaches max (0.9) and spikes clamp to 0.9 instead of squashing body to 0.26.
         let mut rms = vec![0.2_f32; 1920];
         rms.extend(vec![1.0_f32; 80]);
         let bars = resample(&rms, BARS, WaveformOptions::default());
         assert!(bars.iter().all(|b| close(*b, 0.9)), "{bars:?}");
-        // 一半音量的段落落在中间。
+        // Half-amplitude segment lands in the middle.
         let mut half = vec![0.1_f32; 1000];
         half.extend(vec![0.2_f32; 1000]);
         let bars = resample(&half, 2, WaveformOptions::default());
@@ -268,13 +269,13 @@ mod tests {
 
     #[test]
     fn precompute_targets_two_thousand_blocks() {
-        // 10 秒 44.1 kHz：441000 样本 → 块大小 221 → 每块 4 粒（256 样本）。
+        // 10s at 44.1 kHz: 441,000 samples -> block size 221 -> 4 grains/block (256 samples).
         let grains = vec![(GRAIN as f64 * 0.25, GRAIN as u32); 441_000 / GRAIN];
         let rms = precompute_rms(&grains);
-        assert!((1700..=2000).contains(&rms.len()), "{} 块", rms.len());
+        assert!((1700..=2000).contains(&rms.len()), "{} blocks", rms.len());
         assert!(
             rms.iter().all(|r| (*r - 0.5).abs() < 1e-6),
-            "平方均值 0.25 → RMS 0.5"
+            "mean square 0.25 -> RMS 0.5"
         );
     }
 }

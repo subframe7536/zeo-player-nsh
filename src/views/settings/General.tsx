@@ -1,5 +1,5 @@
-// 设置 →「曲库」「封面」「歌词」「窗口」各节（原 ui-view-settings 的 library/、
-// covers.rs、lyrics.rs、window.rs）。
+// Settings -> Library / Covers / Lyrics / Window sections (formerly ui-view-settings's
+// library/, covers.rs, lyrics.rs, window.rs).
 import { computed, platform, signal, Text, untracked, View } from "nsh";
 import { Progress } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -15,19 +15,21 @@ import {
   coversOn,
   formatTotal,
   libraryVersion,
+  pickMusicFolders,
   progress,
   rebuild,
   scan,
   setConfig,
   watcher,
 } from "../../store";
+import { formatDropNote } from "../../store/folders";
 import { ControlRow, DraftField, Note, PrefRow, SettingSection } from "./widgets";
 
 const lastSeg = (p: string) => p.split(/[\\/]/).filter((x) => x !== "").pop() ?? p;
 
-// --- 曲库 -----------------------------------------------------------------------
+// --- Library --------------------------------------------------------------------
 
-/** 外部文件拖进来（文件夹 / 音频）：加进曲库，结果写到 `message`。 */
+/** External file drop (folders / audio): add to library and write results to `message`. */
 function useDrop(message: { set: (v: string) => void }) {
   const dragging = signal(false);
   const props = {
@@ -37,13 +39,13 @@ function useDrop(message: { set: (v: string) => void }) {
       dragging.set(false);
       const r = Folders.addDropped(e.uris);
       if (r.added) scan();
-      message.set(r.notes.join("\n"));
+      message.set(r.notes.map(formatDropNote).join("\n"));
     },
   };
   return { dragging, props };
 }
 
-/** 空列表的虚线框（拖入时亮主题色）。 */
+/** Dashed empty-list box (highlights in accent color on drag-over). */
 export function EmptyFolders(props: { dragging: () => boolean; height: number }) {
   return (
     <View
@@ -67,13 +69,13 @@ export function EmptyFolders(props: { dragging: () => boolean; height: number })
   );
 }
 
-/** 选目录加进曲库（防重入）。 */
+/** Pick folder to add to library (reentrancy-guarded). */
 export function usePick(message: { set: (v: string) => void }) {
   const picking = signal(false);
   const pick = () => {
     if (untracked(picking)) return;
     picking.set(true);
-    void Library.pickFolders().then((r) => {
+    void pickMusicFolders().then((r) => {
       if (r != null) message.set(r);
       picking.set(false);
     });
@@ -229,13 +231,13 @@ export function LibrarySection() {
   );
 }
 
-/** 文件夹监视开关与状态。 */
+/** Folder watcher toggle and status. */
 function WatchRow() {
   const on = () => config().watch;
   const status = () => {
     const w = watcher();
     if (!on()) return t("settings.library.watchOff");
-    if (w.error) return w.error;
+    if (w.error) return t("settings.library.watchError", { error: w.error });
     const base = t("settings.library.watchOn", { roots: w.roots });
     if (w.lastRescan != null) {
       const ago = Math.max(0, Math.floor(Date.now() / 1000) - w.lastRescan);
@@ -275,7 +277,7 @@ const SIZES: [number, () => string][] = [
   [1024, () => "1 MB"],
 ];
 
-/** 过滤：低于时长 / 大小阈值的音频不进曲库（改后自动重新扫描）。 */
+/** Filter: exclude audio below duration / size thresholds from library (auto-rescans on change). */
 export function FilterSection() {
   const row = (label: string, options: [number, () => string][], key: "min_duration_secs" | "min_size_kb") => (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
@@ -295,7 +297,7 @@ export function FilterSection() {
   );
 }
 
-/** 「删除文件」：曲目右键「删除文件…」是否经过回收站。 */
+/** "Delete files": whether track context menu "Delete files..." uses the trash or deletes permanently. */
 export function DeleteSection() {
   return (
     <SettingSection
@@ -312,7 +314,7 @@ export function DeleteSection() {
   );
 }
 
-// --- 封面 -----------------------------------------------------------------------
+// --- Covers ---------------------------------------------------------------------
 
 export function LocalCoversSection() {
   return (
@@ -330,7 +332,7 @@ export function LocalCoversSection() {
   );
 }
 
-/** 本次运行曾开过「在列表中显示封面」：关掉后要重启才完全生效（释放内存）。 */
+/** Whether "Show covers in lists" was enabled during this run: turning it off requires restart to fully free memory. */
 const coversEverOn = signal(untracked(coversOn));
 
 export function ListCoversSection() {
@@ -371,7 +373,7 @@ export function ListCoversSection() {
   );
 }
 
-// --- 歌词 -----------------------------------------------------------------------
+// --- Lyrics ---------------------------------------------------------------------
 
 export function LyricsAlignSection() {
   const options: [string, () => string][] = [
@@ -427,7 +429,7 @@ export const WaveformSection = () => (
   />
 );
 
-/** 全局歌词偏移：所有曲目统一提前 / 延后（与每首的偏移叠加）。 */
+/** Global lyrics offset: shift all tracks earlier / later uniformly (stacks with per-track offset). */
 export function LyricsOffsetSection() {
   return (
     <SettingSection
@@ -451,7 +453,7 @@ export function LyricsOffsetSection() {
   );
 }
 
-// --- 窗口 -----------------------------------------------------------------------
+// --- Window ---------------------------------------------------------------------
 
 export function WindowSection() {
   const supported = platform.os === "macos" || platform.os === "windows";

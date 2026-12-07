@@ -8,8 +8,8 @@ pub(crate) fn run(
 ) {
     let mut out = open_output(&shared, &tx, (48_000, 2));
     shared.dev_rate.store(out.rate, Ordering::Relaxed);
-    // 容量只能分配一次：按 max(本次需要, 默认立体声 48k 的 3 秒) 给——之后
-    // 换到更高规格的设备容量不变，只是缓冲的秒数变少（target_for 钳住）。
+    // Ring capacity can only be allocated once: size to max(needed, 3s of 48k stereo);
+    // switching to higher-spec devices later keeps capacity and clamps target_for.
     shared.ring.init(
         (out.rate as usize * RING_CAPACITY_SECS * out.channels)
             .max(48_000 * RING_CAPACITY_SECS * 2),
@@ -18,20 +18,21 @@ pub(crate) fn run(
     raise_thread_priority();
 
     let mut loaded: Option<Loaded> = None;
-    // 原始顺序的队列（`Load` 传入）。`track.queue` 是按循环模式重排后
-    // 的播放顺序，切模式时从这里重建。
+    // Original queue order (passed to `Load`). `track.queue` is reordered by loop
+    // mode; mode switches rebuild from here.
     let mut base_queue: Arc<Vec<String>> = Arc::new(Vec::new());
     let mut media_tick = Instant::now();
-    // 上一轮等待时收到的命令（等待用 recv_timeout，有命令立即醒）。
+    // Command received during the previous wait (`recv_timeout` wakes immediately on commands).
     let mut waiting: Option<EngineCmd> = None;
-    // 设备断开后的重开时刻（`Some` 期间每秒试一次）。开局就没设备
-    // （空输出兜底）也排上：设备插回后无事件也照接。
+    // Next retry timestamp when device is disconnected (`Some` retries every second).
+    // Also set if no device exists at startup (null fallback) so plugging in picks it up.
     let mut retry_at: Option<Instant> =
         (!out.real()).then(|| Instant::now() + Duration::from_secs(1));
 
     loop {
-        // 0. 设备重试：空输出期间每秒探一次真设备；回来了就换流、按原位置
-        //    恢复。探测不动空输出本身——没探到时消费不中断。
+        // 0. Device retry: probe for a real device every second while on null sink;
+        //    when it returns, swap streams and restore position without touching null
+        //    sink if probing fails.
         if let Some(at) = retry_at
             && Instant::now() >= at
         {
@@ -51,7 +52,7 @@ pub(crate) fn run(
                 None => retry_at = Some(Instant::now() + Duration::from_secs(1)),
             }
         }
-        // 1. 命令（先批量取出并合并连续 Seek，避免快速拖动/连按积压）
+        // 1. Commands (drain batch and coalesce consecutive Seeks to avoid drag/repeat backlog)
         let mut pending_cmds = Vec::new();
         while let Some(cmd) = waiting.take().or_else(|| rx.try_recv().ok()) {
             if matches!(cmd, EngineCmd::Seek(_))
@@ -63,7 +64,8 @@ pub(crate) fn run(
             }
         }
         for cmd in pending_cmds {
-            // 会打断声音的操作：先淡出到静音，操作完再淡入（暂停 / 停止则停在静音）。
+            // Interrupting operations: fade out to silence first, then fade back in
+            // (Pause/Stop stay silent).
             let playing = shared.playing.load(Ordering::Relaxed);
             let interrupts = match &cmd {
                 EngineCmd::Load { .. }
@@ -97,17 +99,18 @@ pub(crate) fn run(
                 ),
             }
             if !shared.playing.load(Ordering::Relaxed) {
-                // 停着：下次开始从静音淡入。
+                // Stopped: next start will fade in from silence.
                 shared.gain.store(0f32.to_bits(), Ordering::Relaxed);
             }
             shared.fade_target.store(1f32.to_bits(), Ordering::Relaxed);
         }
-        // 播放状态本轮可能变了：让流跟上（停着暂停流，开始播放则先启动
-        // 流——回调恢复取样后 gain 才从 0 淡入）。
+        // Play state may have changed this tick: sync stream (pause when stopped,
+        // start before fading in from 0).
         let want_playing = shared.playing.load(Ordering::Relaxed);
         #[cfg(target_os = "windows")]
         if want_playing && !out.running && poll_default_device_change(&out).is_some() {
-            // 暂停期间系统默认输出已变：起播前静默切到新设备，不因切设备反手再暂停。
+            // System default output changed while paused: silently switch to the new
+            // device before starting instead of pausing right after starting.
             drop(out.sink.take());
             let fallback = (out.rate, out.channels);
             out = open_output(&shared, &tx, fallback);
@@ -120,7 +123,7 @@ pub(crate) fn run(
             target = target_for(&out, shared.ring.capacity());
         }
         sync_stream(&mut out, want_playing);
-        // 2. 解码填充
+        // 2. Decode & fill ring buffer
         let playing = shared.playing.load(Ordering::Relaxed);
         let mut track_done = false;
         if let Some(l) = loaded.as_mut() {
@@ -136,8 +139,8 @@ pub(crate) fn run(
                         Err(_) => break,
                         Ok(true) => {
                             if l.eof {
-                                // 预取源也到尾了（曲目极短）：边界转正
-                                // 后下一轮再预取下下一首。
+                                // Prefetched source also hit EOF (very short track):
+                                // wait for promotion, then prefetch the one after next.
                                 l.drain = Some(Drain {
                                     len: shared.ring.len(),
                                     since: Instant::now(),
@@ -145,15 +148,15 @@ pub(crate) fn run(
                             } else if let Some(next) =
                                 prefetch_next(&shared, out.rate, out.channels)
                             {
-                                // 本曲到尾：下一首已备好，边界记下后接着
-                                // 推进同一缓冲——尾巴播完自然换曲。
+                                // Current track hit EOF with next ready: record boundary
+                                // and keep pushing into the same buffer for gapless switch.
                                 let left = (shared.ring.len() / out.channels.max(1)) as u64;
                                 l.boundary = Some(shared.played.load(Ordering::Relaxed) + left);
                                 l.next = Some(next);
                                 l.eof = true;
                                 continue;
                             } else {
-                                // 没有下一首 / 打不开：退回排空再换的老路。
+                                // No next track / failed to open: fall back to drain-and-switch.
                                 l.drain = Some(Drain {
                                     len: shared.ring.len(),
                                     since: Instant::now(),
@@ -168,23 +171,23 @@ pub(crate) fn run(
                     shared.playing.store(false, Ordering::Relaxed);
                 }
             }
-            // 无缝换曲边界：本曲尾巴播到，`next` 转正（输出停摆时立即
-            // 转正——反正也播不出位置偏差）。
+            // Gapless switch boundary: promote `next` once tail finishes (or immediately
+            // if output is stalled).
             if l.boundary.is_some()
                 && (out.sink.is_none()
                     || shared.played.load(Ordering::Relaxed) >= l.boundary.unwrap_or(0))
             {
                 complete_switch(l, &shared, &media);
             }
-            // 封面等缓冲有了一半再生成（第一次要读标签、缩放、模糊，CPU 忙时
-            // 可能要几百毫秒）。
+            // Defer cover generation until ring buffer is half full (first load reads
+            // tags, resizes, and blurs, which can take hundreds of ms under CPU load).
             if l.cover_pending && (!playing || l.drain.is_some() || shared.ring.len() >= target / 2)
             {
                 l.cover_pending = false;
                 load_covers(&shared, &media);
             }
-            // 文件解完了：等缓冲里的尾巴播完再换下一首（马上换会把最后一段
-            // 截掉）。没有输出设备或输出停摆超过 1 秒时不再等。
+            // File decoded to EOF: wait for buffered tail to finish before switching
+            // tracks (unless output is missing or stalled for >1s).
             if let Some(drain) = l.drain.as_mut() {
                 let len = shared.ring.len();
                 if !playing || len < drain.len {
@@ -196,9 +199,8 @@ pub(crate) fn run(
                         || out.sink.is_none()
                         || drain.since.elapsed() > Duration::from_secs(1));
             }
-            // 播放统计：越过阈值的那一刻记一次（不等播完——中途退出也不丢
-            // 已记的这次）。`listened` 只由输出回调推进的实际播出帧数
-            // 累加，拖动进度条不算听过。
+            // Play stats: record as soon as thresholds are crossed (don't wait for EOF).
+            // `listened` only counts frames actually output by the callback, not seeks.
             if playing && !l.counted {
                 let rate = shared.dev_rate.load(Ordering::Relaxed).max(1) as f64;
                 let listened = shared.listened.load(Ordering::Relaxed) as f64 / rate;
@@ -248,7 +250,7 @@ pub(crate) fn run(
             }
             continue;
         }
-        // 3. 媒体会话位置心跳（仅在播放中，约 1s）
+        // 3. Media session position heartbeat (while playing, ~1s)
         if media_tick.elapsed() >= Duration::from_secs(1) {
             media_tick = Instant::now();
             if shared.playing.load(Ordering::Relaxed) {
@@ -260,14 +262,15 @@ pub(crate) fn run(
                 }
             }
         }
-        // 4. 等下一轮：缓冲满了就睡，有命令立即醒。缓冲没满（刚 seek、
-        //    包数上限截断）时不睡，接着解码。
+        // 4. Wait for next tick: sleep when buffer is full, wake immediately on commands.
+        //    Don't sleep if buffer is low (just seeked or hit packet cap).
         let behind = playing
             && loaded.as_ref().is_some_and(|l| l.drain.is_none())
             && shared.ring.len() < target / 2;
         let cover_pending = loaded.as_ref().is_some_and(|l| l.cover_pending);
         if !playing && retry_at.is_none() && !cover_pending {
-            // 完全空闲时直接阻塞等待命令，避免暂停期每 100ms 无效唤醒高优先级线程。
+            // Block directly on commands when completely idle to avoid waking a
+            // high-priority thread every 100ms while paused.
             match rx.recv() {
                 Ok(cmd) => waiting = Some(cmd),
                 Err(_) => std::thread::sleep(IDLE_TICK),
@@ -285,17 +288,17 @@ pub(crate) fn run(
             match rx.recv_timeout(wait) {
                 Ok(cmd) => waiting = Some(cmd),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                // 句柄都没了（进程退出中）：不再有命令，照常按节奏解码。
+                // Handle dropped (process exiting): no more commands, sleep normally.
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => std::thread::sleep(wait),
             }
         }
     }
 }
 
-/// 提高引擎线程的调度优先级：CPU 忙时解码线程也能按时把缓冲填上。
-/// （输出回调所在的线程由 cpal / 系统设成实时优先级——WASAPI 上靠 cpal
-/// 的 `realtime` feature 上 MMCSS「Pro Audio」，macOS 由 HAL 的 IO 线程
-/// 自带实时调度；这里是喂它的线程。）
+/// Raise the engine thread's scheduling priority so decoding keeps the ring
+/// buffer filled under CPU load. (The output callback thread gets real-time
+/// priority from cpal/OS—MMCSS "Pro Audio" on WASAPI via cpal's `realtime`
+/// feature, and HAL IO thread on macOS; this thread feeds it.)
 pub(crate) fn raise_thread_priority() {
     #[cfg(target_os = "macos")]
     {
@@ -303,7 +306,7 @@ pub(crate) fn raise_thread_priority() {
             fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
         }
         const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
-        // SAFETY: 只修改调用线程自己的 QoS 类别，参数为系统定义的常量。
+        // SAFETY: only changes QoS class of the calling thread using a system constant.
         unsafe {
             pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
         }
@@ -313,7 +316,7 @@ pub(crate) fn raise_thread_priority() {
         use windows_sys::Win32::System::Threading::{
             GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
         };
-        // SAFETY: GetCurrentThread 返回当前线程的伪句柄，无需关闭。
+        // SAFETY: GetCurrentThread returns a pseudo-handle for the calling thread; no close needed.
         unsafe {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         }

@@ -1,30 +1,30 @@
-//! 播放设置的持久化形态（`library.json`）：循环模式、ReplayGain、10 段 EQ。
-//! 运行逻辑（增益计算、双二阶 DSP）在 `zeo-engine`。
+//! Persisted playback settings (`library.json`): loop mode, ReplayGain, and 10-band EQ.
+//! Runtime logic (gain calculation, biquad DSP) lives in `zeo-engine`.
 
 use serde::{Deserialize, Serialize};
 
-/// 默认淡入淡出时长。
+/// Default crossfade/fade duration in milliseconds.
 pub const DEFAULT_FADE_MS: u32 = 200;
-/// 默认播放统计阈值：听过整首的百分比。
+/// Default play-count threshold: percentage of the track listened to.
 pub const DEFAULT_STATS_MIN_PERCENT: u32 = 60;
-/// 默认播放统计阈值：实际播出秒数。
+/// Default play-count threshold: actual playback seconds.
 pub const DEFAULT_STATS_MIN_SECS: u32 = 30;
 
-/// 队列的循环模式（Zplayer 的 LOOP_MODE：list / single / random）。
+/// Queue loop mode (Zplayer's LOOP_MODE: list / single / random).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LoopMode {
-    /// 顺序播放整个队列，到末尾回到第一首。
+    /// Play the queue in order and wrap around to the first track at the end.
     #[default]
     List,
-    /// 单曲循环：自然播完或按「下一首」都重播同一首。
+    /// Single track loop: replay the same track on natural end or "Next".
     Single,
-    /// 随机：队列洗牌后的顺序循环（界面显示的队列即洗牌后顺序）。
+    /// Random: loop through the shuffled queue order (the displayed queue is the shuffled order).
     Random,
 }
 
 impl LoopMode {
-    /// 下一个模式（点循环按钮的顺序：顺序 → 单曲 → 随机）。
+    /// Next mode (loop button cycle order: List -> Single -> Random).
     pub fn cycle(self) -> LoopMode {
         match self {
             LoopMode::List => LoopMode::Single,
@@ -42,29 +42,29 @@ impl LoopMode {
     }
 }
 
-/// ReplayGain 模式。
+/// ReplayGain mode.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReplayGainMode {
-    /// 不做音量标准化。
+    /// No volume normalization.
     #[default]
     Off,
-    /// 按曲目增益。
+    /// Use track gain.
     Track,
-    /// 按专辑增益。
+    /// Use album gain.
     Album,
 }
 
-/// ReplayGain 设置（界面 → 引擎，持久化在 `library.json`）。
+/// ReplayGain settings (UI -> engine, persisted in `library.json`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReplayGainConfig {
     pub mode: ReplayGainMode,
-    /// 预放大（dB，−15…+15）。
+    /// Preamp (dB, -15..+15).
     pub preamp_db: f32,
-    /// 没有 RG 标签的曲目用的增益（dB，−15…+15）。
+    /// Gain used for tracks without RG tags (dB, -15..+15).
     pub fallback_db: f32,
-    /// 按标签峰值限制增益，防止削波。
+    /// Limit gain by tag peak to prevent clipping.
     pub clip_protect: bool,
 }
 
@@ -79,20 +79,20 @@ impl Default for ReplayGainConfig {
     }
 }
 
-/// 频点（Hz）。
+/// Band center frequencies (Hz).
 pub const BANDS: [f32; 10] = [
     31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
 ];
-/// 每段与前级的增益范围（dB）。
+/// Gain range per band and preamp (dB).
 pub const MAX_DB: f32 = 12.0;
-/// 均衡器设置（界面 → 引擎，持久化在 `library.json`）。
+/// Equalizer settings (UI -> engine, persisted in `library.json`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EqConfig {
     pub enabled: bool,
-    /// 前级增益（dB，−12…+12）。
+    /// Preamp gain (dB, -12..+12).
     pub preamp_db: f32,
-    /// 各段增益（dB，−12…+12，按 [`BANDS`] 顺序）。
+    /// Per-band gains (dB, -12..+12, in [`BANDS`] order).
     pub bands: [f32; 10],
 }
 
@@ -107,13 +107,13 @@ impl Default for EqConfig {
 }
 
 impl EqConfig {
-    /// 是否等于直通（关闭，或全部为 0）。
+    /// Whether it is effectively passthrough (disabled or all zeros).
     pub fn is_flat(&self) -> bool {
         !self.enabled || (self.preamp_db == 0.0 && self.bands.iter().all(|b| *b == 0.0))
     }
 }
 
-/// 内置预设（名字, 各段 dB）。
+/// Built-in presets (name, per-band dB).
 pub const PRESETS: &[(&str, [f32; 10])] = &[
     ("平直", [0.0; 10]),
     (

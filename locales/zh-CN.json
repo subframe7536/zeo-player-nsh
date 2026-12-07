@@ -14,7 +14,9 @@
     "save": "保存",
     "rename": "重命名",
     "more": "更多",
-    "reset": "重置"
+    "reset": "重置",
+    "enumSep": "、",
+    "listSep": "；"
   },
   "matchPrefs": {
     "batchSmart": "智能聚合",
@@ -32,7 +34,8 @@
       "disc": "碟号",
       "cover": "封面",
       "lyrics": "歌词"
-    }
+    },
+    "smart": "智能聚合"
   },
   "dialogs": {
     "newTag": {
@@ -156,7 +159,24 @@
     "deleteFolderPermanent": "将永久删除整个文件夹（含其中的文件，不经过回收站，无法恢复），曲库记录一并移除。",
     "deleteFolderTrash": "将把整个文件夹移到回收站，曲库记录一并移除。",
     "dropTitle": "松开以添加文件夹到曲库",
-    "dropHint": "已在曲库中的文件夹会直接定位过去"
+    "dropHint": "已在曲库中的文件夹会直接定位过去",
+    "rootTitle": "文件夹",
+    "err": {
+      "empty": "名字不能为空",
+      "separator": "名字里不能含 / 或 \\",
+      "driveRoot": "磁盘根目录不能重命名",
+      "exists": "已存在同名的文件或文件夹",
+      "createFailed": "创建失败：%{error}",
+      "moveExists": "%{target} 里已有 %{name}",
+      "moveFailed": "移动 %{name} 失败：%{error}"
+    },
+    "drop": {
+      "added": "已添加 %{path}",
+      "alreadyInLibrary": "已在曲库中 %{path}",
+      "driveRoot": "%{path} 是磁盘根目录，不加入曲库",
+      "notDir": "%{path} 不是目录",
+      "accessError": "无法访问 %{path}: %{error}"
+    }
   },
   "playlistsView": {
     "addPlaylist": "添加歌单",
@@ -211,7 +231,9 @@
     "offsetAdjust": "调整歌词时间偏移",
     "offsetLabel": "歌词偏移",
     "offsetReset": "重置歌词偏移",
-    "offsetGlobal": "全局"
+    "offsetGlobal": "全局",
+    "jumpTo": "跳到 %{time}",
+    "noTimestamps": "歌词无时间信息"
   },
   "palette": {
     "placeholder": "搜索音乐、艺术家、专辑、页面与操作...",
@@ -381,7 +403,13 @@
         "set": "统一设为",
         "existing": "用已有值",
         "clear": "清空"
-      }
+      },
+      "failedSummary": "%{count} 首失败：%{detail}",
+      "unsupportedImage": "不支持的图片格式",
+      "readImageFailed": "读取图片失败: %{error}",
+      "readLyricsFailed": "读取歌词文件失败: %{error}",
+      "noMojibake": "没有检测到乱码",
+      "multiValues": "多个值"
     },
     "matchDialog": {
       "close": "关闭批量自动匹配",
@@ -421,7 +449,12 @@
       "expandCandidates": "展开候选",
       "writeFields": "写入字段",
       "writing": "正在写回…",
-      "writeSelected": "写入已选 %{count} 首"
+      "writeSelected": "写入已选 %{count} 首",
+      "statusMatched": "已命中",
+      "statusReview": "待确认",
+      "statusNotFound": "未命中",
+      "statusFailed": "失败",
+      "applyFailed": "已写入 %{written} 首，%{failed} 首失败：%{detail}"
     },
     "exportDialog": {
       "lyricsTitle": "导出歌词",
@@ -450,7 +483,15 @@
       "preview": "预览",
       "done": "完成",
       "exportBtn": "导出 %{count} 首",
-      "startLabel": "开始%{title}"
+      "startLabel": "开始%{title}",
+      "exported": "已导出 %{count} 个",
+      "skippedExisting": "跳过 %{count} 个已存在的",
+      "noEmbedded": "%{count} 首没有内嵌%{noun}",
+      "failed": "%{count} 个失败：%{detail}",
+      "lyricsNoun": "歌词",
+      "coversNoun": "封面",
+      "coverOriginal": "保持原格式",
+      "coverWebp": "WebP（无损）"
     },
     "editInfo": {
       "title": "编辑元数据",
@@ -516,7 +557,9 @@
       "renameEmpty": "重命名",
       "runLabel": "执行重命名",
       "failures": "%{count} 个重命名失败：%{brief}",
-      "origFilename": "原文件名（不含扩展名）"
+      "origFilename": "原文件名（不含扩展名）",
+      "skippedSummary": "将跳过 %{total} 首：%{reasons}",
+      "skippedReasonCount": "%{reason} %{count} 首"
     },
     "historyDialog": {
       "title": "标签历史",
@@ -544,7 +587,16 @@
       "restoreCount": "还原 %{count} 首",
       "selectAllBatch": "全选本批曲目",
       "selectedOfTotal": "已选 %{selected} / %{total} 首",
-      "selectTrack": "选择 %{name}"
+      "selectTrack": "选择 %{name}",
+      "kindEditMeta": "编辑元数据",
+      "kindAddGenre": "添加标签",
+      "kindRemoveGenre": "移除标签",
+      "kindRestore": "还原",
+      "kindBatchEdit": "批量修改",
+      "kindFixEncoding": "乱码修复",
+      "kindAutoMatch": "自动匹配元数据",
+      "andMore": "等 %{count} 项",
+      "cover": "封面"
     },
     "convertDialog": {
       "title": "转换格式",
@@ -572,6 +624,45 @@
       "startConvertLabel": "开始转换",
       "stopConvert": "取消转换",
       "doneSummary": "完成：成功 %{ok} 首，跳过 %{skipped} 首，失败 %{failed} 首"
+    },
+    "pictures": {
+      "file": "文件",
+      "embedded": "内嵌",
+      "none": "无"
+    },
+    "tech": {
+      "quality": "品质",
+      "codec": "编码",
+      "sampleRate": "采样率",
+      "bitDepth": "位深",
+      "bitrate": "比特率",
+      "channels": "声道",
+      "duration": "时长",
+      "size": "大小",
+      "modified": "修改时间"
+    },
+    "renameErr": {
+      "separator": "仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）",
+      "emptyTemplate": "模板不能为空",
+      "unclosedBrace": "模板里有未闭合的 {",
+      "unmatchedBrace": "模板里有未配对的 }",
+      "unknownPlaceholder": "未知占位符 {%{arg}}",
+      "invalidPlaceholderFormat": "占位符格式无效 {%{arg}}",
+      "cueReadOnly": "CUE 虚拟音轨不能重命名",
+      "emptyFilename": "文件名为空",
+      "batchConflict": "与批次内其他文件重名",
+      "fileExists": "目录里已有同名文件",
+      "sidecarExists": "同名歌词 / 封面文件已存在",
+      "selectFolder": "请先选择导出文件夹",
+      "emptyTemplateExport": "文件名模板不能为空"
+    },
+    "preview": {
+      "more": "… 共 %{total} 首",
+      "unchanged": "%{name}（无变化）",
+      "encodingDiff": "%{field}：%{old} → %{next}",
+      "renameConflict": "%{old} → %{next}（%{reason}）",
+      "exportOriginal": "%{name} → %{stem}.（原格式）",
+      "convertSame": "%{name} → 与源文件相同，将跳过"
     }
   },
   "settings": {
@@ -665,7 +756,11 @@
       "sec": "%{n} 秒",
       "min1": "1 分钟",
       "deleteTitle": "直接删除文件",
-      "deleteBody": "右键「删除文件…」时不经过回收站，不可恢复。"
+      "deleteBody": "右键「删除文件…」时不经过回收站，不可恢复。",
+      "watchError": "无法监视：%{error}",
+      "pickTitle": "添加音乐文件夹",
+      "pickUnsupported": "此平台暂不支持文件夹选择器，请把文件夹拖进来",
+      "addedFolder": "已添加 %{path}"
     },
     "covers": {
       "localTitle": "本地图片优先",
@@ -784,7 +879,10 @@
       "ffmpegPlaceholder": "自动检测",
       "ffmpegBrowse": "选择…",
       "ffmpegPickTitle": "选择 ffmpeg 可执行文件",
-      "ffmpegUnavailable": "%{msg}。格式转换不可用"
+      "ffmpegUnavailable": "%{msg}。格式转换不可用",
+      "ffmpegUsing": "使用 ffmpeg %{version}：%{path}",
+      "ffmpegFound": "已找到 ffmpeg %{version}：%{path}",
+      "ffmpegDetectFailed": "检测 ffmpeg 失败"
     },
     "about": {
       "neverChecked": "尚未检查",
@@ -1004,5 +1102,17 @@
       "full_vol_down": "降低音量",
       "full_vol_up": "增大音量"
     }
+  },
+  "tray": {
+    "play": "播放",
+    "pause": "暂停",
+    "previous": "上一首",
+    "next": "下一首",
+    "show": "显示 Zeo Player",
+    "quit": "退出 Zeo Player"
+  },
+  "shell": {
+    "revealWindows": "在资源管理器中显示",
+    "revealMac": "在访达中显示"
   }
 }

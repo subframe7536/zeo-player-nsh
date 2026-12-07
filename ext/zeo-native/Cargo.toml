@@ -5,9 +5,10 @@ edition = "2024"
 publish = false
 keywords = ["nshm"]
 
-# 应用自己的 nshm（`nsh.json` `"dependencies"` 按路径列出）：TSX 从
-# `zeo-native` 导入这里 `#[native_module]` 注册的模块与组件（白名单组件只有
-# 全屏播放的 `LyricsScroller` / `WaveBars`）。
+# App's own nshm (listed by path in `nsh.json` `"dependencies"`): TSX imports
+# modules and components registered via `#[native_module]` here from
+# `zeo-native` (whitelisted components are only `LyricsScroller` / `WaveBars`
+# for full-screen playback).
 
 [dependencies]
 nsh-core.workspace = true
@@ -18,7 +19,7 @@ dunce.workspace = true
 dirs.workspace = true
 zeo-shell.workspace = true
 zeo-icons.workspace = true
-# 平铺重导出的领域 crate（测试用 `zeo_native::config` 等路径）。
+# Re-exported domain crates (used in tests as `zeo_native::config`, etc.).
 zeo-types.workspace = true
 zeo-db.workspace = true
 zeo-metadata.workspace = true

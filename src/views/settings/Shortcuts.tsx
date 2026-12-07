@@ -1,7 +1,7 @@
-// 设置 →「快捷键」（原 ui-view-settings 的 shortcuts.rs）：窗口内动作的可自定义键位
-// （覆盖存 `library.json` 的 `keybinds`）与全局快捷键（`global_keybinds`，窗口外 /
-// 隐藏到托盘也生效，默认全不绑），改后立即生效。点键位胶囊进入捕获态，按下的下一个
-// 组合键即新绑定；撞上已有键位时不顶绑——同键双方都不能触发、红字置顶。
+// Settings -> Shortcuts (formerly ui-view-settings's shortcuts.rs): customizable in-window keybinds
+// (overrides stored in `library.json` `keybinds`) and global hotkeys (`global_keybinds`, active outside window /
+// when hidden to tray; all unbound by default), applied immediately. Clicking a key pill enters capture mode;
+// next key combo becomes the new binding. Conflicts don't overwrite — both stay disabled and pinned in red at top.
 import { cleanup, effect, signal, Text, untracked, View, type ViewRef } from "nsh";
 import { t } from "nsh/i18n";
 import { AlertDialog, Button } from "nsh/base";
@@ -42,8 +42,8 @@ function setBind(scope: BindScope, action: KeyAction, key: string | null): void 
   setConfig(scope === "local" ? "keybind" : "global_keybind", { action, key });
 }
 
-/** 搜索匹配：标题子串（忽略大小写与分隔符）；键位走等值——`"…"` 包住的词只等值比较，
- * 裸词除整组等值外还认尾键等值。键位认原始写法、平台标签与 `mod` 的常见叫法。 */
+/** Search match: case/separator-insensitive title substring; keys match by equality — quoted `"..."`
+ * matches whole chord only, unquoted also matches trailing key. Recognizes raw key, platform label, and `mod` aliases. */
 function actionMatches(scope: BindScope, action: KeyAction, q: string): boolean {
   const norm = (s: string) => s.replace(/[ +\-_/]/g, "").toLowerCase();
   const t = q.trim();
@@ -63,8 +63,8 @@ function actionMatches(scope: BindScope, action: KeyAction, q: string): boolean 
   });
 }
 
-/** 一个动作的键位胶囊：常态当前键位（未绑定为「未绑定」），捕获中「按下新快捷键…」，
- * 冲突中红框红字。 */
+/** Key pill for an action: shows current binding (or "Unbound"), "Press key..." while capturing,
+ * or red border/text when conflicted. */
 function KeyPill(props: { scope: BindScope; action: KeyAction; conflicted: boolean }) {
   const capturing = () => {
     const c = keyCapture();
@@ -132,9 +132,9 @@ const GroupHead = (props: { name: string }) => (
   <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", color: faint(), paddingBottom: 4 }}>{props.name}</Text>
 );
 
-/** 录键视图：捕获或录制中才挂上，挂上即取得键盘焦点收下一个按键（`captureKeys: all`
- * 让 Esc 关弹窗等平台默认动作不跑）。Esc 取消，单按 Backspace / Delete 解绑（录制态：
- * 清空搜索框），表外的键不理、继续等。 */
+/** Key recorder view: mounted only while capturing or recording; grabs focus to receive the next key
+ * (`captureKeys: all` suppresses platform defaults like Esc). Esc cancels; plain Backspace/Delete unbinds
+ * (or clears search in recording mode); keys outside the capture table are ignored. */
 function KeyRecorder(props: { setQuery: (q: string) => void }) {
   const table = captureTable();
   return (
@@ -179,12 +179,12 @@ function KeyRecorder(props: { setQuery: (q: string) => void }) {
 
 export function ShortcutsSection() {
   const query = signal("");
-  // 搜索词一变就退出捕获态（输入框聚焦时修饰键仍会进捕获，继续捕获只会误绑）。
+  // Exit capture mode when search query changes (modifiers still fire capture while input is focused, risking accidental rebind).
   effect(() => {
     query();
     untracked(() => keyCapture.set(null));
   });
-  // 离开本节时收起捕获 / 录制，不然快捷键一直停用。
+  // Clear capture/recording on unmount so shortcuts aren't left suspended.
   cleanup(() => {
     keyCapture.set(null);
     keyRecording.set(false);

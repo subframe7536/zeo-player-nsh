@@ -1,6 +1,6 @@
-// 批量修改面板（原 ui-view-metadata 的 panel/batch.rs、batch_ops.rs）：字段三态
-// （保持原值 / 统一设为 / 用已有值 / 清空）+ 统一封面 + 导出入口；「应用到 N 首」
-// 一并写回，没有「暂存」这一步。
+// Batch edit panel (formerly panel/batch.rs and batch_ops.rs in ui-view-metadata):
+// three-state fields (keep / set to / use existing / clear) + batch cover + export entry;
+// "Apply to N tracks" writes everything at once without a separate staging step.
 import { cleanup, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Select as BaseSelect } from "nsh/base";
@@ -12,35 +12,16 @@ import { CueBadge } from "../../ui/components/Tracks";
 import { Icon } from "../../ui/icons/Icon";
 import { border, fg, mutedFg, popover } from "../../ui/theme";
 import { ExportDialog, type ExportWhat } from "./ExportDialog";
-import { Section, SectionTitle, WrapRow } from "./widgets";
+import { formatBatchError, formatBatchFailure, Section, SectionTitle, tagFieldLabel, WrapRow } from "./widgets";
 
 type Tri = "keep" | "set" | "existing" | "clear";
 
 const MODES: Tri[] = ["keep", "set", "existing", "clear"];
 const modeLabel = (m: Tri) => t(`meta.batch.mode.${m}`);
 
-const FIELD_KEY: Record<string, string> = {
-  Title: "title",
-  Artist: "artist",
-  Album: "album",
-  AlbumArtist: "album_artist",
-  Genre: "genre",
-  Year: "year",
-  Track: "track_number",
-  TrackTotal: "track_total",
-  Disc: "disc_number",
-  DiscTotal: "discs_total",
-  Composer: "composer",
-  Conductor: "conductor",
-  Lyricist: "lyricist",
-  Publisher: "publisher",
-  Comment: "comment",
-  Copyright: "copyright",
-};
-const fieldLabel = (id: string) =>
-  FIELD_KEY[id] ? t(`meta.fields.${FIELD_KEY[id]}` as Parameters<typeof t>[0]) : Tags.fieldLabel(id);
+const fieldLabel = tagFieldLabel;
 
-/** 批量封面：保持 / 换成图片（路径）/ 移除。 */
+/** Batch cover: keep / replace with image (path) / remove. */
 type CoverMode = { kind: "keep" } | { kind: "replace"; src: string } | { kind: "remove" };
 
 interface BatchDraft {
@@ -48,7 +29,7 @@ interface BatchDraft {
   values: Record<string, string>;
   cover: CoverMode;
   applying: boolean;
-  /** 上次应用的失败清单（顶栏按钮的悬停提示）。 */
+  /** Failure list from the last apply (tooltip on the header button). */
   message: string | null;
 }
 
@@ -60,7 +41,7 @@ function hasChanges(d: BatchDraft): boolean {
   );
 }
 
-/** 把一个字段切到 `mode`：「用已有值」时草稿值仍在候选里就留着，否则取第一个候选。 */
+/** Switch a field to `mode`: for "existing", keep the draft value if it is still a candidate, otherwise pick the first candidate. */
 function setMode(d: BatchDraft, field: string, mode: Tri, candidates: string[]): BatchDraft {
   const modes = { ...d.modes, [field]: mode };
   const values = { ...d.values };
@@ -71,12 +52,12 @@ function setMode(d: BatchDraft, field: string, mode: Tri, candidates: string[]):
   return { ...d, modes, values };
 }
 
-/** 批量修改面板。`paths` 是显示序的所选路径。 */
+/** Batch edit panel. `paths` are the selected paths in display order. */
 export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
   const paths = props.paths;
   const m = paths.length;
   const draft = signal<BatchDraft>({ modes: {}, values: {}, cover: { kind: "keep" }, applying: false, message: null });
-  // 应用成功的反馈计数：非 0 时按钮显示 ✓ 三秒。
+  // Feedback counter for successful apply: shows a checkmark on the button for 3s when non-zero.
   const applied = signal(0);
   let alive = true;
   cleanup(() => (alive = false));
@@ -91,7 +72,7 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
     MetaTools.batchApply(paths, JSON.stringify({ modes: d.modes, values: d.values, cover })).then(
       (note) => {
         if (!alive) return;
-        draft.update((x) => ({ ...x, applying: false, message: note }));
+        draft.update((x) => ({ ...x, applying: false, message: note != null ? formatBatchFailure(note) : null }));
         if (note == null) {
           const seq = untracked(applied) + 1;
           applied.set(seq);
@@ -100,7 +81,7 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
           }, 3000);
         }
       },
-      (e) => alive && draft.update((x) => ({ ...x, applying: false, message: String(e instanceof Error ? e.message : e) })),
+      (e) => alive && draft.update((x) => ({ ...x, applying: false, message: formatBatchError(String(e instanceof Error ? e.message : e)) })),
     );
   };
   return (
@@ -194,8 +175,9 @@ export function BatchPanel(props: { paths: string[]; onClose: () => void }) {
   );
 }
 
-/** 字段行：标签 + 模式下拉 + 右侧控件（「用已有值」为已有值下拉，其余为输入框——仅
- * 「统一设为」可写，占位显示共同值或「多个值」）。 */
+/** Field row: label + mode dropdown + right-side control (an existing-values dropdown
+ * when "use existing" is selected, otherwise an input — writable only for "set to",
+ * with a placeholder showing the shared value or "Multiple values"). */
 function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraft> }) {
   const label = fieldLabel(props.field);
   const info = MetaTools.triInfo(props.paths, props.field);
@@ -218,7 +200,7 @@ function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraf
             <TextInput
               small
               accessibilityLabel={t("meta.batch.inputLabel", { label })}
-              placeholder={info.placeholder}
+              placeholder={info.placeholder ?? t("meta.batch.multiValues")}
               defaultValue={untracked(props.draft).values[props.field] ?? ""}
               readonly={mode() !== "set" || props.draft().applying}
               style={{ flex: 1, minWidth: 0 }}
@@ -233,7 +215,7 @@ function TriRow(props: { field: string; paths: string[]; draft: Signal<BatchDraf
   );
 }
 
-/** 已有值下拉：所选曲目在该字段上的去重非空值。 */
+/** Existing-values dropdown: deduplicated non-empty values for this field across the selected tracks. */
 function ExistingSelect(props: { label: string; field: string; existing: string[]; draft: Signal<BatchDraft> }) {
   const current = () => props.draft().values[props.field] ?? "";
   return (
@@ -278,7 +260,7 @@ function ExistingSelect(props: { label: string; field: string; existing: string[
   );
 }
 
-/** 批量封面行：保持 / 替换…（文件选择器暂存）/ 移除；已暂存显示说明与「撤销」。 */
+/** Batch cover row: keep / replace... (staged via file picker) / remove; shows description and "Undo" once staged. */
 function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
   const pick = async () => {
     const file = await MetaTools.pickFile(t("meta.single.pickCoverTitle"), t("meta.single.pickCoverFilter"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);

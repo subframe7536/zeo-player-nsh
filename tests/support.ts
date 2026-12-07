@@ -1,15 +1,16 @@
-// 界面测试的共用启动与小工具。
+// Shared startup and utilities for UI tests.
 //
-// 曲库存储、播放器与数据库是进程级单例，各测试文件的引擎跑在同一进程里：
-// - 数据目录：每个进程一个（`{pid}`），`Boot.init` 只认第一次——测试文件
-//   先直接调它，`App.tsx` 里的那次就成了空操作；
-// - 播放敏感的用例经 `TestKit.lock()` 排队（`withPlayLock`）；
-// - 有 `.nsh/tmp/zeo-player-test-music` 语料（`scripts/make-test-music.sh`）
-//   时把它设为根文件夹，没有时只跑不依赖曲目的部分（`hasCorpus()`）。
+// The library store, player, and database are process-level singletons, and
+// engines across test files run in the same process:
+// - Data dir: one per process (`{pid}`); `Boot.init` only honors the first call,
+//   so test files call it directly first and the call in `App.tsx` becomes a no-op.
+// - Playback-sensitive tests are serialized via `TestKit.lock()` (`withPlayLock`).
+// - When the `.nsh/tmp/zeo-player-test-music` corpus (`scripts/make-test-music.sh`)
+//   exists, it is set as a root folder; otherwise only track-independent tests run (`hasCorpus()`).
 import { open, type App } from "nsh/test";
 import { Boot, TestKit } from "zeo-native";
 
-/** 测试语料（相对仓库根）。 */
+/** Test corpus path (relative to repo root). */
 export const CORPUS = ".nsh/tmp/zeo-player-test-music";
 
 const PARAMS = {
@@ -17,9 +18,10 @@ const PARAMS = {
   fresh: true,
   mute: true,
   roots: [CORPUS],
-  // 语料只有 1–3 秒、几十 KB：过滤阈值写成 0；关掉「记住窗口大小和位置」
-  // （并行用例会互相写 / 恢复）；跳过欢迎指南（否则空曲库首次启动会弹出
-  // 来，盖住别的用例要点的界面）。
+  // Corpus tracks are only 1–3s and a few dozen KB: set filter thresholds to 0;
+  // disable "remember window size and position" (parallel tests would overwrite/restore
+  // each other's frames); skip the welcome guide (otherwise an empty library opens it
+  // on first launch and covers UI elements other tests need to click).
   libraryJson: JSON.stringify({
     language: "zh-cn",
     min_duration_secs: 0,
@@ -29,27 +31,27 @@ const PARAMS = {
   }),
 };
 
-/** 进程级初始化（幂等）：隔离的数据目录、静音。 */
+/** Process-level initialization (idempotent): isolated data dir, muted. */
 export function isolate(): void {
   Boot.init(PARAMS);
 }
 
-// 导入即隔离：测试文件里任何 `TestKit` 调用都会碰曲库存储（进程级单例，第一次
-// 访问时按 `ZEO_PLAYER_DATA_DIR` 打开），必须先把数据目录设好，不能碰到仓库的
-// `.nsh/dev-data`。
+// Isolate on import: any `TestKit` call in a test file touches the library store
+// (process-level singleton, opened via `ZEO_PLAYER_DATA_DIR` on first access),
+// so the data dir must be configured before touching the repo's `.nsh/dev-data`.
 isolate();
 
-/** 有没有测试语料。 */
+/** Whether the test corpus is present. */
 export function hasCorpus(): boolean {
   return Boot.dirExists(CORPUS);
 }
 
-/** 语料根文件夹的绝对路径。 */
+/** Absolute path to the corpus root folder. */
 export function corpusPath(): string {
   return Boot.absolutePath(CORPUS);
 }
 
-/** 语料根文件夹在文件夹页里的名字。 */
+/** Display name of the corpus root folder on the Folders page. */
 export function rootName(): string {
   const path = corpusPath();
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -59,15 +61,15 @@ export interface StartOptions {
   width?: number;
   height?: number;
   platform?: "macos" | "windows" | "linux";
-  /** 不等首页（欢迎页之类盖着首页的场景）。 */
+  /** Do not wait for the home page (e.g. when the welcome page covers it). */
   noWait?: boolean;
 }
 
-/** 桌面尺寸（宽 × 高，点）启动应用，等首页出来。 */
+/** Launch the app at desktop size (width x height, pt) and wait for the home page. */
 export async function start(options: StartOptions = {}): Promise<App> {
   isolate();
-  // 侧栏视图是全局持久化状态：同进程跑过的用例可能把它留在「文件夹」/
-  // 「标签」——每个实例起前统一收回歌单。
+  // Sidebar view is global persisted state: a previous test in the same process
+  // may have left it on "Folders" or "Tags" — reset to playlists before each launch.
   TestKit.setSidebarSection("playlists");
   const app = await open("../App.tsx", {
     width: options.width ?? 1200,
@@ -79,7 +81,7 @@ export async function start(options: StartOptions = {}): Promise<App> {
   return app;
 }
 
-/** 持播放锁跑 `body`（播放器是进程内单例）；结束时暂停并放锁。 */
+/** Run `body` while holding the playback lock (player is a process singleton); pauses and unlocks on exit. */
 export async function withPlayLock<T>(body: () => Promise<T>): Promise<T> {
   isolate();
   await TestKit.lock();
@@ -91,35 +93,36 @@ export async function withPlayLock<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-/** 视图是否选中（无障碍树的 `selected`）。 */
+/** Whether the view is selected (`selected` in the accessibility tree). */
 export function selected(app: App, selector: string): boolean {
   return app.accessibility(selector)?.selected === true;
 }
 
-/** 屏上有没有这段文字（整段相等）。 */
+/** Whether the exact text is present on screen. */
 export function has(app: App, text: string): boolean {
   return app.texts().includes(text);
 }
 
-/** 屏上文字，失败信息用。 */
+/** Screen text snapshot for failure messages. */
 export function texts(app: App): string {
   return JSON.stringify(app.texts());
 }
 
-/** 侧栏下半部切到「文件夹」视图。 */
+/** Switch the lower sidebar section to the "Folders" view. */
 export async function gotoFolders(app: App): Promise<void> {
   await app.press("label:切换视图");
   await app.waitFor("role:option[文件夹]");
   await app.press("role:option[文件夹]");
 }
 
-/** 双击播放 `selector`：行的双击窗口是 450ms，负载下两次 `press` 可能退化
- * 成两次单击——连按到「选中且在播」为止（有上界）。 */
+/** Double-press to play `selector`: the row double-click window is 450ms, so
+ * two `press` calls under load can degrade into two single clicks — keep pressing
+ * until "selected and playing" (bounded). */
 export async function doublePress(app: App, selector: string): Promise<void> {
   for (let i = 0; i < 12; i++) {
     if (selected(app, selector) && TestKit.isPlaying()) return;
     await app.press(selector);
     await app.wait(40);
   }
-  throw new Error(`双击 ${selector} 未播放: ${texts(app)}`);
+  throw new Error(`Double-pressing ${selector} did not start playback: ${texts(app)}`);
 }

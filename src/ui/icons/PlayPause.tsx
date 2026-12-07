@@ -1,7 +1,9 @@
-// 播放 / 暂停图标之间的形变（原 zeo-icons 的 morph.rs）：两块四边形，播放时拼成
-// 一个三角形，暂停时各自变成一根竖条；顶点绑定在动画值上，由平台在绘制时读取，
-// 形变不重跑界面代码。托盘位图仍用 Rust 版（同一组顶点）。
+// Morphing between play and pause icons (formerly zeo-icons morph.rs): two quads
+// form a triangle when playing and separate into two vertical bars when paused;
+// vertices bind to an animated value read by the platform at paint time without
+// re-running UI code. Tray bitmaps still use the Rust version (same vertices).
 import { Canvas, createAnimatedValue, Easing, effect, reduceMotion, untracked } from "nsh";
+import { svgDataUri } from "./Icon";
 
 const MORPH_MS = 320;
 const MORPH_EASE = Easing.bezier(0.25, 1.0, 0.5, 1.0);
@@ -35,18 +37,31 @@ const PAUSE_SHAPES: Quad[] = [
     [15.75, 17.25],
   ],
 ];
-/** 描边宽（24 格里）：圆角半径为它的一半。 */
+/** Stroke width (in 24x24 grid): corner radius is half of this. */
 const MORPH_STROKE = 3.5;
+
+/** Static SVG data URI for the tray icon, using the exact same vertices and stroke as `<PlayPause>`. */
+export function playPauseSvgUri(pause: boolean, tile: boolean, dy: number, scale: number): string {
+  const shapes = pause ? PAUSE_SHAPES : PLAY_SHAPES;
+  const d = shapes.map(([a, b, c, e]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}L${c[0]} ${c[1]}L${e[0]} ${e[1]}Z`).join("");
+  const bg = tile
+    ? '<defs><linearGradient id="g" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#f0ffd1"/><stop offset=".5" stop-color="#deffe5"/><stop offset="1" stop-color="#dafff6"/></linearGradient></defs><rect width="24" height="24" rx="5.3" fill="url(#g)"/>'
+    : "";
+  const tx = 12 * (1 - scale);
+  const ty = tx + dy;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${bg}<g transform="translate(${tx},${ty}) scale(${scale})"><path d="${d}" fill="#246449" stroke="#246449" stroke-width="${MORPH_STROKE}" stroke-linejoin="round"/></g></svg>`;
+  return svgDataUri(svg);
+}
 
 export interface PlayPauseProps {
   size: number;
-  /** 为真时显示暂停。 */
+  /** Shows pause icon when true. */
   playing: boolean;
-  /** 颜色。 */
+  /** Icon color. */
   color: string;
 }
 
-/** 播放 / 暂停键的图标：切换时顶点逐个移动过去；「减弱动态效果」时直接切换。 */
+/** Play/pause morphing icon: animates vertices on toggle; snaps immediately when reduce-motion is on. */
 export function PlayPause(props: PlayPauseProps) {
   const morph = createAnimatedValue(untracked(() => (props.playing ? 1 : 0)));
   effect(() => {

@@ -1,88 +1,89 @@
-// 颜色与尺寸：全部取自主题（theme.json），全屏播放页固定深色。强调色
-// （`primary`）可被「主题色」设置覆盖：预设色或当前曲目封面的主色调；
-// 「跟随封面」时界面底色、侧栏、播放条向封面色相轻调。覆盖与染色算好后
-// 经 `setTheme` 写进应用自己的 token（`app-*`），组件读 `token()`——只
-// 动应用自己画的那几处，nsh/base 组件用到的标准 token 不受影响。
+// Colors and layout metrics: all sourced from theme (`theme.json`); full-screen player
+// is always dark. Accent (`primary`) can be overridden by theme-color settings (preset
+// or dominant hue of the current cover); in "follow cover" mode, background, sidebar,
+// and player bar are subtly tinted toward the cover hue. Overrides and tints are
+// written via `setTheme` to app-specific tokens (`app-*`) so only app-painted
+// surfaces change while nsh/base standard tokens stay intact.
 import { setTheme, token, windowSize, type Theme } from "nsh";
 import { titleBar } from "nsh/desktop";
 import base from "../../theme.json";
 import { type Adaptive, adaptiveRgb, css, hsla, parseColor, rgb, toHsla, withAlpha } from "./color";
 
-// --- 尺寸 -----------------------------------------------------------------------
+// --- Layout metrics ---------------------------------------------------------------
 
-/** 侧栏宽度（固定，不随窗口宽度收缩）。 */
+/** Sidebar width (fixed, does not shrink with window width). */
 export const SIDEBAR = 232;
-/** 自绘标题栏高度（交通灯居中其中）。 */
+/** Custom title bar height (traffic lights centered inside). */
 export const TITLE_BAR = 40;
-/** macOS 交通灯按钮（14pt 高）的上 / 左内边距：与窗口上下边视觉等距。 */
+/** Top/left inset for macOS traffic lights (14pt tall) so they sit visually centered. */
 export const TRAFFIC_LIGHTS_INSET = (TITLE_BAR - 14) / 2;
-/** 底部播放条高度（含外边距），列表据此留出底部空间。 */
+/** Bottom player bar height (including margin); lists reserve this bottom space. */
 export const BAR_SPACE = 104;
-/** 各页内容的左右边距（页头、首页、元数据表等共用，内容线对齐）。 */
+/** Horizontal page margin (shared by page header, home, metadata table, etc. for alignment). */
 export const PAGE_X = 32;
-/** 页头大标题的字号（与行高相同）。页头不留顶部内边距：标题框顶边与侧栏
- * 搜索框顶边同落在 `topInset()` 上。 */
+/** Page header title font size (equals lineHeight). Headers have no top padding:
+ * title top aligns with the sidebar search box top at `topInset()`. */
 export const PAGE_TITLE = 28;
-/** 页头到正文的间距。 */
+/** Spacing between page header and body. */
 export const PAGE_HEADER_PB = 20;
-/** 标题与副标题（艺术家 / 说明）之间的竖向间距。 */
+/** Vertical gap between title and subtitle (artist / description). */
 export const STACK_GAP = 4;
-/** 浮动播放条的最大宽度：窗口更宽时栏体居中、两侧留白。 */
+/** Max width of the floating player bar (centered with side margins on wider windows). */
 export const BAR_MAX_W = 880;
-/** 卡片内边距、圆角、封面圆角与封面到文字的间距（首页卡与分组网格共用）。 */
+/** Card padding, border radius, cover radius, and cover-to-text gap (home & browse grids). */
 export const CARD_PAD = 8;
 export const CARD_RADIUS = 12;
 export const CARD_ART_RADIUS = 8;
 export const CARD_ART_GAP = 10;
 
-/** 宽度断点（播放条布局档、曲目表列显隐、网格列数等）统一的取值：实时窗口宽度。 */
+/** Unified width for breakpoints (bar layout tiers, track table columns, grid column count): live window width. */
 export function layoutWidth(): number {
   return windowSize().width;
 }
 
-/** 页面顶部留给标题栏的高度：macOS 交通灯居中在 `TITLE_BAR` 里；Windows 的标题栏
- * 按钮在右上角，高度由系统报告。读取即订阅（进出全屏时变化）。 */
+/** Top clearance reserved for title bar: macOS traffic lights sit inside `TITLE_BAR`;
+ * Windows caption buttons are top-right with system-reported height. Subscribes on read. */
 export function topInset(): number {
   return Math.max(titleBar().height, TITLE_BAR);
 }
 
-/** 右上角被窗口按钮占去的宽度（Windows 约 138 pt；macOS 为 0）。读取即订阅。 */
+/** Width occupied by top-right window controls (~138 pt on Windows, 0 on macOS). Subscribes on read. */
 export function controlsRight(): number {
   return titleBar().right;
 }
 
-// --- 颜色（读取即订阅当前外观） ---------------------------------------------------
+// --- Colors (reading subscribes to current appearance) --------------------------
 
-/** 主体界面底色（跟随封面时轻调）。 */
+/** Main background (tinted when following cover). */
 export const bg = () => token("app-bg");
 export const fg = () => token("foreground");
 export const muted = () => token("muted");
 export const mutedFg = () => token("muted-foreground");
 export const border = () => token("border");
-/** 凹陷控件的底（滑块轨道）。 */
+/** Recessed control background (slider track). */
 export const input = () => token("input");
-/** 主色：「主题色」为强调色 / 跟随封面时是覆盖色，否则主题默认（黑白）。 */
+/** Primary color: override color when theme accent / follow-cover is active, else monochrome default. */
 export const primary = () => token("app-primary");
-/** 主色上的文字 / 图标。 */
+/** Text / icon color on primary. */
 export const primaryFg = () => token("app-primary-foreground");
-/** 主侧边栏与设置弹窗左栏的底色。 */
+/** Main sidebar and settings dialog left-pane background. */
 export const sidebar = () => token("app-sidebar");
 export const sidebarFg = () => token("sidebar-foreground");
 export const sidebarBorder = () => token("sidebar-border");
-/** 浮动播放条的底色：半透明（下面有背景模糊）。 */
+/** Floating player bar background: translucent (backdrop blur underneath). */
 export const bar = () => token("app-bar");
-/** 最弱一级文字（列头、占位）。 */
+/** Faintest text (column headers, placeholders). */
 export const faint = () => token("faint");
-/** 行的悬停底色。 */
+/** Row hover background. */
 export const hover = () => token("hover");
-/** 「喜欢」的红色（心形的描边与填充）。 */
+/** Favorite heart red (stroke and fill). */
 export const likeRed = () => token("like-red");
 export const card = () => token("card");
 export const popover = () => token("popover");
 export const accent = () => token("accent");
 export const destructive = () => token("destructive");
 
-/** 音质徽章的颜色：HQ 绿、SQ 蓝、Hi-Res 黄，其它标签回落 muted。 */
+/** Quality badge color: HQ green, SQ blue, Hi-Res amber, others fall back to muted. */
 export function qualityColor(tag: string): string {
   switch (tag) {
     case "HQ":
@@ -96,24 +97,24 @@ export function qualityColor(tag: string): string {
   }
 }
 
-/** 全屏页上的白色（`alpha` 透明度）。 */
+/** White at `alpha` opacity (used in full-screen player). */
 export const whiteA = (alpha: number) => withAlpha("#ffffff", alpha);
-/** 全屏页上的黑色（`alpha` 透明度）。 */
+/** Black at `alpha` opacity (used in full-screen player). */
 export const blackA = (alpha: number) => withAlpha("#000000", alpha);
-/** 任意主题色换透明度。 */
+/** Scale alpha of any theme color. */
 export const alpha = (color: string, factor: number) => withAlpha(color, factor);
 
-// --- 主题色覆盖与封面染色 ------------------------------------------------------
+// --- Theme accent override & cover tinting --------------------------------------
 
-/** 封面主色调（色相圈 0..1、饱和度 0..1）→ 浅 / 深色各一份强调色：饱和度与
- * 亮度压进可读范围，避免荧光色或太浅看不清。 */
+/** Cover dominant hue (0..1) and saturation (0..1) -> light/dark accent pair:
+ * clamps saturation and lightness into a readable range to avoid neon or washed-out colors. */
 export function accentOf(hue: number, saturation: number): Adaptive {
   const s = Math.min(0.85, Math.max(0.45, saturation));
   return { light: css(hsla(hue, s, 0.42, 1)), dark: css(hsla(hue, s, 0.62, 1)) };
 }
 
-/** 24-bit RGB（0xRRGGBB）→ 浅色 / 深色自适应强调色：预设颜色保持原精准调校
- * 值，其余任意颜色按色相 / 饱和度生成。 */
+/** 24-bit RGB (0xRRGGBB) -> light/dark adaptive accent: presets keep hand-tuned
+ * values; arbitrary colors derive from hue/saturation. */
 export function customAccent(value: number): Adaptive {
   switch (value) {
     case 0xe5263f:
@@ -136,8 +137,8 @@ type Vars = Record<string, string | number>;
 const LIGHT = base.cssVars.light as Vars;
 const DARK = base.cssVars.dark as Vars;
 
-/** 向封面色相轻调：保留各模式的透明，只加封面色的饱和。`satAdd` 是额外饱和度，
- * `light` 是亮度加减（非 0 时夹在 0.04..0.96）。 */
+/** Subtly tint toward the cover hue: preserves alpha per mode, adds cover saturation.
+ * `satAdd` is extra saturation; `light` is lightness delta (clamped to 0.04..0.96 when non-zero). */
 function tinted(color: string, tint: [number, number], satAdd: number, light: number): string {
   const c = toHsla(parseColor(color));
   const l = light === 0 ? c.l : Math.min(0.96, Math.max(0.04, c.l + light));
@@ -158,7 +159,7 @@ function derived(vars: Vars, mode: "light" | "dark", accent: Adaptive | null, ti
 
 let applied = "";
 
-/** 按强调色覆盖与封面染色重写应用主题（没变时不动）。 */
+/** Rewrite app theme tokens from accent override and cover tint (no-op if unchanged). */
 export function applyPalette(accent: Adaptive | null, tint: [number, number] | null): void {
   const key = JSON.stringify([accent, tint]);
   if (key === applied) return;
@@ -173,7 +174,7 @@ export function applyPalette(accent: Adaptive | null, tint: [number, number] | n
   setTheme(theme);
 }
 
-/** 字体族 → 字体类（`system-ui` 为 `font-sans`）：视图没有 `fontFamily` 样式，字体走类继承。 */
+/** Font family -> Tailwind class (`system-ui` -> `font-sans`): views have no `fontFamily` style, so font inherits via class. */
 export function fontClass(family: string): string {
   if (family === "system-ui") return "font-sans";
   return `font-[${family.replace(/_/g, "\\_").replace(/ /g, "_")}]`;

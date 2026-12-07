@@ -2,7 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Mutex, RwLock};
 
-/// 造一条只带路径 / 大小 / 修改时间的曲目。
+/// Create a track entry with only path, size, and modified time.
 fn entry(path: &str, size: u64) -> TrackEntry {
     TrackEntry(Arc::new(TrackShared {
         provider: ProviderId::Local,
@@ -55,13 +55,13 @@ fn move_path_rekeys_index_and_roots() {
         vec![music.clone()],
         vec![entry(&format!("{old_sub}{sep}a.flac"), 1)],
     );
-    // 文件夹已移走：索引换前缀，不在其下的根不动，指纹按新路径重算。
+    // Folder moved: re-prefix index, leave unrelated roots untouched, recompute stamp.
     std::fs::rename(&old_sub, &new_sub).unwrap();
     store.move_path(&old_sub, &new_sub);
     assert_eq!(store.tracks()[0].path, format!("{new_sub}{sep}a.flac"));
     assert_eq!(store.roots(), vec![music.clone()]);
-    assert_ne!(store.tracks()[0].stamp, 0, "指纹按新路径重算");
-    // 根本身被改名：根配置跟着换。
+    assert_ne!(store.tracks()[0].stamp, 0, "stamp recomputed for new path");
+    // Root itself renamed: root config updates accordingly.
     std::fs::rename(&music, &renamed).unwrap();
     store.move_path(&music, &renamed);
     assert_eq!(store.roots(), vec![renamed.clone()]);
@@ -69,7 +69,7 @@ fn move_path_rekeys_index_and_roots() {
         store.tracks()[0].path,
         format!("{renamed}{sep}renamed{sep}a.flac")
     );
-    // 摘除：索引清掉。
+    // Removed: index cleared.
     store.remove_under(&format!("{renamed}{sep}renamed"));
     assert!(store.tracks().is_empty());
     let _ = std::fs::remove_dir_all(&base);
@@ -110,7 +110,7 @@ fn genre_split_several_separators() {
     assert_eq!(
         split_genres(&raw, &[]),
         vec!["J-Pop / Anime, Game"],
-        "没有分隔符时整段保留"
+        "keep whole string when no separators are configured"
     );
 }
 
@@ -123,36 +123,39 @@ fn old_config_migrates() {
     let json = serde_json::to_string(&config).unwrap();
     assert!(
         !json.contains("genre_separator\""),
-        "旧字段不再写出：{json}"
+        "legacy field should not be serialized: {json}"
     );
     let fresh: LibraryConfig = serde_json::from_str(r#"{"roots":[]}"#).unwrap();
     assert_eq!(
         fresh.theme_color,
         ThemeColor::Cover,
-        "缺主题色字段时出厂为跟随封面"
+        "default theme color to Cover when missing"
     );
     assert_eq!(
         fresh.sidebar_section,
         SidebarSection::Playlists,
-        "缺侧栏视图字段时出厂为歌单"
+        "default sidebar section to Playlists when missing"
     );
     assert_eq!(
         fresh.normalized().genre_separators,
         vec![";"],
-        "缺字段用出厂值"
+        "use default separators when field is missing"
     );
     let none: LibraryConfig =
         serde_json::from_str(r#"{"roots":[],"genre_separators":[]}"#).unwrap();
     assert!(
         none.normalized().genre_separators.is_empty(),
-        "显式清空时不拆分"
+        "do not split when explicitly cleared"
     );
 }
 
 #[test]
 fn welcome_done_defaults_to_false_and_roundtrips() {
     let old: LibraryConfig = serde_json::from_str(r#"{"roots":[]}"#).unwrap();
-    assert!(!old.welcome_done, "旧文件没有此字段：读作未看过");
+    assert!(
+        !old.welcome_done,
+        "missing field in old config: treat as not done"
+    );
     assert!(!LibraryConfig::default().welcome_done);
     let done: LibraryConfig = serde_json::from_str(r#"{"roots":[],"welcome_done":true}"#).unwrap();
     assert!(done.welcome_done);
@@ -163,7 +166,10 @@ fn welcome_done_defaults_to_false_and_roundtrips() {
 #[test]
 fn metadata_columns_default_to_none_and_roundtrip() {
     let old: LibraryConfig = serde_json::from_str(r#"{"roots":[]}"#).unwrap();
-    assert!(old.metadata_columns.is_none(), "旧文件没有此字段：用默认列");
+    assert!(
+        old.metadata_columns.is_none(),
+        "missing field in old config: use default columns"
+    );
     let json = serde_json::to_string(&old).unwrap();
     assert!(!json.contains("metadata_columns"), "{json}");
     let saved: LibraryConfig =
@@ -244,46 +250,50 @@ fn sidebar_section_serde_roundtrip() {
     );
 }
 
-/// 本地天数 / 小时 / 周起点：东八区（+8h）与负偏移都验。
+/// Local day / hour / week-start math: verifies both +8h (CST) and negative offsets.
 #[test]
 fn local_time_math() {
     const CST: i64 = 8 * 3600;
-    // 2026-11-04 00:00:00+08:00 = 2026-11-03T16:00:00Z（日序号 20760）。
+    // 2026-11-04 00:00:00+08:00 = 2026-11-03T16:00:00Z (day index 20760).
     let utc = |h: u64, m: u64| 1_793_664_000 + h * 3600 + m * 60;
-    // UTC 16:00 → 本地 11-04 00:00。
+    // UTC 16:00 -> local 11-04 00:00.
     assert_eq!(local_hour(utc(16, 0), CST), 0);
     assert_eq!(local_hour(utc(17, 30), CST), 1);
-    // UTC 15:59:59 还在前一天。
+    // UTC 15:59:59 is still the previous day.
     assert_eq!(local_hour(utc(15, 59), CST), 23);
-    // 11-04 是周三：本周起点 = 11-02 周一 00:00+08:00 = UTC 11-01 16:00。
+    // 11-04 is Wednesday: week start = Mon 11-02 00:00+08:00 = UTC 11-01 16:00.
     let monday = local_week_start(utc(16, 0), CST);
     assert_eq!(local_day(monday, CST) - local_day(utc(16, 0), CST), -2);
-    assert_eq!(local_hour(monday, CST), 0, "周起点落在本地周一 00:00");
-    // 周日（11-08 本地 12:00）仍归本周一。
+    assert_eq!(
+        local_hour(monday, CST),
+        0,
+        "week start falls on local Monday 00:00"
+    );
+    // Sunday (11-08 12:00 local) still belongs to this week's Monday.
     let sunday = monday + 5 * 86400 + 12 * 3600;
     assert_eq!(local_week_start(sunday, CST), monday);
-    // 下周一零点后起点前移。
+    // Next Monday 00:00 advances the week start.
     let next = monday + 7 * 86400;
     assert_eq!(local_week_start(next, CST), next);
-    // 负偏移（UTC-5）：本地时间比 UTC 慢。
+    // Negative offset (UTC-5): local time is behind UTC.
     assert_eq!(local_hour(utc(16, 0), -5 * 3600), 11);
     let m = local_week_start(utc(16, 0), -5 * 3600);
     assert_eq!(local_hour(m, -5 * 3600), 0);
 }
 
-/// 本地日期时间格式化：跨日（+8h）、负偏移、纪元与闰日边界。
+/// Local datetime formatting: day rollover (+8h), negative offset, epoch, and leap day.
 #[test]
 fn format_local_datetime_math() {
-    // 2026-11-03T16:00:00Z +8h → 次日 00:00。
+    // 2026-11-03T16:00:00Z +8h -> next day 00:00.
     assert_eq!(format_local_at(1_793_721_600, 8 * 3600), "2026-11-04 00:00");
-    // 同一时刻 UTC-5 → 当天上午 11:00。
+    // Same instant at UTC-5 -> same day 11:00.
     assert_eq!(
         format_local_at(1_793_721_600, -5 * 3600),
         "2026-11-03 11:00"
     );
-    // 纪元零秒；负偏移回前一天。
+    // Epoch 0; negative offset rolls back to previous day.
     assert_eq!(format_local_at(0, 0), "1970-01-01 00:00");
     assert_eq!(format_local_at(0, -3600), "1969-12-31 23:00");
-    // 闰日：2024-02-29T12:34:00Z。
+    // Leap day: 2024-02-29T12:34:00Z.
     assert_eq!(format_local_at(1_709_210_040, 0), "2024-02-29 12:34");
 }

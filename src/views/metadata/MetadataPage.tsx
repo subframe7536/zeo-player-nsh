@@ -1,6 +1,7 @@
-// 「元数据」页（原 ui-view-metadata 的 lib.rs）：全库曲目的标签表格 + 复选框多选，
-// 右侧单选 / 批量编辑面板；工具栏有批量自动匹配 / 乱码修复 / 批量重命名 / 转换格式 /
-// 标签历史入口。表格值直接取曲库索引（开页不扫盘）。
+// "Metadata" page (formerly lib.rs in ui-view-metadata): tag table for all library
+// tracks + checkbox multi-select, single / batch edit panel on the right; toolbar
+// entries for batch auto-match / encoding fix / batch rename / format conversion /
+// tag history. Table values come directly from the library index (no disk scan on open).
 import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Library, MetaTable } from "zeo-native";
@@ -30,7 +31,7 @@ import { COLUMNS, ColumnSelector, defaultColumns, MetaDataTable } from "./Table"
 import { ConvertDialog, EncodingDialog, HistoryDialog, RenameDialog, SearchBox } from "./ToolDialogs";
 import { ToolButton } from "./widgets";
 
-/** 显示列（变化即落盘）。 */
+/** Visible columns (persisted on change). */
 const visibleCols = signal<string[]>(
   (() => {
     const saved = savedMetadataColumns();
@@ -45,7 +46,7 @@ function setVisibleCols(cols: string[]): void {
 }
 
 export function MetadataPage() {
-  // 当前显示序：筛选 + 排序（排序在 Rust 里做）。
+  // Current display order: filter + sort (sorting runs in Rust).
   const ids = computed(() => {
     libraryVersion();
     const s = metaSort();
@@ -56,7 +57,7 @@ export function MetadataPage() {
     libraryVersion();
     return Library.count();
   });
-  // 清掉离开曲库的选中路径。
+  // Prune selected paths that are no longer in the library.
   effect(() => {
     libraryVersion();
     untracked(() => {
@@ -81,7 +82,7 @@ export function MetadataPage() {
     }
     return { all, some: any && !all };
   });
-  /** 打开弹窗那一刻的所选快照（显示序）。 */
+  /** Snapshot of selected paths at dialog open time (in display order). */
   const selectedInOrder = () => {
     const set = untracked(metaSelected);
     return untracked(paths).filter((p) => set.has(p));
@@ -115,7 +116,7 @@ export function MetadataPage() {
             <ToolButton glyph="history" label={t("meta.tools.history")} onPress={() => metaTool.set("history")} />
             <View desktop={{ windowDrag: true }} style={{ flex: 1, minWidth: 0, alignSelf: "stretch" }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {/* 「全选」不放表头格：工具栏的复选框在真机 / headless 都稳。 */}
+              {/* Keep "Select all" out of the table header: a toolbar checkbox is reliable on both real devices and headless tests. */}
               <Checkbox
                 checked={selState().all}
                 indeterminate={selState().some}
@@ -130,7 +131,7 @@ export function MetadataPage() {
                   if (next) metaAnchor.set(list[0] ?? null);
                 }}
               />
-              {/* 窄窗口省掉「全选」文字只留复选框。 */}
+              {/* On narrow windows, omit the "Select all" label and keep only the checkbox. */}
               <If when={!narrow()}>
                 <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>{t("meta.selectAll")}</Text>
               </If>
@@ -198,8 +199,9 @@ export function MetadataPage() {
   );
 }
 
-/** 面板（固定宽，随断点 280 / 320 / 380）：单选表单 / 批量修改，按选中数切换——各按
- * 「单选路径 / 批量集合」作键，集合没变不重建（草稿留得住）。 */
+/** Side panel (fixed width by breakpoint: 280 / 320 / 380): single-edit form or
+ * batch editor, keyed by "single path / batch set" so drafts survive when the selection
+ * set hasn't changed. */
 function Panel(props: { paths: () => string[] }) {
   const single = computed(() => {
     const set = metaSelected();
@@ -225,7 +227,7 @@ function Panel(props: { paths: () => string[] }) {
     >
       <Each of={single() != null ? [`${single()}\n${metaReload()}`] : []}>
         {() => {
-          // 这次重建是不是标签历史还原引起的（只有那一次要无视旧缓存）。
+          // Whether this rebuild was triggered by tag-history restore (only then should stale caches be bypassed).
           const gen = untracked(metaReload);
           const fresh = gen !== seenReload;
           seenReload = gen;
@@ -234,7 +236,7 @@ function Panel(props: { paths: () => string[] }) {
       </Each>
       <Each of={batch() != null ? [batch()!] : []}>
         {() => {
-          // 编号按当前显示序（不是选择集的字典序）。
+          // Numbering follows current display order (not selection-set lexicographic order).
           const set = untracked(metaSelected);
           const ordered = untracked(props.paths).filter((p) => set.has(p));
           for (const p of set) if (!ordered.includes(p)) ordered.push(p);

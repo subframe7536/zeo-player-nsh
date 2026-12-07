@@ -1,5 +1,6 @@
-//! 外部文件的导入 / 导出：标签乱码修复、外部文本文件解码、歌词导出格式化
-//! （去时间戳 / 去空行）、封面转码与原子落盘。纯函数居多，界面线程之外调用。
+//! External file import/export: tag mojibake repair, external text file decoding,
+//! lyrics export formatting (strip timestamps / blank lines), cover transcoding, and atomic writes.
+//! Mostly pure functions, called off the UI thread.
 
 use std::collections::HashSet;
 use std::fs;
@@ -10,11 +11,12 @@ use encoding_rs::Encoding;
 
 use crate::lyrics::{clean_content, is_meta_tag_line, split_timestamps};
 
-// --- 标签乱码修复 -------------------------------------------------------------
+// --- Tag mojibake repair -----------------------------------------------------
 
-/// 乱码修复会试的原始编码，按并列时的优先顺序：UTF-8（双重编码）、简体中文、
-/// 繁体中文、日文、韩文。没有西里尔 / 单字节西欧编码——它们对任何字节都「解码
-/// 成功」，会把正常的带重音拉丁文本误改成西里尔字母。
+/// Candidate source encodings tried during mojibake repair, in tie-breaking priority order:
+/// UTF-8 (double-encoded), Simplified Chinese, Traditional Chinese, Japanese, Korean.
+/// Cyrillic and single-byte Western European encodings are excluded because they decode any
+/// byte sequence "successfully" and would corrupt valid accented Latin text into Cyrillic.
 const MOJIBAKE_CANDIDATES: [&Encoding; 5] = [
     encoding_rs::UTF_8,
     encoding_rs::GB18030,
@@ -23,8 +25,9 @@ const MOJIBAKE_CANDIDATES: [&Encoding; 5] = [
     encoding_rs::EUC_KR,
 ];
 
-/// 乱码里的字符 → 原字节：Latin-1 范围直接取码点；超出的（Windows-1252 把
-/// 0x80–0x9F 读成 `€` `‚` `™` 一类）按 Windows-1252 反查；反查不出就不是这种乱码。
+/// Mojibake characters -> original bytes: Latin-1 code points map directly; higher ones
+/// (where Windows-1252 maps 0x80-0x9F to `€`, `‚`, `™`, etc.) are reverse-mapped via Windows-1252;
+/// returns `None` if unmappable (not this kind of mojibake).
 fn mojibake_bytes(text: &str) -> Option<Vec<u8>> {
     text.chars()
         .map(|c| {
@@ -38,28 +41,29 @@ fn mojibake_bytes(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// 文字属于「像样的」东亚文字（汉字、假名、谚文）。
+/// Character belongs to CJK/Kana/Hangul scripts.
 fn is_script_char(c: char) -> bool {
     matches!(u32::from(c),
         0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0x3040..=0x30FF | 0xAC00..=0xD7AF)
 }
 
-/// 解码结果里不该出现的字符：替换符、控制符（换行 / 制表除外，歌词里有）、私用区。
+/// Characters that should not appear in decoded output: replacement char, control chars
+/// (except newline/tab which appear in lyrics), and Private Use Area.
 fn is_garbage_char(c: char) -> bool {
     c == '\u{FFFD}'
         || (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
         || matches!(u32::from(c), 0xE000..=0xF8FF)
 }
 
-/// 一个解码出的字符在候选编码里「常用」的程度（越高越像真文本）：常用字区的汉字 /
-/// 假名 / 谚文 2 分，其余汉字 1 分，非文字 0 分。用来在 GBK / Big5 / Shift-JIS /
-/// EUC-KR 都「能解」的字节串里挑最像人话的那个。
+/// How "common" a decoded char is in the candidate encoding (higher = more likely real text):
+/// common Han/Kana/Hangul blocks score 2, other Han chars score 1, non-script scores 0.
+/// Used to pick the most plausible decoding when GBK / Big5 / Shift-JIS / EUC-KR all succeed.
 fn char_weight(encoding: &'static Encoding, c: char) -> i32 {
     if !is_script_char(c) {
         return 0;
     }
     if std::ptr::eq(encoding, encoding_rs::UTF_8) {
-        return 3; // 严格合法的 UTF-8 字节串几乎不会是巧合
+        return 3; // Strictly valid UTF-8 byte sequences are rarely accidental
     }
     let mut buf = [0u8; 4];
     let (bytes, _, unmappable) = encoding.encode(c.encode_utf8(&mut buf));
@@ -68,32 +72,34 @@ fn char_weight(encoding: &'static Encoding, c: char) -> i32 {
     }
     let (lead, trail) = (bytes[0], bytes[1]);
     let common = if std::ptr::eq(encoding, encoding_rs::GB18030) {
-        // GB2312 一级 / 二级汉字区。
+        // GB2312 level 1 & 2 Hanzi blocks.
         (0xB0..=0xF7).contains(&lead) && trail >= 0xA1
     } else if std::ptr::eq(encoding, encoding_rs::BIG5) {
-        // Big5 常用字区。
+        // Big5 common character block.
         (0xA4..=0xC6).contains(&lead)
     } else if std::ptr::eq(encoding, encoding_rs::SHIFT_JIS) {
-        // 假名与 JIS 一级汉字。
+        // Kana and JIS level 1 Kanji.
         (0x81..=0x98).contains(&lead)
     } else {
-        // EUC-KR：谚文音节区（汉字区 0xCA 起不算常用）。
+        // EUC-KR: Hangul syllables block (Hanja starting at 0xCA is not treated as common).
         (0xB0..=0xC8).contains(&lead)
     };
     if common { 2 } else { 1 }
 }
 
-/// 尽力把「别的编码被当成 Latin-1 / Windows-1252 读成的乱码」转回正常文本（UTF-8
-/// 字符串）：自动在 UTF-8（双重编码）、GBK、Big5、Shift-JIS、EUC-KR 里挑最像人话的
-/// 解码；认不准、不像乱码、解码结果可疑就返回 `None`（保持原值）。
+/// Best-effort conversion of mojibake (other encodings misread as Latin-1 / Windows-1252)
+/// back to normal UTF-8 text: automatically picks the most plausible decoding among UTF-8
+/// (double-encoded), GBK, Big5, Shift-JIS, and EUC-KR; returns `None` (keep original) if
+/// uncertain, unlikely to be mojibake, or suspect.
 ///
-/// 局限：简体中文与韩文的字节区几乎重叠，同一串字节两者都解得开时没有词典可判，
-/// 并列取简体中文；繁体 / 日文靠「常用字区」打分区分，短字符串仍可能认错——认错
-/// 的代价是改成另一种看不懂的字，所以界面上有预览，可撤回（标签历史）。
+/// Limitations: Simplified Chinese and Korean byte ranges nearly overlap; without a dictionary
+/// ties favor Simplified Chinese. Traditional Chinese and Japanese are distinguished by common-char
+/// scoring, though short strings may still misidentify — the UI provides preview and undo (tag history).
 ///
-/// 防误伤正常的带重音文本（`Björk` `Ações`）：纯 ASCII 不动；至少要有一段连续的
-/// 两个以上高位字节；高位字节要么至少 4 个、要么占满整个字符串；解码结果不能含
-/// 替换符 / 控制符 / 私用区，且绝大多数非 ASCII 字符得是汉字 / 假名 / 谚文。
+/// Guards against false positives on valid accented Latin text (`Björk`, `Ações`): pure ASCII is
+/// untouched; requires at least one consecutive pair of high bytes; high bytes must be >= 4 or
+/// cover all non-whitespace chars; decoded text cannot contain replacement/control/PUA chars,
+/// and the vast majority of non-ASCII chars must be Han/Kana/Hangul.
 pub fn fix_mojibake(text: &str) -> Option<String> {
     let bytes = mojibake_bytes(text)?;
     let high = bytes.iter().filter(|b| **b >= 0x80).count();
@@ -114,7 +120,7 @@ pub fn fix_mojibake(text: &str) -> Option<String> {
             if decoded.chars().any(is_garbage_char) {
                 return None;
             }
-            // 汉字夹在两个 ASCII 字母中间（`A?es`）是带重音的西文单词被误解码的典型样子。
+            // A CJK char sandwiched between two ASCII letters (`A?es`) is a classic sign of accented Latin misdecoded.
             let chars: Vec<char> = decoded.chars().collect();
             if chars.windows(3).any(|w| {
                 w[0].is_ascii_alphabetic() && is_script_char(w[1]) && w[2].is_ascii_alphabetic()
@@ -129,16 +135,16 @@ pub fn fix_mojibake(text: &str) -> Option<String> {
             let score: i32 = decoded.chars().map(|c| char_weight(encoding, c)).sum();
             Some((score, decoded))
         })
-        // 同分取靠前的候选（`max_by_key` 并列时取最后一个，所以反过来比较）。
+        // On tie, prefer earlier candidate (`max_by_key` picks last on tie, so compare explicitly).
         .reduce(|best, next| if next.0 > best.0 { next } else { best })
         .map(|(_, decoded)| decoded)
         .filter(|decoded| decoded != text)
 }
 
-/// 外部文本文件（歌词）的字节 → 文本：认 UTF-8 / UTF-16 BOM；无 BOM 先试
-/// 严格 UTF-8，不是就按 GB18030（GBK 超集，国内 LRC 最常见）；还不行用
-/// 宽松 UTF-8 兜底。
-/// 文本文件探测到的源编码（用于按源编码无损写回，如 `.cue`）。
+/// External text file (lyrics) bytes -> text: recognizes UTF-8 / UTF-16 BOM; without BOM tries
+/// strict UTF-8 first, then GB18030 (superset of GBK, most common for domestic LRC files);
+/// falls back to lossy UTF-8.
+/// Detected source encoding of a text file (for lossless write-back in the original encoding, e.g. `.cue`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextEncoding {
     Utf8,
@@ -148,7 +154,7 @@ pub enum TextEncoding {
     Gb18030,
 }
 
-/// 解码文本文件并返回探测到的源编码。
+/// Decode a text file and return the detected source encoding.
 pub fn decode_text_file_with_encoding(bytes: &[u8]) -> (String, TextEncoding) {
     if let Some((encoding, bom)) = Encoding::for_bom(bytes) {
         let enc = if encoding == encoding_rs::UTF_8 {
@@ -180,7 +186,7 @@ pub fn decode_text_file_with_encoding(bytes: &[u8]) -> (String, TextEncoding) {
     )
 }
 
-/// 按指定源编码重新编码文本（保留原 BOM 字节）。
+/// Re-encode text in the specified source encoding (preserving original BOM bytes).
 pub fn encode_text_file(text: &str, encoding: TextEncoding) -> Vec<u8> {
     match encoding {
         TextEncoding::Utf8 => text.as_bytes().to_vec(),
@@ -214,22 +220,22 @@ pub fn decode_text_file(bytes: &[u8]) -> String {
     decode_text_file_with_encoding(bytes).0
 }
 
-// --- 歌词导出格式化 -----------------------------------------------------------
+// --- Lyrics export formatting ------------------------------------------------
 
-/// 导出歌词时的整理选项。
+/// Formatting options when exporting lyrics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LyricsFormat {
-    /// 去掉时间戳（含卡拉 OK 碎片和 `[ti:]` 一类头标签），只留歌词文字；
-    /// 一行多个时间戳（副歌）按时间展开成多行，全是带时间戳的行时按时间排序。
+    /// Strip timestamps (including karaoke fragments and header tags like `[ti:]`), keeping only lyrics text;
+    /// lines with multiple timestamps (chorus) are expanded into multiple lines and sorted by time when all lines are timed.
     pub strip_timestamps: bool,
-    /// 去掉空行（含只有时间戳的空歌词行）。
+    /// Remove blank lines (including timestamp-only empty lyric lines).
     pub remove_blank_lines: bool,
 }
 
-/// 按 [`LyricsFormat`] 整理歌词文本；换行统一成 `\n`，结尾带一个换行。
-/// 两个选项都关就只是规整换行。
+/// Format lyrics text according to [`LyricsFormat`]; normalizes line endings to `\n` with a trailing newline.
+/// With both options off, only normalizes line endings.
 pub fn format_lyrics(text: &str, format: LyricsFormat) -> String {
-    // (时间, 输出行)：时间只在去时间戳时用来排序。
+    // (time, output line): time is used only for sorting when stripping timestamps.
     let mut out: Vec<(Option<f64>, String)> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim_end_matches(['\r', '\n']);
@@ -254,8 +260,8 @@ pub fn format_lyrics(text: &str, format: LyricsFormat) -> String {
         }
     }
     if format.strip_timestamps && out.iter().any(|(t, _)| t.is_some()) {
-        // 带时间戳的文件里，行间无时间戳的空行只是排版噪声；剩下全是带时间戳
-        // 的行就按时间排序（夹着无时间戳的歌词行时保持文件顺序）。
+        // In a timed file, untimed blank lines between lines are formatting noise; if all remaining
+        // lines are timed, sort by time (preserve file order if untimed lyric lines are mixed in).
         out.retain(|(t, line)| t.is_some() || !line.is_empty());
         if out.iter().all(|(t, _)| t.is_some()) {
             out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -272,12 +278,12 @@ pub fn format_lyrics(text: &str, format: LyricsFormat) -> String {
     text
 }
 
-// --- 封面导出 -----------------------------------------------------------------
+// --- Cover export ------------------------------------------------------------
 
-/// 导出封面的图片格式。
+/// Image format for exported covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoverFormat {
-    /// 内嵌图片原样写出（字节不动、后缀按原格式）。
+    /// Write embedded image as-is (bytes untouched, extension from original format).
     Original,
     Jpeg,
     Png,
@@ -291,25 +297,17 @@ impl CoverFormat {
         CoverFormat::Png,
         CoverFormat::Webp,
     ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            CoverFormat::Original => zeo_types::prefs::tr("保持原格式", "Keep original"),
-            CoverFormat::Jpeg => "JPEG",
-            CoverFormat::Png => "PNG",
-            CoverFormat::Webp => zeo_types::prefs::tr("WebP（无损）", "WebP (Lossless)"),
-        }
-    }
 }
 
-/// JPEG 转码质量。
+/// JPEG transcode quality.
 const JPEG_QUALITY: u8 = 92;
 
-/// 内嵌封面字节 → `(导出字节, 后缀)`。目标格式与原图相同时不重编码（不损）；
-/// 否则解码后转码（JPEG 先丢掉透明通道）。
+/// Embedded cover bytes -> `(exported_bytes, extension)`. When target matches source format,
+/// skips re-encoding (lossless); otherwise decodes and transcodes (drops alpha channel for JPEG).
 pub fn encode_cover(data: &[u8], format: CoverFormat) -> Result<(Vec<u8>, &'static str), String> {
     use image::ImageFormat;
-    let source = image::guess_format(data).map_err(|e| format!("无法识别封面图片格式: {e}"))?;
+    let source =
+        image::guess_format(data).map_err(|e| format!("Unrecognized cover image format: {e}"))?;
     let (target, ext) = match (format, source) {
         (CoverFormat::Original, ImageFormat::Jpeg) | (CoverFormat::Jpeg, _) => {
             (ImageFormat::Jpeg, "jpg")
@@ -323,49 +321,53 @@ pub fn encode_cover(data: &[u8], format: CoverFormat) -> Result<(Vec<u8>, &'stat
         (CoverFormat::Original, ImageFormat::Gif) => (ImageFormat::Gif, "gif"),
         (CoverFormat::Original, ImageFormat::Bmp) => (ImageFormat::Bmp, "bmp"),
         (CoverFormat::Original, other) => {
-            return Err(format!("不支持导出 {other:?} 格式的封面"));
+            return Err(format!("Unsupported cover export format: {other:?}"));
         }
     };
     if target == source {
         return Ok((data.to_vec(), ext));
     }
-    let img = image::load_from_memory(data).map_err(|e| format!("解码封面图片失败: {e}"))?;
+    let img =
+        image::load_from_memory(data).map_err(|e| format!("Failed to decode cover image: {e}"))?;
     let mut out = Cursor::new(Vec::new());
     match target {
         ImageFormat::Jpeg => {
             let rgb = img.to_rgb8();
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
                 .encode_image(&rgb)
-                .map_err(|e| format!("封面转码 JPEG 失败: {e}"))?;
+                .map_err(|e| format!("Failed to transcode cover to JPEG: {e}"))?;
         }
         other => img
             .write_to(&mut out, other)
-            .map_err(|e| format!("封面转码 {ext} 失败: {e}"))?,
+            .map_err(|e| format!("Failed to transcode cover to {ext}: {e}"))?,
     }
     Ok((out.into_inner(), ext))
 }
 
-// --- 落盘 ---------------------------------------------------------------------
+// --- Disk write --------------------------------------------------------------
 
-/// 原子写一个导出文件（同目录临时文件 → `rename`）。目标已存在且不覆盖时
-/// 不动它、返回 `Ok(false)`；写成返回 `Ok(true)`。目录不存在会先建。
+/// Atomically write an export file (temp file in same dir -> `rename`). If target exists and
+/// `overwrite` is false, leaves it untouched and returns `Ok(false)`; returns `Ok(true)` on write.
+/// Creates parent directories if needed.
 pub fn write_export(target: &Path, bytes: &[u8], overwrite: bool) -> Result<bool, String> {
     if !overwrite && target.exists() {
         return Ok(false);
     }
     let Some(dir) = target.parent() else {
-        return Err(format!("无效的导出路径 {}", target.display()));
+        return Err(format!("Invalid export path {}", target.display()));
     };
-    fs::create_dir_all(dir).map_err(|e| format!("无法创建目录 {}: {e}", dir.display()))?;
+    fs::create_dir_all(dir)
+        .map_err(|e| format!("Cannot create directory {}: {e}", dir.display()))?;
     let name = target
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let tmp = dir.join(format!(".{name}.zeo-tmp"));
     let result = fs::write(&tmp, bytes)
-        .map_err(|e| format!("写临时文件失败: {e}"))
+        .map_err(|e| format!("Failed to write temp file: {e}"))
         .and_then(|()| {
-            fs::rename(&tmp, target).map_err(|e| format!("写入 {} 失败: {e}", target.display()))
+            fs::rename(&tmp, target)
+                .map_err(|e| format!("Failed to write {}: {e}", target.display()))
         });
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -373,8 +375,8 @@ pub fn write_export(target: &Path, bytes: &[u8], overwrite: bool) -> Result<bool
     result.map(|()| true)
 }
 
-/// 批量导出到同一个文件夹时给重名的文件名加 ` (2)` `(3)`…（不分大小写，
-/// 与 Windows / macOS 默认文件系统一致）；`used` 记着这一批已占用的名字。
+/// Append ` (2)`, ` (3)`, ... to duplicate filenames when batch-exporting into the same folder
+/// (case-insensitive, matching default Windows / macOS filesystems); `used` tracks names taken in this batch.
 pub fn dedupe_stem(used: &mut HashSet<String>, stem: &str) -> String {
     let mut candidate = stem.to_owned();
     let mut n = 2;
@@ -385,76 +387,35 @@ pub fn dedupe_stem(used: &mut HashSet<String>, stem: &str) -> String {
     candidate
 }
 
-// --- 批量导出 -----------------------------------------------------------------
+// --- Batch export ------------------------------------------------------------
 
-/// 批量导出的内容。
+/// Content to batch export.
 #[derive(Debug, Clone, Copy)]
 pub enum ExportKind {
-    /// 内嵌歌词 → 文本文件（后缀由调用方定，`lrc` / `txt`）。内容一律是
-    /// UTF-8、不带 BOM（`format_lyrics` 的 `String` 直接取字节）。
+    /// Embedded lyrics -> text file (extension set by caller, `lrc` / `txt`).
+    /// Content is always UTF-8 without BOM (raw bytes from `format_lyrics` `String`).
     Lyrics {
         ext: &'static str,
         format: LyricsFormat,
     },
-    /// 内嵌封面 → 图片文件。
+    /// Embedded cover -> image file.
     Cover(CoverFormat),
 }
 
-/// 一次批量导出的结果统计。
+/// Summary statistics for a batch export.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ExportSummary {
     pub written: usize,
-    /// 目标已存在且不覆盖。
+    /// Target already existed and `overwrite` was false.
     pub skipped: usize,
-    /// 文件里没有内嵌歌词 / 封面。
+    /// Track had no embedded lyrics / cover.
     pub no_data: usize,
     pub failed: Vec<String>,
 }
 
-impl ExportSummary {
-    /// 一句话汇总（`noun` 是「歌词」/「封面」）。
-    pub fn describe(&self, noun: &str) -> String {
-        if zeo_types::prefs::is_zh() {
-            let mut parts = vec![format!("已导出 {} 个", self.written)];
-            if self.skipped > 0 {
-                parts.push(format!("跳过 {} 个已存在的", self.skipped));
-            }
-            if self.no_data > 0 {
-                parts.push(format!("{} 首没有内嵌{noun}", self.no_data));
-            }
-            if !self.failed.is_empty() {
-                let shown: Vec<&str> = self.failed.iter().take(2).map(String::as_str).collect();
-                parts.push(format!(
-                    "{} 个失败：{}",
-                    self.failed.len(),
-                    shown.join("；")
-                ));
-            }
-            parts.join("，")
-        } else {
-            let mut parts = vec![format!("Exported {}", self.written)];
-            if self.skipped > 0 {
-                parts.push(format!("skipped {} existing", self.skipped));
-            }
-            if self.no_data > 0 {
-                parts.push(format!("{} without embedded {noun}", self.no_data));
-            }
-            if !self.failed.is_empty() {
-                let shown: Vec<&str> = self.failed.iter().take(2).map(String::as_str).collect();
-                parts.push(format!(
-                    "{} failed: {}",
-                    self.failed.len(),
-                    shown.join("; ")
-                ));
-            }
-            parts.join(", ")
-        }
-    }
-}
-
-/// 把 `jobs`（`(音频路径, 文件夹模式下的文件名主干)`）的内嵌歌词 / 封面
-/// 导出成外部文件：`dir` 为 `None` 写在音频旁边、与音频同名；`Some` 写进
-/// 这个文件夹，用 job 里渲染好的主干（批内重名自动加 ` (2)`）。不碰音频和标签。
+/// Export embedded lyrics/covers for `jobs` (`(audio_path, folder_mode_stem)`) to external files:
+/// `dir = None` writes next to the audio with the same stem; `Some(dir)` writes into `dir` using
+/// the rendered stem (deduplicating with ` (2)`). Does not touch audio or tags.
 pub fn export_files(
     kind: ExportKind,
     dir: Option<&Path>,
@@ -490,7 +451,7 @@ pub fn export_files(
                 match encode_cover(&data, format) {
                     Ok(encoded) => encoded,
                     Err(e) => {
-                        summary.failed.push(format!("{name}：{e}"));
+                        summary.failed.push(format!("{name}: {e}"));
                         continue;
                     }
                 }
@@ -500,7 +461,9 @@ pub fn export_files(
             Some(dir) => (dir.to_path_buf(), dedupe_stem(&mut used, folder_stem)),
             None => {
                 let Some(parent) = audio_path.parent() else {
-                    summary.failed.push(format!("{name}：没有所在目录"));
+                    summary
+                        .failed
+                        .push(format!("{name}: missing parent directory"));
                     continue;
                 };
                 let stem = audio_path
@@ -513,7 +476,7 @@ pub fn export_files(
         match write_export(&folder.join(format!("{stem}.{ext}")), &bytes, overwrite) {
             Ok(true) => summary.written += 1,
             Ok(false) => summary.skipped += 1,
-            Err(e) => summary.failed.push(format!("{name}：{e}")),
+            Err(e) => summary.failed.push(format!("{name}: {e}")),
         }
     }
     summary
@@ -523,7 +486,7 @@ pub fn export_files(
 mod tests {
     use super::*;
 
-    /// 把 `text` 按 `encoding` 编码、再把每个字节当 Latin-1 读出来——模拟标签乱码。
+    /// Encode `text` with `encoding` and read each byte as Latin-1 to simulate tag mojibake.
     fn garble(text: &str, encoding: &'static Encoding) -> String {
         encoding
             .encode(text)
@@ -533,12 +496,12 @@ mod tests {
             .collect()
     }
 
-    /// 自动识别：简体 / 繁体 / 日文 / 韩文 / UTF-8 双重编码的乱码都能转回，
-    /// 带 ASCII 的混合标题也行；Windows-1252 读法（`–` `‡` 一类）同样。
+    /// Auto-detection: recovers Simplified / Traditional Chinese, Japanese, Korean, and double-encoded
+    /// UTF-8 mojibake, including mixed ASCII titles; Windows-1252 misreads (`–`, `‡`, etc.) as well.
     #[test]
     fn fix_mojibake_auto_detects_encoding() {
-        // 韩文（EUC-KR）的字节区与简体中文（GBK）几乎完全重叠，没有词典分不出来，
-        // 并列时优先简体中文——所以这里不测 EUC-KR（见 `fix_mojibake` 的文档）。
+        // Korean (EUC-KR) byte range nearly overlaps Simplified Chinese (GBK), indistinguishable without
+        // a dictionary, and ties favor Simplified Chinese — so EUC-KR is not tested here (see `fix_mojibake` docs).
         let cases: [(&str, &'static Encoding); 6] = [
             ("周杰伦", encoding_rs::GBK),
             ("周杰伦 - 晴天 (Live)", encoding_rs::GBK),
@@ -557,7 +520,7 @@ mod tests {
                 encoding.name()
             );
         }
-        // UTF-8 字节按 Windows-1252 读出来（0x96 → `–`、0x87 → `‡`）。
+        // UTF-8 bytes misread as Windows-1252 (0x96 -> `–`, 0x87 -> `‡`).
         let cp1252 = encoding_rs::WINDOWS_1252
             .decode("中文".as_bytes())
             .0
@@ -566,7 +529,7 @@ mod tests {
         assert_eq!(fix_mojibake(&cp1252).as_deref(), Some("中文"));
     }
 
-    /// 尽力而为：正常文本、带重音的西文、解不出来的一律保持原样（`None`）。
+    /// Best-effort: normal text, accented Latin, and undecodable strings remain untouched (`None`).
     #[test]
     fn fix_mojibake_leaves_normal_text_alone() {
         for text in [
@@ -583,7 +546,7 @@ mod tests {
         ] {
             assert_eq!(fix_mojibake(text), None, "{text:?}");
         }
-        // 已经修好的结果再修一次不变。
+        // Running again on already-fixed text produces no change.
         let fixed = fix_mojibake(&garble("周杰伦", encoding_rs::GBK)).unwrap();
         assert_eq!(fix_mojibake(&fixed), None);
     }
@@ -614,7 +577,7 @@ mod tests {
                 remove_blank_lines: false,
             },
         );
-        // 头标签丢掉；副歌按时间展开；空歌词行按时间排进去（保留为空行）。
+        // Header tags dropped; chorus expanded by time; empty lyric lines sorted by time (kept as blank lines).
         assert_eq!(out, "first\nchorus\n\nsecond\nchorus\n");
     }
 
@@ -627,7 +590,7 @@ mod tests {
                 remove_blank_lines: true,
             },
         );
-        // 只有时间戳的空歌词行与纯空行都去掉，其余原样（头标签也留着）。
+        // Timestamp-only empty lyric lines and pure blank lines removed; others kept as-is (including header tags).
         assert_eq!(
             out,
             "[ti:Song]\n[ar:Me]\n[00:05.00]second\n[00:01.00]first\n[00:02.00][00:08.00]chorus\n"
@@ -640,7 +603,7 @@ mod tests {
             },
         );
         assert_eq!(both, "first\nchorus\nsecond\nchorus\n");
-        // 都不开：只规整换行。
+        // Both disabled: only normalizes line endings.
         assert_eq!(format_lyrics("a\r\nb", LyricsFormat::default()), "a\nb\n");
     }
 
@@ -656,13 +619,13 @@ mod tests {
     #[test]
     fn encode_cover_passthrough_and_convert() {
         let png = tiny_png();
-        // 同格式 / 原格式：字节不动。
+        // Same / Original format: bytes untouched.
         assert_eq!(
             encode_cover(&png, CoverFormat::Original).unwrap(),
             (png.clone(), "png")
         );
         assert_eq!(encode_cover(&png, CoverFormat::Png).unwrap().0, png);
-        // 转 JPEG（带透明通道的 PNG 也能转）与 WebP。
+        // Convert to JPEG (including PNG with alpha) and WebP.
         let (jpg, ext) = encode_cover(&png, CoverFormat::Jpeg).unwrap();
         assert_eq!(ext, "jpg");
         assert_eq!(image::guess_format(&jpg).unwrap(), image::ImageFormat::Jpeg);
@@ -693,14 +656,15 @@ mod tests {
         assert_eq!(dedupe_stem(&mut used, "A - B"), "A - B (3)");
     }
 
-    /// 端到端：给语料副本写入歌词与封面，再批量导出——同目录同名 / 文件夹
-    /// 模板两种落点、去时间戳、转码、不覆盖 / 覆盖、没有数据的计数。
+    /// End-to-end: write lyrics and cover to a corpus copy, then batch export —
+    /// both same-dir and folder-template destinations, timestamp stripping, transcoding,
+    /// skip/overwrite, and no_data counting.
     #[test]
     fn export_files_writes_lyrics_and_cover() {
         use crate::write::testutil::{corpus, scratch};
         use crate::write::{CoverEdit, Edit, TagEdits, TagField, write_tags};
         let Some(source) = corpus("sine.flac") else {
-            return eprintln!("跳过：没有测试语料");
+            return eprintln!("skip: missing test corpus");
         };
         let audio = scratch(&source);
         let bare = scratch(&corpus("sine.wav").unwrap_or(source.clone()));
@@ -738,15 +702,15 @@ mod tests {
             },
         };
 
-        // 同目录同名：写在音频旁边。
+        // Same-dir same-name: written next to the audio file.
         let jobs = vec![(audio_str.clone(), String::new())];
         let s = export_files(kind, None, false, &jobs);
         assert_eq!((s.written, s.skipped, s.no_data), (1, 0, 0), "{s:?}");
         let txt = audio.with_extension("txt");
         assert_eq!(fs::read_to_string(&txt).unwrap(), "你好\n世界\n");
-        // 一律 UTF-8、不带 BOM。
+        // Always UTF-8 without BOM.
         assert_eq!(fs::read(&txt).unwrap(), "你好\n世界\n".as_bytes());
-        // 已存在：默认跳过，覆盖才重写。
+        // Already exists: skipped by default, overwritten when `overwrite` is true.
         fs::write(&txt, "old").unwrap();
         let s = export_files(kind, None, false, &jobs);
         assert_eq!((s.written, s.skipped), (0, 1));
@@ -755,7 +719,7 @@ mod tests {
         assert_eq!(s.written, 1);
         assert_eq!(fs::read_to_string(&txt).unwrap(), "你好\n世界\n");
 
-        // 文件夹模式 + 封面转 JPEG；没有封面 / 歌词的计 no_data；批内重名加序号。
+        // Folder mode + cover to JPEG; tracks without cover/lyrics count as no_data; duplicates get numbered.
         let out = audio.parent().unwrap().join("out");
         let jobs = vec![
             (audio_str.clone(), "Cover".to_owned()),
@@ -773,23 +737,22 @@ mod tests {
         assert!(out.join("Cover (2).jpg").is_file());
         let (jpg, _) = (fs::read(out.join("Cover.jpg")).unwrap(), ());
         assert_eq!(image::guess_format(&jpg).unwrap(), image::ImageFormat::Jpeg);
-        assert!(s.describe("封面").contains("1 首没有内嵌封面"));
         let _ = stem;
         let _ = fs::remove_dir_all(audio.parent().unwrap());
         let _ = fs::remove_dir_all(bare.parent().unwrap());
     }
 
-    /// `Edit::Redecode`：歌词 / 注释按完整文本在写回时修复；没乱码的文件解析后
-    /// 是空改动（不会白白重写文件）；歌词里的换行与 ASCII 行原样保留。
+    /// `Edit::Redecode`: fixes lyrics/comment from full text on write-back; non-garbled files
+    /// resolve to empty edits (no unnecessary rewrite); newlines and ASCII lines in lyrics are preserved.
     #[test]
     fn redecode_fixes_lyrics_and_comment_from_file_text() {
         use crate::write::testutil::{corpus, scratch};
         use crate::write::{Edit, TagEdits, TagField, read_fields, resolve_redecode, write_tags};
         let Some(source) = corpus("sine.flac") else {
-            return eprintln!("跳过：没有测试语料");
+            return eprintln!("skip: missing test corpus");
         };
         let audio = scratch(&source);
-        // 「周杰伦」「你好」的 GBK 字节被当成 Latin-1 读出来的样子。
+        // GBK bytes of "周杰伦" / "你好" misread as Latin-1.
         let garbled_name = garble("周杰伦", encoding_rs::GBK);
         let garbled_hi = garble("你好", encoding_rs::GBK);
         let lyrics = format!("[00:01.00]{garbled_hi}\n[00:02.00]plain ascii\n{garbled_name}");
@@ -811,7 +774,7 @@ mod tests {
             ],
             ..TagEdits::default()
         };
-        // 解析：两项都修得动。
+        // Resolve: both fields can be repaired.
         let mut resolved = redecode.clone();
         resolve_redecode(&audio, &mut resolved).unwrap();
         assert!(matches!(resolved.fields[0].1, Edit::Set(_)));
@@ -822,7 +785,7 @@ mod tests {
             "[00:01.00]你好\n[00:02.00]plain ascii\n周杰伦"
         );
         assert_eq!(fields[&TagField::Comment], "周杰伦");
-        // 已经修好：再解析全是 Keep、改动为空。
+        // Already fixed: resolving again yields only Keep (empty edits).
         let mut again = redecode.clone();
         resolve_redecode(&audio, &mut again).unwrap();
         assert!(again.is_empty(), "{again:?}");

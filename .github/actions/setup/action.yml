@@ -18,10 +18,11 @@ runs:
         if (-not (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { choco install llvm -y --no-progress }
         "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
 
-    # 只跟 stable 频道：Cargo.toml 的 nsh-* 按 crates.io 版本号走（见
-    # AGENTS.md 的 nsh-pin 段）。release 的发布 job 在 ubuntu 上
-    # 跑 nsh update-manifest，所以 Linux 也要装（install.sh
-    # 有 linux-x86_64 预编译包；GTK 警告只影响运行 app，CLI 不需要）。
+    # Track the stable channel only: `nsh-*` in Cargo.toml follows crates.io
+    # versions (see the `nsh-pin` section in AGENTS.md). The release publish job
+    # runs `nsh update-manifest` on Ubuntu, so Linux needs it too (`install.sh`
+    # ships prebuilt `linux-x86_64` binaries; GTK warnings only affect running
+    # the app, not the CLI).
     - name: Install nsh (macOS / Linux)
       if: runner.os != 'Windows'
       shell: bash

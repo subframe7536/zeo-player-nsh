@@ -1,11 +1,11 @@
-// 侧栏标签（流派）列表（原 ui-view-browse 的 sidebar.rs）。
+// Sidebar tags (genres) list (formerly ui-view-browse's sidebar.rs).
 import { computed, Scroll, Text, View } from "nsh";
 import { Browse } from "zeo-native";
 import { Icon } from "../../ui/icons/Icon";
 import { alpha, faint, fg, primary, sidebarFg } from "../../ui/theme";
 import { genreSel, libraryVersion, nav, navigate, setGenreSel } from "../../store";
 
-/** 侧栏标签（流派）单行。 */
+/** Single sidebar tag (genre) row. */
 export function TagSidebarRow(props: { label: string; count: number; selected: boolean; onPress: () => void }) {
   return (
     <View
@@ -45,7 +45,7 @@ export function TagSidebarRow(props: { label: string; count: number; selected: b
   );
 }
 
-/** 侧栏标签（流派）列表。 */
+/** Sidebar tags (genres) list. */
 export function TagsSidebarList() {
   const groups = computed(() => {
     libraryVersion();
@@ -58,7 +58,7 @@ export function TagsSidebarList() {
           when={groups().length > 0}
           else={
             <Text style={{ fontSize: 12, lineHeight: 18, color: faint(), paddingHorizontal: 10, paddingVertical: 4 }}>
-              暂无标签
+              No tags
             </Text>
           }
         >

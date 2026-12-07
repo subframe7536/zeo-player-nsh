@@ -1,12 +1,13 @@
 use super::*;
 
-/// 解码线程 → 输出回调的样本环：单生产者（引擎线程）单消费者（cpal 回调），
-/// 无锁。
+/// Lock-free sample ring buffer from decode thread -> output callback: single
+/// producer (engine thread), single consumer (cpal callback).
 ///
-/// 以前是 `Mutex<VecDeque>`：CPU 忙时引擎线程常在持锁期间被抢占，实时回调
-/// 只能等它，于是输出断续。现在两边只读写原子量：`write` / `read` 是累计
-/// 样本数，`discard` 之前的样本作废（seek / 换曲时由引擎设成当前 `write`，
-/// 回调下次取数时跳过）。
+/// Previously used `Mutex<VecDeque>`: under CPU load, the engine thread could be
+/// preempted while holding the lock, stalling the real-time callback and causing
+/// dropouts. Now both sides only touch atomics: `write`/`read` are cumulative
+/// sample counts, and samples before `discard` are invalid (set to current `write`
+/// by engine on seek/track change, skipped by callback on next pop).
 #[repr(align(64))]
 struct CachePadded<T>(T);
 
@@ -27,19 +28,19 @@ impl Ring {
         }
     }
 
-    /// 分配容量（样本数）；只在第一次调用时生效。
+    /// Allocate capacity (samples); only takes effect on the first call.
     pub(crate) fn init(&self, capacity: usize) {
         let _ = self
             .slots
             .set((0..capacity.max(1)).map(|_| AtomicU32::new(0)).collect());
     }
 
-    /// 分配的容量（样本数；未分配为 0）。
+    /// Allocated capacity (samples; 0 if unallocated).
     pub(crate) fn capacity(&self) -> usize {
         self.slots.get().map_or(0, |s| s.len())
     }
 
-    /// 待播的样本数。
+    /// Number of samples waiting to be played.
     pub fn len(&self) -> usize {
         let w = self.write.0.load(Ordering::Acquire);
         let r = self
@@ -50,7 +51,8 @@ impl Ring {
         w.saturating_sub(r) as usize
     }
 
-    /// 生产者：写入放得下的整帧，返回写入的样本数（两段连续切片消除逐样本取模）。
+    /// Producer: write as many whole frames as fit, returning samples written
+    /// (two contiguous slices avoid per-sample modulo).
     pub(crate) fn push(&self, data: &[f32], channels: usize) -> usize {
         let Some(slots) = self.slots.get() else {
             return 0;
@@ -77,14 +79,14 @@ impl Ring {
         n
     }
 
-    /// 生产者：作废还没播放的样本。
+    /// Producer: invalidate all unplayed samples.
     pub(crate) fn clear(&self) {
         self.discard
             .0
             .store(self.write.0.load(Ordering::Relaxed), Ordering::Release);
     }
 
-    /// 消费者：按顺序取最多 `max` 个样本交给 `sink(序号, 样本)`，返回取出的数量。
+    /// Consumer: pop up to `max` samples into `sink(index, sample)`, returning count popped.
     pub(crate) fn pop(&self, max: usize, mut sink: impl FnMut(usize, f32)) -> usize {
         let Some(slots) = self.slots.get() else {
             return 0;
@@ -121,7 +123,7 @@ impl Default for Ring {
     }
 }
 
-/// 缓冲填充目标（样本数）。
+/// Buffer fill target (samples).
 pub(crate) fn ring_target(dev_rate: u32, dev_channels: usize) -> usize {
     dev_rate as usize * RING_TARGET_SECS * dev_channels
 }

@@ -1,7 +1,8 @@
 name: Pages
 
-# 部署 website/ 目录到 GitHub Pages：推 main 且触及 website/ 或本文件时
-# 触发，也可手动 workflow_dispatch。Pages source 需设为 "GitHub Actions"。
+# Deploy `website/` to GitHub Pages: triggered on push to `main` touching
+# `website/` or this file, or manually via `workflow_dispatch`. Pages source
+# must be set to "GitHub Actions".
 on:
   push:
     branches: [main]

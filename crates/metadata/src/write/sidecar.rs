@@ -3,15 +3,18 @@ use std::path::Path;
 
 use super::{CoverEdit, Edit};
 
-/// 同名 `.lrc` 侧车歌词文件：`Set` 原子写（同目录临时文件 → `rename`；
-/// 已有大写 `.LRC` 就更新它，否则新建小写 `.lrc`）；`Clear` 删除文件——
-/// 空文件会遮住内嵌歌词，删了它读取才会回退到内嵌。
+/// Same-name `.lrc` sidecar lyrics file: `Set` writes atomically (temp file in same dir -> `rename`;
+/// updates existing uppercase `.LRC` if present, otherwise creates lowercase `.lrc`); `Clear` deletes
+/// the file — an empty file would shadow embedded lyrics, so deleting lets reads fall back to embedded.
 pub(crate) fn write_lrc_sidecar(audio: &Path, edit: &Edit) -> Result<(), String> {
     let Some(stem) = audio.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
-        return Err(format!("音频文件没有文件名 {}", audio.display()));
+        return Err(format!("Audio file has no filename {}", audio.display()));
     };
     let Some(dir) = audio.parent() else {
-        return Err(format!("音频文件没有父目录 {}", audio.display()));
+        return Err(format!(
+            "Audio file has no parent directory {}",
+            audio.display()
+        ));
     };
     let lrc = ["lrc", "LRC"]
         .into_iter()
@@ -23,7 +26,7 @@ pub(crate) fn write_lrc_sidecar(audio: &Path, edit: &Edit) -> Result<(), String>
         Edit::Clear => match fs::remove_file(&lrc) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("删除 {} 失败: {e}", lrc.display())),
+            Err(e) => Err(format!("Failed to delete {}: {e}", lrc.display())),
         },
         Edit::Set(text) => {
             let name = lrc
@@ -32,9 +35,10 @@ pub(crate) fn write_lrc_sidecar(audio: &Path, edit: &Edit) -> Result<(), String>
                 .unwrap_or_default();
             let tmp = dir.join(format!(".{name}.zeo-tmp"));
             let result = fs::write(&tmp, text.as_bytes())
-                .map_err(|e| format!("写临时歌词文件失败: {e}"))
+                .map_err(|e| format!("Failed to write temp lyrics file: {e}"))
                 .and_then(|()| {
-                    fs::rename(&tmp, &lrc).map_err(|e| format!("替换歌词文件失败: {e}"))
+                    fs::rename(&tmp, &lrc)
+                        .map_err(|e| format!("Failed to replace lyrics file: {e}"))
                 });
             if result.is_err() {
                 let _ = fs::remove_file(&tmp);
@@ -44,22 +48,26 @@ pub(crate) fn write_lrc_sidecar(audio: &Path, edit: &Edit) -> Result<(), String>
     }
 }
 
-/// 同名图片侧车：`Replace` 原子写 `<曲名>.<后缀>`（`mime` → `jpg` /
-/// `png` / `webp`；bmp / gif 读取侧车不认，转 PNG 再写），已有同后缀
-/// （大小写变体）的就更新它；写完删掉其它后缀的旧侧车——jpg 在读
-/// 取序最前，旧 `.jpg` 留着会遮住新写的 `.png`。`Remove` 删掉同名
-/// 图片文件（没有就不动）。都不碰音频文件。
+/// Same-name image sidecar: `Replace` atomically writes `<stem>.<ext>` (`mime` -> `jpg` / `png` / `webp`;
+/// bmp / gif are not recognized when reading sidecars so transcode to PNG first), updating an existing
+/// same-extension (case variant) file if present; afterwards deletes old sidecars with other extensions —
+/// `jpg` comes first in read order so a leftover `.jpg` would shadow a newly written `.png`. `Remove`
+/// deletes same-name image files (no-op if absent). Neither touches the audio file.
 pub(crate) fn write_cover_sidecar(audio: &Path, edit: &CoverEdit) -> Result<(), String> {
     let Some(stem) = audio.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
-        return Err(format!("音频文件没有文件名 {}", audio.display()));
+        return Err(format!("Audio file has no filename {}", audio.display()));
     };
     let Some(dir) = audio.parent() else {
-        return Err(format!("音频文件没有父目录 {}", audio.display()));
+        return Err(format!(
+            "Audio file has no parent directory {}",
+            audio.display()
+        ));
     };
     match edit {
         CoverEdit::Remove => {
             for old in crate::covers::sidecar_files(audio) {
-                fs::remove_file(&old).map_err(|e| format!("删除 {} 失败: {e}", old.display()))?;
+                fs::remove_file(&old)
+                    .map_err(|e| format!("Failed to delete {}: {e}", old.display()))?;
             }
             Ok(())
         }
@@ -70,14 +78,14 @@ pub(crate) fn write_cover_sidecar(audio: &Path, edit: &CoverEdit) -> Result<(), 
                 "image/webp" => (data.clone(), "webp"),
                 _ => {
                     let img = image::load_from_memory(data)
-                        .map_err(|e| format!("解码封面图片失败: {e}"))?;
+                        .map_err(|e| format!("Failed to decode cover image: {e}"))?;
                     let mut png = std::io::Cursor::new(Vec::new());
                     img.write_to(&mut png, image::ImageFormat::Png)
-                        .map_err(|e| format!("封面转码 PNG 失败: {e}"))?;
+                        .map_err(|e| format!("Failed to transcode cover to PNG: {e}"))?;
                     (png.into_inner(), "png")
                 }
             };
-            // 已有同后缀（大小写变体）的侧车就更新它（`.lrc` 同款策略）。
+            // Update existing sidecar with the same extension (case variant) if present (same strategy as `.lrc`).
             let target = crate::covers::sidecar_files(audio)
                 .into_iter()
                 .find(|p| {
@@ -92,9 +100,10 @@ pub(crate) fn write_cover_sidecar(audio: &Path, edit: &CoverEdit) -> Result<(), 
                 .unwrap_or_default();
             let tmp = dir.join(format!(".{name}.zeo-tmp"));
             let result = fs::write(&tmp, &data)
-                .map_err(|e| format!("写临时封面文件失败: {e}"))
+                .map_err(|e| format!("Failed to write temp cover file: {e}"))
                 .and_then(|()| {
-                    fs::rename(&tmp, &target).map_err(|e| format!("替换封面文件失败: {e}"))
+                    fs::rename(&tmp, &target)
+                        .map_err(|e| format!("Failed to replace cover file: {e}"))
                 });
             if result.is_err() {
                 let _ = fs::remove_file(&tmp);
@@ -102,8 +111,9 @@ pub(crate) fn write_cover_sidecar(audio: &Path, edit: &CoverEdit) -> Result<(), 
             result?;
             for old in crate::covers::sidecar_files(audio) {
                 if old != target {
-                    fs::remove_file(&old)
-                        .map_err(|e| format!("删除旧封面 {} 失败: {e}", old.display()))?;
+                    fs::remove_file(&old).map_err(|e| {
+                        format!("Failed to delete old cover {}: {e}", old.display())
+                    })?;
                 }
             }
             Ok(())

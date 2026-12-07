@@ -4,8 +4,8 @@ use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
 
-/// 八个容器往返：全字段写入 → `read_meta` / `read_fields` 读回一致；
-/// 写完的文件 `Source::open` 仍能解码。任一容器失败立即报出容器名。
+/// Ten-container round-trip: write all fields -> `read_meta` / `read_fields` match;
+/// written files remain decodable via `Source::open`. Any container failure reports its name immediately.
 #[test]
 fn tag_write_roundtrip() {
     for name in [
@@ -21,59 +21,63 @@ fn tag_write_roundtrip() {
         "pcm.aiff",
     ] {
         let Some(source) = corpus(name) else {
-            eprintln!("跳过 {name}：没有测试语料");
+            eprintln!("skip {name}: missing test corpus");
             continue;
         };
         let path = scratch(&source);
         let set = edits(&[
-            (TagField::Title, "新标题"),
-            (TagField::Artist, "艺术家甲"),
-            (TagField::Album, "专辑乙"),
-            (TagField::AlbumArtist, "专辑艺术家丙"),
+            (TagField::Title, "New Title"),
+            (TagField::Artist, "Artist A"),
+            (TagField::Album, "Album B"),
+            (TagField::AlbumArtist, "Album Artist C"),
             (TagField::Genre, "Rock"),
             (TagField::Year, "2024"),
             (TagField::Track, "3"),
             (TagField::TrackTotal, "12"),
             (TagField::Disc, "1"),
             (TagField::DiscTotal, "2"),
-            (TagField::Composer, "作曲丁"),
-            (TagField::Comment, "注释戊"),
+            (TagField::Composer, "Composer D"),
+            (TagField::Comment, "Comment E"),
         ]);
-        write_tags(&path, &set).unwrap_or_else(|e| panic!("{name} 写标签失败: {e}"));
+        write_tags(&path, &set).unwrap_or_else(|e| panic!("{name} write_tags failed: {e}"));
 
         let meta =
-            crate::read_meta(&path).unwrap_or_else(|e| panic!("{name} 写后读元数据失败: {e}"));
-        assert_eq!(meta.title, "新标题", "{name}");
-        assert_eq!(meta.artist, "艺术家甲", "{name}");
-        assert_eq!(meta.album, "专辑乙", "{name}");
-        assert_eq!(meta.album_artist, "专辑艺术家丙", "{name}");
+            crate::read_meta(&path).unwrap_or_else(|e| panic!("{name} read_meta failed: {e}"));
+        assert_eq!(meta.title, "New Title", "{name}");
+        assert_eq!(meta.artist, "Artist A", "{name}");
+        assert_eq!(meta.album, "Album B", "{name}");
+        assert_eq!(meta.album_artist, "Album Artist C", "{name}");
         assert_eq!(meta.genres, ["Rock"], "{name}");
         assert_eq!(meta.year, Some(2024), "{name}");
         assert_eq!(meta.track, Some(3), "{name}");
         assert_eq!(meta.track_total, Some(12), "{name}");
         assert_eq!(meta.disk, Some(1), "{name}");
         assert_eq!(meta.disk_total, Some(2), "{name}");
-        assert_eq!(meta.composers, ["作曲丁"], "{name}");
+        assert_eq!(meta.composers, ["Composer D"], "{name}");
 
-        let fields = read_fields(&path).unwrap_or_else(|e| panic!("{name} 写后读字段失败: {e}"));
-        assert_eq!(fields[&TagField::Comment], "注释戊", "{name}");
+        let fields =
+            read_fields(&path).unwrap_or_else(|e| panic!("{name} read_fields failed: {e}"));
+        assert_eq!(fields[&TagField::Comment], "Comment E", "{name}");
 
-        assert!(decoded_frames(&path) > 0, "{name} 写完解不出声音");
+        assert!(
+            decoded_frames(&path) > 0,
+            "{name} failed to decode after write"
+        );
         assert!(
             temp_files(path.parent().unwrap()).is_empty(),
-            "{name} 留下 .zeo-tmp"
+            "{name} left .zeo-tmp"
         );
     }
 }
 
-/// APE 标签（.wv / .ape）的封面：替换能写进去并读回；只改文字时原封面保留
-/// （lofty 经通用 `TaggedFile` 写 APE 会丢图片，见 `save_ape_tag`）；删除后读不到。
+/// APE tag (.wv / .ape) cover: replace writes and reads back; text-only edit preserves existing
+/// cover (lofty via generic `TaggedFile` drops APE pictures, see `save_ape_tag`); remove clears it.
 #[test]
 fn ape_tag_cover_roundtrip() {
     let jpeg = include_bytes!("../../../../resources/icon.png").to_vec();
     for name in ["lossless.wv", "lossless.ape"] {
         let Some(source) = corpus(name) else {
-            eprintln!("跳过 {name}：没有测试语料");
+            eprintln!("skip {name}: missing test corpus");
             continue;
         };
         let path = scratch(&source);
@@ -84,19 +88,23 @@ fn ape_tag_cover_roundtrip() {
             }),
             ..Default::default()
         };
-        write_tags(&path, &cover).unwrap_or_else(|e| panic!("{name} 写封面失败: {e}"));
+        write_tags(&path, &cover).unwrap_or_else(|e| panic!("{name} write cover failed: {e}"));
         let (data, mime) =
-            crate::read_artwork(&path).unwrap_or_else(|| panic!("{name} 封面没写进去"));
+            crate::read_artwork(&path).unwrap_or_else(|| panic!("{name} cover was not written"));
         assert_eq!(data, jpeg, "{name}");
         assert_eq!(mime.as_deref(), Some("image/png"), "{name}");
         assert!(crate::read_meta(&path).unwrap().has_art, "{name}");
 
-        write_tags(&path, &edits(&[(TagField::Title, "只改标题")])).unwrap();
-        assert_eq!(crate::read_meta(&path).unwrap().title, "只改标题", "{name}");
+        write_tags(&path, &edits(&[(TagField::Title, "Title Only")])).unwrap();
+        assert_eq!(
+            crate::read_meta(&path).unwrap().title,
+            "Title Only",
+            "{name}"
+        );
         assert_eq!(
             crate::read_artwork(&path).map(|(d, _)| d),
             Some(jpeg.clone()),
-            "{name} 只改文字时封面丢了"
+            "{name} cover lost on text-only edit"
         );
 
         let remove = TagEdits {
@@ -104,21 +112,27 @@ fn ape_tag_cover_roundtrip() {
             ..Default::default()
         };
         write_tags(&path, &remove).unwrap();
-        assert!(crate::read_artwork(&path).is_none(), "{name} 封面没删掉");
-        assert!(decoded_frames(&path) > 0, "{name} 写完解不出声音");
+        assert!(
+            crate::read_artwork(&path).is_none(),
+            "{name} cover was not removed"
+        );
+        assert!(
+            decoded_frames(&path) > 0,
+            "{name} failed to decode after write"
+        );
     }
 }
 
-/// Set 写进字段后 Clear 删掉（`Set("")` 与 `Clear` 等价）。
+/// Set writes a field then Clear removes it (`Set("")` is equivalent to `Clear`).
 #[test]
 fn tag_write_clear_removes_key() {
     let Some(source) = corpus("sine.flac") else {
-        return eprintln!("跳过：没有测试语料");
+        return eprintln!("skip: missing test corpus");
     };
     let path = scratch(&source);
-    let set = edits(&[(TagField::Album, "临时专辑")]);
+    let set = edits(&[(TagField::Album, "Temp Album")]);
     write_tags(&path, &set).unwrap();
-    assert_eq!(crate::read_meta(&path).unwrap().album, "临时专辑");
+    assert_eq!(crate::read_meta(&path).unwrap().album, "Temp Album");
     let clear = TagEdits {
         fields: vec![(TagField::Album, Edit::Clear)],
         cover: None,
@@ -129,18 +143,18 @@ fn tag_write_clear_removes_key() {
     assert_eq!(crate::read_meta(&path).unwrap().album, "");
     let blank = edits(&[(TagField::Title, "")]);
     write_tags(&path, &blank).unwrap();
-    // 空串 = Clear：标题不再回退到文件名，保持空串。
+    // Empty string = Clear: title does not fall back to filename, stays empty.
     assert_eq!(crate::read_meta(&path).unwrap().title, "");
 }
 
-/// TRACKNUMBER="3/12" 合并写法：动号 / 动总数 / 清号 / 清总数都
-/// 不能把另一边弄丢或留下读得回来的旧值。
+/// Combined `TRACKNUMBER="3/12"` format: editing/clearing number or total must not lose the
+/// other side or leave a readable stale value.
 #[test]
 fn tag_write_pair_format_total_survives() {
     let Some(source) = corpus("sine.flac") else {
-        return eprintln!("跳过：没有测试语料");
+        return eprintln!("skip: missing test corpus");
     };
-    // 造一个 TRACKNUMBER="3/12" 的文件（合并写法）。
+    // Create a file with combined `TRACKNUMBER="3/12"`.
     let pair_file = |path: &Path| {
         let mut tagged = Probe::open(path)
             .unwrap()
@@ -164,7 +178,7 @@ fn tag_write_pair_format_total_survives() {
         lrc: None,
     };
     write_tags(&path, &clear_track).unwrap();
-    // 清了号，总数还在（拆到独立键）。
+    // Cleared number; total remains (split to separate key).
     assert_eq!(
         (meta(&path).track, meta(&path).track_total),
         (None, Some(12))
@@ -201,17 +215,17 @@ fn tag_write_pair_format_total_survives() {
     );
 }
 
-/// 歌词：写入 → `read_lyrics` 读回；清空后 `read_lyrics` 为 `None`。
-/// LYRICS / UNSYNCEDLYRICS 两个键都不许留旧值。
+/// Lyrics: write -> `read_lyrics` reads back; after Clear, `read_lyrics` is `None`.
+/// Neither `LYRICS` nor `UNSYNCEDLYRICS` may retain stale values.
 #[test]
 fn tag_write_lyrics_roundtrip() {
     for name in ["sine.flac", "quiet.mp3", "vorbis.ogg", "aac.m4a"] {
         let Some(source) = corpus(name) else {
-            eprintln!("跳过 {name}：没有测试语料");
+            eprintln!("skip {name}: missing test corpus");
             continue;
         };
         let path = scratch(&source);
-        let text = "[00:01.00]第一行\n[00:02.00]第二行";
+        let text = "[00:01.00]Line 1\n[00:02.00]Line 2";
         let set = TagEdits {
             fields: vec![(TagField::Lyrics, Edit::Set(text.to_owned()))],
             cover: None,
@@ -222,10 +236,10 @@ fn tag_write_lyrics_roundtrip() {
             Ok(()) => assert_eq!(
                 crate::read_lyrics(&path).as_deref(),
                 Some(text),
-                "{name} 歌词应原样读回"
+                "{name} lyrics should read back verbatim"
             ),
             Err(e) => {
-                eprintln!("{name} 不支持写歌词键: {e}");
+                eprintln!("{name} does not support lyrics key: {e}");
                 continue;
             }
         }
@@ -237,16 +251,19 @@ fn tag_write_lyrics_roundtrip() {
         };
         write_tags(&path, &clear).unwrap();
         assert_eq!(crate::read_lyrics(&path), None, "{name}");
-        assert!(decoded_frames(&path) > 0, "{name} 写完解不出声音");
+        assert!(
+            decoded_frames(&path) > 0,
+            "{name} failed to decode after write"
+        );
     }
 }
 
-/// `.lrc` 侧车：Set 新建 / 更新同名歌词文件（不碰音频），Clear 删除
-/// 文件；失败不留 `.zeo-tmp`。大写 `.LRC` 已有时更新的是它。
+/// `.lrc` sidecar: Set creates/updates same-name lyrics file (without touching audio), Clear
+/// deletes file; leaves no `.zeo-tmp` on failure. Existing uppercase `.LRC` is updated in place.
 #[test]
 fn tag_write_lrc_sidecar() {
     let Some(source) = corpus("sine.flac") else {
-        return eprintln!("跳过：没有测试语料");
+        return eprintln!("skip: missing test corpus");
     };
     let path = scratch(&source);
     let lrc_path = path.with_extension("lrc");
@@ -255,11 +272,18 @@ fn tag_write_lrc_sidecar() {
         fields: Vec::new(),
         cover: None,
         cover_file: None,
-        lrc: Some(Edit::Set("[00:01.00]侧车歌词".to_owned())),
+        lrc: Some(Edit::Set("[00:01.00]Sidecar lyrics".to_owned())),
     };
     write_tags(&path, &set).unwrap();
-    assert_eq!(fs::read_to_string(&lrc_path).unwrap(), "[00:01.00]侧车歌词");
-    assert_eq!(fs::read(&path).unwrap(), before, "侧车编辑不能动音频文件");
+    assert_eq!(
+        fs::read_to_string(&lrc_path).unwrap(),
+        "[00:01.00]Sidecar lyrics"
+    );
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        before,
+        "sidecar edit must not touch audio file"
+    );
     assert!(decoded_frames(&path) > 0);
 
     let clear = TagEdits {
@@ -269,9 +293,9 @@ fn tag_write_lrc_sidecar() {
         lrc: Some(Edit::Clear),
     };
     write_tags(&path, &clear).unwrap();
-    assert!(!lrc_path.exists(), "Clear 应删掉 .lrc");
+    assert!(!lrc_path.exists(), "Clear should delete .lrc");
     assert!(
         temp_files(path.parent().unwrap()).is_empty(),
-        "失败不能留 .zeo-tmp"
+        "must not leave .zeo-tmp on failure"
     );
 }

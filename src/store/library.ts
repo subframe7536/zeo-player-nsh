@@ -1,6 +1,8 @@
-// 曲库：配置（读 / 逐键写）、扫描进度、监视器、曲库版本。配置写入经 Rust 的
-// `Library.set`：保存、即时副作用（播放器、窗口、重扫）都在那里。
+// Library: config (read / per-key write), scan progress, watcher, library version.
+// Config writes go through Rust `Library.set`, which handles persistence and
+// immediate side effects (player, window, rescan).
 import { computed } from "nsh";
+import { t } from "nsh/i18n";
 import { Library, type ScanProgressJs, type WatchStatusJs } from "zeo-native";
 import { mirror } from "./mirror";
 
@@ -9,7 +11,7 @@ export type Language = "system" | "en" | "zh-cn";
 export type CloseAction = "ask" | "tray" | "quit";
 export type LyricsAlign = "left" | "center" | "right";
 export type SidebarSection = "playlists" | "tags" | "folders";
-/** `"neutral"` / `"cover"` / 预设名（`"red"` …）/ `"#rrggbb"`。 */
+/** `"neutral"` / `"cover"` / preset name (`"red"`, ...) / `"#rrggbb"`. */
 export type ThemeColorValue = string;
 
 export interface EqConfig {
@@ -26,7 +28,7 @@ export interface ProxyConfig {
   [key: string]: unknown;
 }
 
-/** `library.json` 的形态（serde 字段名）。 */
+/** Shape of `library.json` (serde field names). */
 export interface LibraryConfig {
   roots: string[];
   genre_separators: string[];
@@ -71,39 +73,49 @@ export interface LibraryConfig {
 
 const configJson = mirror(Library.configNow(), Library.config());
 
-/** 曲库配置（变化才通知）。 */
+/** Library config (notifies only on change). */
 export const config = computed<LibraryConfig>(() => JSON.parse(configJson()) as LibraryConfig);
 
-/** 扫描进度。 */
+/** Scan progress. */
 export const progress = mirror<ScanProgressJs>(Library.progressNow(), Library.progress());
-/** 文件夹监视器状态。 */
+/** Folder watcher status. */
 export const watcher = mirror<WatchStatusJs>(Library.watcherNow(), Library.watcher());
-/** 曲库版本：曲目或目录快照换新时 +1。 */
+/** Library version: increments whenever tracks or directory snapshots change. */
 export const libraryVersion = mirror(0, Library.version());
 
-/** 改一项配置并保存（键是 `library.json` 的字段名；副作用在 Rust 端）。 */
+/** Update one config key and persist (key is the `library.json` field name; side effects run in Rust). */
 export function setConfig(key: string, value: unknown): void {
   Library.set(key, JSON.stringify(value === undefined ? null : value));
 }
 
-/** 「元数据」表格的显示列。 */
+/** Visible columns in the Metadata table. */
 export const metadataColumns = computed(() => config().metadata_columns ?? null);
-/** 艺术家分隔符（拆艺术家名的各处读它）。 */
+/** Artist separators (read wherever artist names are split). */
 export const artistSeparators = computed(() => config().artist_separators, undefined);
-/** 「列表中显示封面」。 */
+/** "Show covers in lists" toggle. */
 export const coversOn = computed(() => config().show_covers);
 
-/** 扫描所有根目录（后台）。 */
+/** Scan all root folders (background). */
 export function scan(): void {
   Library.scan();
 }
 
-/** 重建曲库（后台）。 */
+/** Rebuild the library (background). */
 export function rebuild(): void {
   Library.rebuild();
 }
 
-/** 界面字体（`null`：系统字体）。 */
+/** UI font (`null` = system font). */
 export function fontFamily(): string {
   return config().font ?? "system-ui";
+}
+
+/** Open system folder picker and return a localized status summary (`null` if cancelled). */
+export async function pickMusicFolders(): Promise<string | null> {
+  const r = await Library.pickFolders(t("settings.library.pickTitle"));
+  if (r == null) return null;
+  if (r.unsupported) return t("settings.library.pickUnsupported");
+  const lines = r.added.map((path) => t("settings.library.addedFolder", { path }));
+  lines.push(...r.errors);
+  return lines.join("\n");
 }

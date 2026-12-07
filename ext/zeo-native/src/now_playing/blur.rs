@@ -1,16 +1,20 @@
-//! 歌词区的渐进模糊与上下边缘淡出。
+//! Progressive blur and top/bottom edge fade for the lyrics area.
 //!
-//! - **macOS**：`shader_effect` 包住滚动区会每帧在主线程做 `renderInContext:`
-//!   CPU 软光栅化与纹理上传，导致高刷滚动掉帧；NSH macOS 后端原生支持
-//!   `mask_linear` 与带遮罩的 `backdrop_blur`（`NshPlainBlur`，纯硬件
-//!   `CABackdropLayer` 高斯模糊、无材质染色），全程 CoreAnimation GPU 合成。
-//! - **Windows**：不画 `maskImage`，且 `backdropFilter` 局部重绘会留亮块
-//!   （见 `upstream.md`），但普通 view 原生支持 `filter: blur()`（Direct2D
-//!   `decor::draw_layered`）。因此 Windows 同样绕开 `shader_effect`，在滚动
-//!   时仅对视口内可见行按位置更新行级 `st.blur()` 与边缘 `.opacity()`，视口
-//!   外行以 `invisible()` 跳过绘制。
-//! - **其余平台（如 Linux）**：使用 `shader_effect` + WGSL（`blur.wgsl`）在
-//!   GPU 逐像素计算渐进模糊与边缘淡出；没有 GPU 时原样画子视图。
+//! - **macOS**: Wrapping the scroll area in `shader_effect` triggers
+//!   `renderInContext:` CPU software rasterization and texture upload every
+//!   frame on the main thread, dropping frames on high-refresh displays. NSH's
+//!   macOS backend natively supports `mask_linear` and masked `backdrop_blur`
+//!   (`NshPlainBlur`, hardware `CABackdropLayer` Gaussian blur without material
+//!   tinting) for full CoreAnimation GPU compositing.
+//! - **Windows**: Avoids `maskImage`, and partial repaints of `backdropFilter`
+//!   leave bright artifacts (see `upstream.md`), whereas regular views support
+//!   `filter: blur()` natively (Direct2D `decor::draw_layered`). Windows
+//!   therefore also bypasses `shader_effect`, updating per-line `st.blur()` and
+//!   edge `.opacity()` by viewport position for visible lines only, while
+//!   off-screen lines use `invisible()` to skip drawing.
+//! - **Other platforms (e.g. Linux)**: Uses `shader_effect` + WGSL
+//!   (`blur.wgsl`) for per-pixel progressive blur and edge fade on the GPU;
+//!   renders children as-is if GPU shaders are unavailable.
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use std::sync::LazyLock;
@@ -18,46 +22,49 @@ use std::sync::LazyLock;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use nsh_core::shader::Shader;
 
-// Windows 走行级模糊，只用到本文件的纯计算部分。
+// Windows uses per-line blur and only needs the pure math helpers from this file.
 #[cfg_attr(target_os = "windows", allow(unused_imports))]
 use nsh_core::prelude::*;
 
 use super::lyrics::{ANCHOR, LYRIC_SIZE};
 
-/// 一行歌词的高度：上下 14 内边距 + 原文行高（`lyrics_scroller` 的行）。
+/// Height of one lyric line: 14pt top/bottom padding + original text line height (`lyrics_scroller` row).
 const LINE_H: f32 = 14.0 * 2.0 + LYRIC_SIZE * 1.3;
-/// 清晰带：锚点以上约 1.25 行（前一句）到以下约 2.25 行（高亮行 + 后一句），
-/// 给双语或折行留出余量，同时缩小模糊范围。
+/// Clear band: ~1.25 lines above the anchor (previous line) to ~2.25 lines
+/// below (active + next line), leaving room for bilingual/wrapped lines while
+/// keeping the blur region tight.
 const CLEAR_ABOVE: f32 = LINE_H * 1.25;
 const CLEAR_BELOW: f32 = LINE_H * 2.25;
-/// 离开清晰带多远（点）模糊到最大：约 4 行。
+/// Distance (pt) outside the clear band where blur reaches max: ~4 lines.
 const RAMP: f32 = 260.0;
-/// 最大模糊（σ，点）。
+/// Maximum blur (σ, pt).
 const MAX_BLUR: f32 = 4.0;
-/// 顶部淡出区（视口高度的比例），小于 [`ANCHOR`]，清晰带不受影响。
+/// Top fade zone (fraction of viewport height), smaller than [`ANCHOR`] so the clear band is unaffected.
 pub(crate) const EDGE_TOP: f32 = 0.18;
-/// 底部淡出区。
+/// Bottom fade zone.
 pub(crate) const EDGE_BOTTOM: f32 = 0.28;
 
-/// 编译一次，各次全屏共用（`Shader` 克隆只加引用计数）。编译失败（构建
-/// 没开 nsh-core 的 `shader` 特性）记日志，歌词原样画。
+/// Compiled once and shared across full-screen sessions (`Shader::clone` just
+/// increments a refcount). Logs and falls back to unblurred lyrics on failure
+/// (e.g. if nsh-core's `shader` feature is disabled).
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 static SHADER: LazyLock<Option<Shader>> = LazyLock::new(|| {
     Shader::compile(include_str!("blur.wgsl"))
-        .inspect_err(|e| eprintln!("zeo-player: 歌词模糊 shader 编译失败: {e}"))
+        .inspect_err(|e| eprintln!("zeo-player: lyrics blur shader compile failed: {e}"))
         .ok()
 });
 
-/// 视口高 `viewport` 时清晰带的上下沿（视口内的 y）：固定在锚点附近，
-/// 与高亮行、滚动位置无关。
+/// Top and bottom y-coordinates (in viewport space) of the clear band for
+/// `viewport` height: fixed around the anchor regardless of active line or
+/// scroll position.
 pub(crate) fn clear_band(viewport: f32) -> (f32, f32) {
     let anchor = viewport * ANCHOR;
     (anchor - CLEAR_ABOVE, anchor + CLEAR_BELOW)
 }
 
-/// 按视口内 y 坐标计算该位置的模糊半径（Windows 原生行级 `st.blur` 用）：
-/// 清晰带内为 0，离开后在 `RAMP` 内线性增至 `MAX_BLUR`，量化到 0.5 pt 步进
-/// 以减少滚动期间的重复离屏重绘。
+/// Blur radius at viewport y-coordinate (used by Windows per-line `st.blur`):
+/// 0 inside the clear band, ramping linearly to `MAX_BLUR` over `RAMP`,
+/// quantized to 0.5 pt steps to reduce off-screen repaints during scrolling.
 #[cfg(any(target_os = "windows", test))]
 pub(crate) fn blur_at(y: f32, viewport: f32) -> f32 {
     let (top, bottom) = clear_band(viewport);
@@ -67,8 +74,9 @@ pub(crate) fn blur_at(y: f32, viewport: f32) -> f32 {
     if q < 0.5 { 0.0 } else { q }
 }
 
-/// 按视口内 y 坐标计算上下边缘淡出不透明度（Windows 原生行级 `.opacity` 用）：
-/// 进入顶部 / 底部淡出区后线性降到 0，量化到 0.02 步进减少微弱抖动写入。
+/// Edge fade opacity at viewport y-coordinate (used by Windows per-line
+/// `.opacity`): drops linearly to 0 inside top/bottom fade zones, quantized to
+/// 0.02 steps to reduce jittered writes.
 #[cfg(any(target_os = "windows", test))]
 pub(crate) fn edge_fade(y: f32, viewport: f32) -> f32 {
     if viewport <= 0.0 {
@@ -80,7 +88,7 @@ pub(crate) fn edge_fade(y: f32, viewport: f32) -> f32 {
     (raw * 50.0).round() / 50.0
 }
 
-/// 边缘淡出的线性渐变遮罩（用于 macOS 原生 `CALayer.mask` 及其他支持遮罩的平台）。
+/// Linear gradient mask for edge fade (used by macOS native `CALayer.mask` and other masked platforms).
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn edge_fade_view(content: impl IntoElement) -> View {
     view()
@@ -98,12 +106,12 @@ pub(crate) fn edge_fade_view(content: impl IntoElement) -> View {
         .child(content)
 }
 
-/// 计算单层 `backdrop_blur` 覆盖层的竖向遮罩色标：清晰带内完全透明，
-/// 离开清晰带 `[start_offset, end_offset]` 区间内从透明过渡到不透明。
+/// Vertical mask stops for a single `backdrop_blur` overlay: transparent inside
+/// the clear band, transitioning to opaque across `[start_offset, end_offset]`.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn blur_mask_stops(h: f32, start_offset: f32, end_offset: f32) -> Vec<ColorStop> {
     if h <= 1.0 {
-        // 保持非空色标，确保 macOS 始终走 `PlainBlur` 而非系统着色材质。
+        // Keep non-empty stops so macOS always uses `PlainBlur` instead of system tinted material.
         return vec![
             (transparent_black(), percentage(0.0)).into(),
             (transparent_black(), percentage(1.0)).into(),
@@ -124,9 +132,9 @@ pub(crate) fn blur_mask_stops(h: f32, start_offset: f32, end_offset: f32) -> Vec
     ]
 }
 
-/// macOS 原生 GPU 渐进模糊：底层是带边缘淡出的原生滚动区，上层叠两层
-/// 带渐进遮罩的 `backdrop_blur`（`NshPlainBlur`），由 `amount` 驱动整体
-/// 不透明度实现悬停去模糊过渡。
+/// macOS native GPU progressive blur: edge-faded native scroll view underneath,
+/// overlaid with two masked `backdrop_blur` layers (`NshPlainBlur`) whose
+/// overall opacity is driven by `amount` for hover unblur transitions.
 #[cfg(target_os = "macos")]
 pub(crate) fn native_blur_view(
     content: impl IntoElement,
@@ -158,8 +166,8 @@ pub(crate) fn native_blur_view(
         )
 }
 
-/// 把 `content`（歌词滚动区）包进模糊 effect（macOS / Windows 以外的平台使用）。
-/// `amount` 为平台驱动的动画值（1 按位置模糊，0 悬停全部清晰）。
+/// Wraps `content` (lyrics scroller) in the blur shader effect (non-macOS/Windows platforms).
+/// `amount` is the platform-driven animation value (1 = positional blur, 0 = all clear on hover).
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub(crate) fn blur_effect(content: impl IntoElement, amount: &AnimatedValue) -> ShaderView {
     let effect = shader_effect().flex_1().w_full();
@@ -187,7 +195,7 @@ mod tests {
     fn blur_shader_compiles() {
         let source = include_str!("blur.wgsl");
         if let Err(e) = nsh_core::shader::Shader::compile(source) {
-            panic!("歌词模糊 shader 编译失败: {e}");
+            panic!("lyrics blur shader compile failed: {e}");
         }
     }
 
@@ -195,19 +203,19 @@ mod tests {
     fn clear_band_holds_the_anchor_line_and_its_neighbours() {
         let (top, bottom) = clear_band(1000.0);
         let anchor = 1000.0 * ANCHOR;
-        // 跟随时高亮行的顶在锚点：前一句、高亮行、后一句都在带内。
+        // Active line top sits at the anchor when following: previous, active, and next lines are all inside the band.
         assert!(
             top <= anchor - 60.0 && bottom >= anchor + 120.0,
             "{top}..{bottom}"
         );
-        // 与视口高度成比例移动，宽度不变。
+        // Shifts proportionally with viewport height while keeping band width constant.
         let (top2, bottom2) = clear_band(500.0);
         assert!(((bottom - top) - (bottom2 - top2)).abs() < 1e-3);
     }
 
     #[test]
     fn blur_mask_stops_are_non_empty_and_monotonic() {
-        // 视口尚未布局时保持非空透明色标，避免 macOS 退回系统着色材质。
+        // Keep non-empty transparent stops before layout so macOS doesn't fall back to system tinted material.
         let zero = blur_mask_stops(0.0, 0.0, 140.0);
         assert_eq!(zero.len(), 2);
         let stops = blur_mask_stops(800.0, 0.0, 140.0);
@@ -228,10 +236,10 @@ mod tests {
     fn windows_blur_and_edge_fade_match_clear_band() {
         let vp = 800.0;
         let (top, bottom) = clear_band(vp);
-        // 清晰带内模糊为 0、边缘不透明度为 1。
+        // Inside clear band: blur is 0 and edge opacity is 1.
         assert_eq!(blur_at((top + bottom) * 0.5, vp), 0.0);
         assert_eq!(edge_fade((top + bottom) * 0.5, vp), 1.0);
-        // 远离清晰带后模糊单调增大，边缘淡出趋近 0。
+        // Outside clear band: blur increases and edge fade approaches 0.
         assert!(blur_at(bottom + 300.0, vp) > 0.0);
         assert_eq!(edge_fade(0.0, vp), 0.0);
         assert_eq!(edge_fade(vp, vp), 0.0);

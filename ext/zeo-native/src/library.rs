@@ -1,5 +1,6 @@
-//! 曲库面向 TSX 的接口：配置（读 / 逐键写）、扫描进度与监视状态、根目录、
-//! 曲目查询。全库计算都在这里做，TSX 只拿 id 与可见行。
+//! TSX bindings for the music library: config (read / per-key write), scan
+//! progress and watcher status, root directories, and track queries.
+//! Whole-library work runs here; TSX only receives ids and visible rows.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -18,32 +19,43 @@ fn player() -> &'static zeo_engine::Player {
     zeo_engine::Player::global()
 }
 
-// --- 镜像信号 -----------------------------------------------------------------
+// --- Mirrored signals ---------------------------------------------------------
 
-/// 扫描进度。
+/// Scan progress.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct ScanProgressJs {
-    /// 正在扫描。
+    /// Whether a scan is in progress.
     pub scanning: bool,
-    /// 已处理数。
+    /// Processed track count.
     pub done: f64,
-    /// 总数（遍历目录阶段为 0）。
+    /// Total track count (0 during directory traversal).
     pub total: f64,
-    /// 正在读取的文件名。
+    /// File name currently being read.
     pub current: String,
 }
 
-/// 文件夹监视器状态。
+/// Folder watcher status.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct WatchStatusJs {
-    /// 正在监视的根目录数。
+    /// Number of watched root directories.
     pub roots: f64,
-    /// 上一次自动扫描的时间（Unix 秒）。
+    /// Timestamp of last automatic scan (Unix seconds).
     pub last_rescan: Option<f64>,
-    /// 上一次自动扫描前检测到的变化数。
+    /// Number of changes detected before the last automatic scan.
     pub last_changes: f64,
-    /// 监视失败的原因。
+    /// Watcher failure reason.
     pub error: Option<String>,
+}
+
+/// Result of `Library.pickFolders`.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct PickFoldersResult {
+    /// Whether the platform does not support the folder picker.
+    pub unsupported: bool,
+    /// Newly added folder paths.
+    pub added: Vec<String>,
+    /// Error messages for folders that failed to add.
+    pub errors: Vec<String>,
 }
 
 fn progress_js() -> ScanProgressJs {
@@ -122,8 +134,9 @@ fn signals() -> Signals {
     s
 }
 
-/// 界面先看到新值：克隆内存配置、应用修改、立即写进镜像信号（落盘与
-/// `LibraryStore` 的正式换新由调用方在后台做，下轮轮询收进来的是同样的值）。
+/// Optimistic UI update: clones in-memory config, applies the change, and
+/// updates the mirrored signal immediately (persistence and `LibraryStore`
+/// update run in the background; the next poll sees the same value).
 fn optimistic(f: impl FnOnce(&mut LibraryConfig)) {
     let mut config = (*library_store().config()).clone();
     f(&mut config);
@@ -132,12 +145,13 @@ fn optimistic(f: impl FnOnce(&mut LibraryConfig)) {
     }
 }
 
-/// 后台线程跑持久化（`LibraryStore` 的 setter 会写盘）。
+/// Runs persistence on a background thread (`LibraryStore` setters write to disk).
 fn later(f: impl FnOnce() + Send + 'static) {
     std::thread::spawn(f);
 }
 
-/// 改完过滤阈值重新扫描；进行中的扫描先等它结束，不然用的是旧阈值。
+/// Rescans after filter thresholds change; waits for any in-flight scan to
+/// finish first so it doesn't use stale thresholds.
 fn rescan_when_idle() {
     while library_store().is_scanning() {
         std::thread::sleep(Duration::from_millis(200));
@@ -149,7 +163,7 @@ fn parse<T: DeserializeOwned>(key: &str, value: &str) -> Result<T, String> {
     serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))
 }
 
-/// `keybind` / `global_keybind` 的值：动作 id 与键位（`null` 回默认 / 解绑）。
+/// Value for `keybind` / `global_keybind`: action id and key (`null` reverts to default / unbinds).
 #[derive(serde::Deserialize)]
 struct KeybindValue {
     action: String,
@@ -164,60 +178,60 @@ pub(crate) fn appearance_of(mode: zeo_types::config::Appearance) -> NshAppearanc
     }
 }
 
-// --- 曲目行 -------------------------------------------------------------------
+// --- Track rows ---------------------------------------------------------------
 
-/// 列表里一行曲目（只在可见窗口里取）。
+/// A track row in a list (fetched only for the visible window).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TrackRow {
-    /// 曲目 id（路径驻留表）。
+    /// Track id (path interning table).
     pub id: u32,
-    /// 文件路径（CUE 分轨是 `<cue>#<轨号>`）。
+    /// File path (CUE tracks use `<cue>#<trackNo>`).
     pub path: String,
-    /// 文件名。
+    /// File name.
     pub file_name: String,
-    /// 显示标题（无标题回落文件名主干）。
+    /// Display title (falls back to file stem).
     pub title: String,
-    /// 显示艺术家（无艺术家回落 "Unknown Artist"）。
+    /// Display artist (falls back to "Unknown Artist").
     pub artist: String,
-    /// 显示专辑（无专辑回落 "Unknown Album"）。
+    /// Display album (falls back to "Unknown Album").
     pub album: String,
-    /// 专辑艺术家（标签缺省回退曲目艺术家）。
+    /// Album artist (falls back to track artist when missing).
     pub album_artist: String,
-    /// 按艺术家分隔符拆好的艺术家。
+    /// Artists split by configured artist separators.
     pub artists: Vec<String>,
-    /// 按流派分隔符拆好的流派（标签）。
+    /// Genres (tags) split by configured genre separators.
     pub genres: Vec<String>,
-    /// 时长（秒）。
+    /// Duration (seconds).
     pub duration: f64,
-    /// 曲目号。
+    /// Track number.
     pub track: Option<u32>,
-    /// 总曲目数。
+    /// Total tracks.
     pub track_total: Option<u32>,
-    /// 碟号。
+    /// Disc number.
     pub disk: Option<u32>,
-    /// 年份。
+    /// Year.
     pub year: Option<u32>,
-    /// 文件大小（字节）。
+    /// File size (bytes).
     pub size_bytes: f64,
-    /// 修改时间（Unix 秒）。
+    /// Modified time (Unix seconds).
     pub modified: f64,
-    /// 文件指纹（内容一变就变）。
+    /// File fingerprint (changes whenever content changes).
     pub stamp: f64,
-    /// 有内嵌封面。
+    /// Whether embedded artwork is present.
     pub has_art: bool,
-    /// 音质小标签（`"Hi-Res"` / `"SQ"` / `"HQ"`）。
+    /// Quality badge (`"Hi-Res"` / `"SQ"` / `"HQ"`).
     pub quality: Option<String>,
-    /// 编码。
+    /// Codec.
     pub codec: Option<String>,
-    /// 采样率（Hz）。
+    /// Sample rate (Hz).
     pub sample_rate: Option<u32>,
-    /// 位深。
+    /// Bit depth.
     pub bit_depth: Option<u32>,
-    /// 码率（kbps）。
+    /// Bit rate (kbps).
     pub bit_rate: Option<u32>,
-    /// 声道数。
+    /// Number of channels.
     pub channels: Option<u32>,
-    /// CUE 分轨（只读）。
+    /// CUE virtual track (read-only).
     pub is_cue: bool,
 }
 
@@ -251,7 +265,8 @@ pub(crate) fn row_of(t: &TrackEntry) -> TrackRow {
     }
 }
 
-/// 当前曲库快照与路径 → 下标表（按快照 `Arc` 指针缓存，换快照才重建）。
+/// Current library snapshot and path -> index map (cached by snapshot `Arc`
+/// pointer; rebuilt only when snapshot changes).
 pub(crate) struct Index {
     pub tracks: Arc<Vec<TrackEntry>>,
     pub by_path: HashMap<String, usize>,
@@ -282,63 +297,64 @@ impl Index {
     }
 }
 
-// --- 模块 ---------------------------------------------------------------------
+// --- Module -------------------------------------------------------------------
 
-/// 曲库：配置、扫描、根目录与曲目查询。
+/// Music library: config, scanning, root directories, and track queries.
 #[module]
 pub struct Library;
 
 #[module]
 impl Library {
-    /// 曲库配置（`library.json` 的形态，JSON 字符串；120 ms 轮询，写入后立即刷新）。
+    /// Library config (`library.json` shape as JSON string; polled every 120 ms, updated immediately on write).
     pub fn config(_cx: &mut ModuleCx) -> Signal<String> {
         signals().config
     }
 
-    /// 曲库配置的当前值（同步读；之后的变化看 `config()`）。
+    /// Current library config (synchronous read; watch `config()` for updates).
     pub fn config_now() -> String {
         config_json(&library_store().config())
     }
 
-    /// 扫描进度的当前值（同步读）。
+    /// Current scan progress (synchronous read).
     pub fn progress_now() -> ScanProgressJs {
         progress_js()
     }
 
-    /// 监视器状态的当前值（同步读）。
+    /// Current watcher status (synchronous read).
     pub fn watcher_now() -> WatchStatusJs {
         watch_js()
     }
 
-    /// 扫描进度。
+    /// Scan progress.
     pub fn progress(_cx: &mut ModuleCx) -> Signal<ScanProgressJs> {
         signals().progress
     }
 
-    /// 文件夹监视器的运行状态。
+    /// Folder watcher status.
     pub fn watcher(_cx: &mut ModuleCx) -> Signal<WatchStatusJs> {
         signals().watcher
     }
 
-    /// 曲库版本：曲目或目录快照换新时 +1（据此重新查询）。
+    /// Library version: increments whenever tracks or dirs snapshot changes (triggering re-queries).
     pub fn version(_cx: &mut ModuleCx) -> Signal<f64> {
         signals().version
     }
 
-    /// 改一项配置并保存，带上它的即时副作用（播放器、窗口、重扫）。`key` 是
-    /// `library.json` 的字段名，`value` 是它的 JSON 值：`font`、`fade_ms`
-    /// （≤ 5000）、`lyrics_align`、`appearance`、`theme_color`、`sidebar_section`、
-    /// `min_duration_secs` / `min_size_kb`（保存后重扫）、`genre_separators`、
-    /// `artist_separators`、`watch`、`prefer_local_lyrics`、
-    /// `global_lyrics_offset_ms`（±30000）、`lyrics_timestamps`、`lyrics_blur`、
-    /// `waveform_progress`、`prefer_local_covers`（已显示的封面重新生成）、
-    /// `show_covers`、`delete_permanently`、`pause_on_device_change`、
-    /// `auto_check_updates`、`update_mirror`、`proxy`、`stats` （`[percent, secs]`）、
-    /// `replaygain`、`eq`（防抖落盘）、`close_action`、`remember_frame`、
-    /// `window_placement`（只改内存，防抖落盘）、`welcome_done`、
-    /// `metadata_columns`、`match_prefs`、`ffmpeg_path`、`loop_mode`、
-    /// `keybind` / `global_keybind`（`{ action, key }`，`key` 为 `null` 回默认 /
-    /// 解绑）、`reset_keybinds`（值忽略）。
+    /// Updates one config entry and persists it, applying immediate side effects
+    /// (player, window, rescan). `key` is a `library.json` field name and
+    /// `value` is its JSON value: `font`, `fade_ms` (<= 5000), `lyrics_align`,
+    /// `appearance`, `theme_color`, `sidebar_section`, `min_duration_secs` /
+    /// `min_size_kb` (rescans after saving), `genre_separators`,
+    /// `artist_separators`, `watch`, `prefer_local_lyrics`,
+    /// `global_lyrics_offset_ms` (+/-30000), `lyrics_timestamps`, `lyrics_blur`,
+    /// `waveform_progress`, `prefer_local_covers` (re-requests known covers),
+    /// `show_covers`, `delete_permanently`, `pause_on_device_change`,
+    /// `auto_check_updates`, `update_mirror`, `proxy`, `stats`
+    /// (`[percent, secs]`), `replaygain`, `eq` (debounced save), `close_action`,
+    /// `remember_frame`, `window_placement` (memory-only, debounced save),
+    /// `welcome_done`, `metadata_columns`, `match_prefs`, `ffmpeg_path`,
+    /// `loop_mode`, `keybind` / `global_keybind` (`{ action, key }`, `key: null`
+    /// reverts to default / unbinds), `reset_keybinds` (value ignored).
     pub fn set(key: String, value: String, cx: &mut ModuleCx) -> Result<(), String> {
         let lib = library_store;
         match key.as_str() {
@@ -445,7 +461,7 @@ impl Library {
                 let v: bool = parse(&key, &value)?;
                 optimistic(|c| c.prefer_local_covers = v);
                 later(move || {
-                    // 先写配置再请求：缓存键按新开关算，已显示的封面拿到新来源的图。
+                    // Save config first so the cache key uses the new flag and visible covers load from the new source.
                     lib().set_prefer_local_covers(v);
                     crate::covers::rerequest_known();
                 });
@@ -505,7 +521,7 @@ impl Library {
                 let v: zeo_types::audio::EqConfig = parse(&key, &value)?;
                 optimistic(|c| c.eq = v);
                 player().set_eq(v);
-                // 内存快照立即更新；落盘交给常驻保存线程防抖（拖推子一秒上百次）。
+                // Update in-memory snapshot immediately; defer disk write to the saver thread (sliders fire 100+ times/s).
                 lib().set_eq(v);
                 lib().save_soon();
             }
@@ -521,7 +537,7 @@ impl Library {
             }
             "window_placement" => {
                 let v: nsh_core::desktop::WindowPlacement = parse(&key, &value)?;
-                // 拖动 / 缩放窗口时每帧都报：只改内存，落盘交给常驻保存线程防抖。
+                // Fired every frame while dragging/resizing: update memory only and defer disk write to the saver thread.
                 if lib().remember_frame() && lib().set_window_placement_mem(v) {
                     lib().save_soon();
                 }
@@ -573,7 +589,7 @@ impl Library {
         Ok(())
     }
 
-    /// 扫描所有根目录（后台线程；扫描中再调不做事）。
+    /// Scans all root directories (background thread; no-op if already scanning).
     pub fn scan() {
         if library_store().is_scanning() {
             return;
@@ -583,8 +599,8 @@ impl Library {
         });
     }
 
-    /// 重建曲库：清掉标签与封面缓存后重新读取（后台线程）；已显示的封面重建后
-    /// 重新生成。
+    /// Rebuilds the library: clears tag and cover caches then rescans (background
+    /// thread); re-requests previously requested covers afterwards.
     pub fn rebuild() {
         if library_store().is_scanning() {
             return;
@@ -595,7 +611,7 @@ impl Library {
         });
     }
 
-    /// 艺术家分隔符的默认值。
+    /// Default artist separators.
     pub fn default_artist_separators() -> Vec<String> {
         zeo_types::config::DEFAULT_ARTIST_SEPARATORS
             .iter()
@@ -603,7 +619,7 @@ impl Library {
             .collect()
     }
 
-    /// 标签（流派）分隔符的默认值。
+    /// Default genre (tag) separators.
     pub fn default_genre_separators() -> Vec<String> {
         zeo_types::config::DEFAULT_SEPARATORS
             .iter()
@@ -611,35 +627,37 @@ impl Library {
             .collect()
     }
 
-    /// 根目录列表。
+    /// Root directory list.
     pub fn roots() -> Vec<String> {
         library_store().roots()
     }
 
-    /// 添加根目录（返回新的根目录列表）；不扫描。
+    /// Adds a root directory (returns the updated list); does not scan.
     pub fn add_root(path: String) -> Result<Vec<String>, String> {
         let roots = library_store().add_root(&path)?;
         refresh_now();
         Ok(roots)
     }
 
-    /// 移除根目录（返回新的根目录列表）。
+    /// Removes a root directory (returns the updated list).
     pub fn remove_root(path: String) -> Vec<String> {
         let roots = library_store().remove_root(&path);
         refresh_now();
         roots
     }
 
-    /// 弹出系统文件夹选择器；选中的文件夹加入曲库并扫描。返回结果说明（取消时为 `null`）。
-    pub async fn pick_folders() -> Option<String> {
+    /// Opens the system folder picker with `title`; adds selected folders and scans.
+    /// Returns `{ unsupported, added, errors }` (`null` if cancelled).
+    pub async fn pick_folders(title: Option<String>) -> Option<PickFoldersResult> {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
-            let picked = blocking(|| {
+            let dialog_title = title.unwrap_or_else(|| "Add Music Folders".to_owned());
+            let picked = blocking(move || {
                 let start = dirs::audio_dir()
                     .or_else(dirs::home_dir)
                     .unwrap_or_default();
                 rfd::FileDialog::new()
-                    .set_title(zeo_types::prefs::tr("添加音乐文件夹", "Add Music Folders"))
+                    .set_title(dialog_title)
                     .set_directory(start)
                     .pick_folders()
             })
@@ -658,38 +676,30 @@ impl Library {
             if !added.is_empty() {
                 Self::scan();
             }
-            let mut lines: Vec<String> = added
-                .iter()
-                .map(|p| {
-                    if zeo_types::prefs::is_zh() {
-                        format!("已添加 {p}")
-                    } else {
-                        format!("Added {p}")
-                    }
-                })
-                .collect();
-            lines.extend(errors);
-            Some(lines.join("\n"))
+            Some(PickFoldersResult {
+                unsupported: false,
+                added,
+                errors,
+            })
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
-            Some(
-                zeo_types::prefs::tr(
-                    "此平台暂不支持文件夹选择器，请把文件夹拖进来",
-                    "Folder picker is not supported on this platform; please drag folders here",
-                )
-                .to_owned(),
-            )
+            let _ = title;
+            Some(PickFoldersResult {
+                unsupported: true,
+                added: Vec::new(),
+                errors: Vec::new(),
+            })
         }
     }
 
-    /// 一行曲目（不在曲库里时为 `null`）。
+    /// Single track row (`null` if not in library).
     pub fn row(id: u32) -> Option<TrackRow> {
         let path = ids::path_of(id)?;
         index().get(&path).map(row_of)
     }
 
-    /// 一批曲目行（不在曲库里的 id 跳过）。
+    /// Batch of track rows (unknown ids skipped).
     pub fn rows(ids: Vec<u32>) -> Vec<TrackRow> {
         let ix = index();
         ids.iter()
@@ -698,33 +708,33 @@ impl Library {
             .collect()
     }
 
-    /// 路径的 id。
+    /// Interned ids for paths.
     pub fn ids_of(paths: Vec<String>) -> Vec<u32> {
         ids::ids_of(paths.iter().map(String::as_str))
     }
 
-    /// id 的路径（未知 id 跳过）。
+    /// Paths for interned ids (unknown ids skipped).
     pub fn paths_of(ids: Vec<u32>) -> Vec<String> {
         ids::paths_of(&ids)
     }
 
-    /// 全部曲目的 id（曲库顺序）。
+    /// All track ids (in library order).
     pub fn all_ids() -> Vec<u32> {
         let ix = index();
         ids::ids_of(ix.tracks.iter().map(|t| t.path.as_str()))
     }
 
-    /// 曲目数。
+    /// Track count.
     pub fn count() -> u32 {
         library_store().tracks().len() as u32
     }
 
-    /// 曲库里的全部目录。
+    /// All directories in the library.
     pub fn dirs() -> Vec<String> {
         library_store().dirs().to_vec()
     }
 
-    /// 曲库里已有的全部标签（流派按分隔符拆开后去重，不分大小写排序）。
+    /// All known tags in the library (genres split by separators, deduplicated, sorted case-insensitively).
     pub fn known_tags() -> Vec<String> {
         let mut seen = std::collections::HashSet::new();
         let mut out: Vec<String> = index()
@@ -738,7 +748,7 @@ impl Library {
         out
     }
 
-    /// `paths` 里每一首都已有标签 `tag`（不分大小写；空列表为假）。
+    /// Whether every track in `paths` has `tag` (case-insensitive; false for empty list).
     pub fn all_have_tag(paths: Vec<String>, tag: String) -> bool {
         if paths.is_empty() {
             return false;
@@ -751,7 +761,8 @@ impl Library {
         })
     }
 
-    /// 按设置的艺术家分隔符拆艺术家名；拆不出时整串当一个名，空串为空列表。
+    /// Splits an artist string by configured artist separators; returns the whole
+    /// string as a single entry if unsplit, or empty list for empty string.
     pub fn split_artists(artist: String) -> Vec<String> {
         if artist.trim().is_empty() {
             return Vec::new();
@@ -765,14 +776,14 @@ impl Library {
         }
     }
 
-    /// 专辑的分组 key：`album_artist` 非空用它、否则显示艺术家，`\0` 拼上专辑名。
+    /// Album group key: non-empty `album_artist` or display artist, joined with `\0` and album title.
     pub fn album_key(id: u32) -> Option<String> {
         let path = ids::path_of(id)?;
         index().get(&path).map(album_key)
     }
 }
 
-/// 专辑的分组 key（专辑页分组与曲目行的专辑名链接共用）。
+/// Album group key (shared by album grouping and track-row album links).
 pub(crate) fn album_key(t: &TrackEntry) -> String {
     let artist = if t.album_artist.is_empty() {
         t.display_artist()
@@ -782,7 +793,7 @@ pub(crate) fn album_key(t: &TrackEntry) -> String {
     format!("{artist}\u{0}{}", t.display_album())
 }
 
-/// 配置在 `LibraryStore` 里已同步换新（键位、根目录这类同步 setter）：镜像立刻跟上。
+/// Refreshes the mirrored config signal immediately after synchronous `LibraryStore` updates (keybinds, roots).
 fn refresh_now() {
     if let Some(s) = global::<Slot>().with_untracked(|s| s.0) {
         s.config.set(config_json(&library_store().config()));

@@ -1,29 +1,29 @@
-// 播放：引擎状态镜像、播放意图、拖动预览、音量与播放命令（原 ui-store 的
-// install.rs / commands.rs / format.rs 的播放部分）。
+// Playback: engine state mirrors, play intent, seek preview, volume, and playback commands
+// (formerly playback parts of ui-store install.rs / commands.rs / format.rs).
 import { computed, effect, signal, untracked } from "nsh";
 import { Player } from "zeo-native";
 import { mirror } from "./mirror";
 
-/** 播放器冷状态（播放 / 暂停、加载中、时长、音量、循环模式、当前曲目）。 */
+/** Cold player state (playing/paused, loading, duration, volume, loop mode, current track). */
 export const playback = mirror(Player.snapshot(), Player.state());
-/** 当前播放位置（秒，约 10 Hz）。 */
+/** Current playback position in seconds (~10 Hz). */
 export const playbackTime = mirror(Player.currentTime(), Player.time());
-/** 播放队列（曲目 id）。 */
+/** Play queue (track IDs). */
 export const queue = mirror(Player.queueNow(), Player.queue());
-/** 当前曲目的大封面（`data:` URI）。 */
+/** Current track's large artwork (`data:` URI). */
 export const artwork = mirror(Player.artworkNow(), Player.artwork());
-/** 当前曲目路径（换曲时才变）。 */
+/** Current track path (changes only on track change). */
 export const currentPath = computed(() => playback().path ?? null);
 
-/** 意图的引擎往返余量（毫秒）：命令正常时远早于此兑现；没兑现（没有可播曲目
- * 之类）就到期回落真实状态。 */
+/** Engine round-trip allowance (ms) for intent: normal commands settle much sooner;
+ * if unfulfilled (e.g. no playable track), expires back to actual state. */
 const INTENT_TTL_MS = 600;
 
-/** 播放 / 暂停的用户意图：点击立刻记下目标态，播放键马上形变，不等引擎轮询
- * 回传。第二项是截止时刻。 */
+/** User play/pause intent: records target state immediately on click so the play
+ * button morphs without waiting for engine poll. Second element is the deadline. */
 const intent = signal<[boolean, number] | null>(null);
 
-// 意图兑现（引擎已跟上）或等太久就丢弃，图标回落到真实状态。
+// Discard intent once fulfilled (engine caught up) or expired, falling back to actual state.
 effect(() => {
   const playing = playback().playing;
   untracked(() => {
@@ -32,14 +32,14 @@ effect(() => {
   });
 });
 
-/** 播放键应显示的播放态：用户意图优先（点击立即形变），否则引擎的真实状态。 */
+/** Playing state the play button should display: user intent takes priority for instant morphing. */
 export function shownPlaying(): boolean {
   const i = intent();
   return i ? i[0] : playback().playing;
 }
 
-/** 播放 / 暂停：先记下意图（播放键立刻形变），再发引擎命令。快速连点按意图
- * 取反——真实状态还没回传时连续点不会被旧值顶回。 */
+/** Play / pause: records intent first (instant button morph), then sends command.
+ * Rapid clicks toggle the intent so stale engine state won't revert them. */
 export function toggle(): void {
   const now = untracked(shownPlaying);
   const deadline = Date.now() + INTENT_TTL_MS;
@@ -51,34 +51,34 @@ export function toggle(): void {
   Player.toggle();
 }
 
-/** 拖动 seek 时的预览位置（秒），抬起后保留到真实进度追上。 */
+/** Preview position (seconds) while scrubbing; kept until actual progress catches up. */
 export const seekPreview = signal<number | null>(null);
 
-// 拖动预览：真实进度追上后清除（消除 目标→原始→目标 的跳变）。
+// Clear seek preview once actual progress catches up (eliminates target -> old -> target jump).
 effect(() => {
   const pending = seekPreview();
   if (pending == null) return;
   if (Math.abs(playbackTime() - pending) < 0.35) seekPreview.set(null);
 });
 
-/** 拖动 / 点击进度的提交。 */
+/** Commit seek from drag / click. */
 export function seekTo(seconds: number): void {
   seekPreview.set(seconds);
   Player.seek(seconds);
 }
 
-/** 当前播放进度（拖动时为预览）。 */
+/** Current playback position (preview while scrubbing). */
 export function shownTime(): number {
   return seekPreview() ?? playbackTime();
 }
 
-/** 当前进度比例。 */
+/** Current progress fraction (0..1). */
 export function progressFraction(): number {
   const duration = playback().duration;
   return duration > 0 ? Math.min(shownTime() / duration, 1) : 0;
 }
 
-/** 设置音量时界面立即跟手，不等下一次轮询（等引擎回传同值或超时就让位）。 */
+/** Immediate UI feedback when setting volume (yields once engine reports the same value or times out). */
 const pendingVolume = signal<number | null>(null);
 effect(() => {
   const v = playback().volume;
@@ -88,12 +88,12 @@ effect(() => {
   });
 });
 
-/** 显示用的音量。 */
+/** Volume for display. */
 export function volume(): number {
   return pendingVolume() ?? playback().volume;
 }
 
-/** 设置音量（0..1）。 */
+/** Set volume (0..1). */
 export function setVolume(v: number): void {
   const clamped = Math.min(1, Math.max(0, v));
   pendingVolume.set(clamped);
@@ -103,15 +103,15 @@ export function setVolume(v: number): void {
   Player.setVolume(clamped);
 }
 
-/** 拖动音量滑条中的写入：只到引擎（输出即时生效），抬起时再 `setVolume`。 */
+/** Live write while dragging the volume slider: engine only (immediate output); `setVolume` persists on release. */
 export function setVolumeLive(v: number): void {
   Player.setVolumeLive(Math.min(1, Math.max(0, v)));
 }
 
-/** 静音前的音量。 */
+/** Volume before muting. */
 let lastVolume = 0.8;
 
-/** 静音切换（记住静音前音量）。 */
+/** Toggle mute (remembers pre-mute volume). */
 export function toggleMute(): void {
   const v = untracked(volume);
   if (v > 0) {
@@ -122,17 +122,17 @@ export function toggleMute(): void {
   }
 }
 
-/** 播放 `ids[index]`，以 `ids` 为队列。 */
+/** Play `ids[index]` with `ids` as the queue. */
 export function playList(ids: number[], index: number): void {
   Player.play(ids, index);
 }
 
-/** 把曲目追加到当前队尾。 */
+/** Append tracks to the end of the current queue. */
 export function queueAdd(ids: number[]): void {
   Player.queueAdd(ids);
 }
 
-/** 切到下一个循环模式（顺序 → 单曲 → 随机），并保存。 */
+/** Cycle to the next loop mode (sequential -> single -> shuffle) and save. */
 export function cycleLoopMode(): void {
   Player.cycleLoopMode();
 }

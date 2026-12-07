@@ -1,4 +1,4 @@
-//! 元数据、歌词、波形面向 TSX 的接口（读取都在后台线程）。
+//! TSX bindings for metadata, lyrics, and waveforms (reads run on background threads).
 
 use std::path::Path;
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -6,64 +6,64 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use nsh_core::prelude::*;
 use zeo_metadata::MetaCache;
 
-/// 当前曲目的详情元数据（全屏播放页信息栏、编辑弹窗）。
+/// Detailed metadata for a track (full-screen player info bar, edit dialog).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct MetaInfoJs {
-    /// 标题。
+    /// Title.
     pub title: String,
-    /// 艺术家。
+    /// Artist.
     pub artist: String,
-    /// 专辑。
+    /// Album.
     pub album: String,
-    /// 专辑艺术家。
+    /// Album artist.
     pub album_artist: String,
-    /// 时长（秒）。
+    /// Duration in seconds.
     pub duration: f64,
-    /// 有内嵌封面。
+    /// Whether embedded artwork is present.
     pub has_art: bool,
-    /// 码率（kbps）。
+    /// Bit rate (kbps).
     pub bit_rate: Option<u32>,
-    /// 位深。
+    /// Bit depth.
     pub bit_depth: Option<u32>,
-    /// 采样率（Hz）。
+    /// Sample rate (Hz).
     pub sample_rate: Option<u32>,
-    /// 声道数。
+    /// Number of channels.
     pub channels: Option<u32>,
-    /// 编码。
+    /// Codec.
     pub codec: Option<String>,
-    /// 无损 / 有损。
+    /// Lossless / lossy quality description.
     pub quality: Option<String>,
-    /// 音质小标签（`"Hi-Res"` / `"SQ"` / `"HQ"`）。
+    /// Quality badge (`"Hi-Res"` / `"SQ"` / `"HQ"`).
     pub quality_tag: Option<String>,
-    /// 流派。
+    /// Genres.
     pub genres: Vec<String>,
-    /// 年份。
+    /// Year.
     pub year: Option<u32>,
-    /// 曲目号。
+    /// Track number.
     pub track: Option<u32>,
-    /// 总曲目数。
+    /// Total tracks.
     pub track_total: Option<u32>,
-    /// 碟号。
+    /// Disc number.
     pub disk: Option<u32>,
-    /// 总碟数。
+    /// Total discs.
     pub disk_total: Option<u32>,
-    /// 作曲。
+    /// Composers.
     pub composers: Vec<String>,
-    /// 指挥。
+    /// Conductor.
     pub conductor: Option<String>,
-    /// 作词。
+    /// Lyricist.
     pub lyricist: Option<String>,
-    /// 发行商。
+    /// Publisher.
     pub publisher: Option<String>,
-    /// 版权。
+    /// Copyright.
     pub copyright: Option<String>,
-    /// 注释。
+    /// Comment.
     pub comment: Option<String>,
-    /// 评分。
+    /// Rating.
     pub rating: Option<u32>,
-    /// ReplayGain 曲目增益（dB）。
+    /// ReplayGain track gain (dB).
     pub track_gain: Option<f64>,
-    /// ReplayGain 专辑增益（dB）。
+    /// ReplayGain album gain (dB).
     pub album_gain: Option<f64>,
 }
 
@@ -100,39 +100,39 @@ fn meta_js(m: &zeo_metadata::MetaInfo) -> MetaInfoJs {
     }
 }
 
-/// 一行歌词。
+/// A single lyric line.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct LyricLineJs {
-    /// 行序号；无时间戳回退时为 -1。
+    /// Line index; -1 for untimed fallback lines.
     pub index: f64,
-    /// 秒；无时间信息时为 -1。
+    /// Timestamp in seconds; -1 when untimed.
     pub time: f64,
-    /// 原文。
+    /// Original lyric text.
     pub text: String,
-    /// 翻译。
+    /// Translated lyric text.
     pub translation: Option<String>,
-    /// 开头的元数据头合并行（不参与跟唱高亮）。
+    /// Leading merged metadata header line (excluded from active-line highlighting).
     pub metadata: bool,
 }
 
-/// 一首的歌词。
+/// Lyrics for a track.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct LyricsJs {
-    /// 歌词行（按时间升序）。
+    /// Lyric lines (sorted by timestamp ascending).
     pub lines: Vec<LyricLineJs>,
-    /// 有带时间戳的行（跟唱模式）。
+    /// Whether lines have timestamps (synced mode).
     pub timed: bool,
-    /// 来源：`"external"`（同名 .lrc）/ `"embedded"` / `"none"`。
+    /// Source: `"external"` (sidecar .lrc) / `"embedded"` / `"none"`.
     pub source: String,
 }
 
-/// 元数据、歌词与波形。
+/// Metadata, lyrics, and waveforms.
 #[module]
 pub struct Meta;
 
 #[module]
 impl Meta {
-    /// 曲目的详情元数据（元数据缓存，没有时读文件）；读不出时为 `null`。
+    /// Detailed metadata for a track (from metadata cache, or read from disk on miss); `null` if unreadable.
     pub async fn info(path: String) -> Option<MetaInfoJs> {
         blocking(move || MetaCache::global().get(Path::new(&path)).ok())
             .await
@@ -141,7 +141,7 @@ impl Meta {
             .map(|m| meta_js(&m))
     }
 
-    /// 曲目的歌词（外部 .lrc 优先或内嵌，按设置）。
+    /// Lyrics for a track (external .lrc or embedded, according to settings).
     pub async fn lyrics(path: String) -> LyricsJs {
         let (output, source) = blocking(move || zeo_engine::Meta::lyrics(&path))
             .await
@@ -176,21 +176,21 @@ impl Meta {
         }
     }
 
-    /// 曲目的手动歌词偏移（毫秒，正值 = 提前）。
+    /// Manual lyrics offset for a track (ms, positive = earlier).
     pub async fn lyrics_offset(path: String) -> f64 {
         blocking(move || zeo_db::lyrics_offset(&path))
             .await
             .unwrap_or(0) as f64
     }
 
-    /// 设曲目的手动歌词偏移（钳到 ±30000 毫秒，后台写库）；返回实际值。
+    /// Sets manual lyrics offset for a track (clamped to +/-30000 ms, persisted in background); returns the clamped value.
     pub fn set_lyrics_offset(path: String, ms: f64) -> f64 {
         let v = (ms as i64).clamp(-30000, 30000);
         zeo_db::later(move || zeo_db::set_lyrics_offset(&path, v));
         v as f64
     }
 
-    /// 曲目的波形（`waveformBars()` 根竖条，0..1）；算不出时为 `null`。
+    /// Waveform for a track (`waveformBars()` bars, 0..1); `null` if unavailable.
     pub async fn waveform(path: String) -> Option<Vec<f64>> {
         blocking(move || zeo_engine::waveform::waveform(Path::new(&path)))
             .await
@@ -199,18 +199,20 @@ impl Meta {
             .map(|bars| bars.as_ref().clone())
     }
 
-    /// 波形竖条的最小值（算出来之前的占位高度）。
+    /// Minimum waveform bar height (placeholder height before computation finishes).
     pub fn waveform_floor() -> f64 {
         zeo_engine::waveform::WaveformOptions::default().min
     }
 
-    /// 波形竖条数。
+    /// Number of waveform bars.
     pub fn waveform_bars() -> u32 {
         zeo_engine::waveform::BARS as u32
     }
 
-    /// 队尾预载：提前生成这几首的全部封面尺寸、解析歌词、（`wave` 时）算好波形。
-    /// 复用单一后台槽位，快速切歌时覆盖旧队列，不并发派生多个解码线程。
+    /// Preloads upcoming tracks: warms all cover sizes, parses lyrics, and (when
+    /// `wave` is true) computes waveforms. Reuses a single background slot so
+    /// rapid track changes overwrite the pending batch without spawning extra
+    /// decode threads.
     pub fn preload(paths: Vec<String>, wave: bool) {
         if !paths.is_empty() {
             preload(paths, wave);
@@ -226,7 +228,7 @@ fn preload(paths: Vec<String>, wave: bool) {
         std::thread::Builder::new()
             .name("zeo-player-preload".into())
             .spawn(|| {
-                // 槽位在 `get_or_init` 返回后才可见：线程先等它就位。
+                // Slot is only visible after `get_or_init` returns: wait for it to be initialized.
                 let (m, cv) = loop {
                     if let Some(slot) = PRELOAD.get() {
                         break slot;

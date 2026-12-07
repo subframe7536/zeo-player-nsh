@@ -1,5 +1,6 @@
-// 快捷键：生效表（配置里的覆盖 + 默认键位）、冲突、窗口内键位与全局快捷键的
-// 绑定、动作派发（原 ui-store 的 keybinds.rs 与根组件的 `keys()`）。
+// Keybinds: effective map (config overrides + defaults), conflicts, in-window and
+// global shortcut bindings, and action dispatch (formerly ui-store keybinds.rs
+// and root component `keys()`).
 import { cleanup, computed, effect, keymap, untracked } from "nsh";
 import { GlobalShortcut, windowState } from "nsh/desktop";
 import { Player, Shell } from "zeo-native";
@@ -30,36 +31,36 @@ import {
   welcome,
 } from "./ui";
 
-/** 生效的窗口内键位表（动作 → 键位；空串 = 未绑定）。 */
+/** Effective in-window keybind map (action -> key; empty string = unbound). */
 export const keybinds = computed<Keybinds>(() => effectiveKeybinds(config().keybinds ?? {}));
-/** 生效的全局键位表。 */
+/** Effective global keybind map. */
 export const globalKeybinds = computed<Keybinds>(() => effectiveGlobalKeybinds(config().global_keybinds ?? {}));
-/** 窗口内键位冲突的动作。 */
+/** Conflicted in-window keybind actions. */
 export const conflicted = computed(() => conflictedActions(keybinds()));
-/** 全局键位冲突的动作（全局表内同键，或与窗口内键位撞键）。 */
+/** Conflicted global keybind actions (duplicates within global map or collisions with local). */
 export const globalConflicted = computed(() => globalConflictedActions(globalKeybinds(), keybinds()));
 
-/** 一个动作的键位标签（`⌘→` / `Ctrl+→`；未绑定为空串）。 */
+/** Key label for an action (`⌘→` / `Ctrl+→`; empty string if unbound). */
 export function keyLabelOf(action: KeyAction): string {
   const key = keybinds().get(action) ?? "";
   return key === "" ? "" : keyLabel(key);
 }
 
-/** 提示文本：`"上一首 ⌘←"`；未绑定时只有标题。 */
+/** Tooltip text: `"Previous ⌘←"`; returns just `title` if unbound. */
 export function keyTipOf(title: string, action: KeyAction): string {
   const label = keyLabelOf(action);
   return label === "" ? title : `${title} ${label}`;
 }
 
-/** 主窗口可见且聚焦（未隐藏到托盘、未最小化、未被别的应用盖住）；还没拿到平台
- * 窗口状态时按「没藏到托盘」算。 */
+/** Main window is visible and focused (not hidden to tray, minimized, or covered);
+ * defaults to "not hidden to tray" before platform window state is available. */
 function windowActive(): boolean {
   if (Shell.isHidden()) return false;
   const state = untracked(windowState);
   return state ? state.visible && !state.minimized && state.focused : true;
 }
 
-/** 触发 `action` 的效果。`full_close` 由全屏播放页自己处理。 */
+/** Dispatch `action`. `full_close` is handled by the full-screen player itself. */
 export function runKeybind(action: KeyAction): void {
   const volumeStep = (d: number) => setVolume(untracked(playback).volume + d);
   switch (action) {
@@ -115,12 +116,12 @@ export function runKeybind(action: KeyAction): void {
       return navigate("genres");
     case "open_window":
       return Shell.show();
-    // 先关最上层的面板（命令面板、设置）；都没有才与点窗口关闭按钮走同一条路径。
+    // Close topmost overlay (command palette, settings) first; otherwise follow window close button.
     case "close_window":
       if (untracked(searchOpen)) return setSearchOpen(false);
       if (untracked(settingsOpen)) return setSettingsOpen(false);
       return Shell.closePress();
-    // 窗口隐藏、最小化或未聚焦时显示并聚焦；已显示且聚焦时与关窗走同一条路径。
+    // Show and focus if hidden, minimized, or unfocused; otherwise follow window close path.
     case "toggle_window":
       return windowActive() ? Shell.closePress() : Shell.show();
     case "full_close":
@@ -128,8 +129,9 @@ export function runKeybind(action: KeyAction): void {
   }
 }
 
-/** 窗口内快捷键（在主窗口内容里调一次）：生效表、冲突、欢迎页、录键状态一变就
- * 全撤重绑。欢迎页盖着整个窗口时只留开 / 关 / 切换窗口；全屏页的键在全屏页。 */
+/** In-window keybinds (called once in main window content): rebinds everything when
+ * effective map, conflicts, welcome screen, or capture state changes. On welcome
+ * screen only open/close/toggle window are kept; full-player keys live in full player. */
 export function bindWindowKeys(): void {
   effect(() => {
     if (keysSuspended()) return;
@@ -145,15 +147,16 @@ export function bindWindowKeys(): void {
       try {
         offs.push(keymap.bind(key, () => runKeybind(action), isHold(action) ? { repeat: true } : undefined));
       } catch {
-        // 平台保留键（见 upstream.md）：绑不上就不绑。
+        // Platform-reserved key (see upstream.md): skip if unbindable.
       }
     }
     cleanup(() => offs.forEach((off) => off()));
   });
 }
 
-// 全局快捷键（窗口外 / 隐藏到托盘也生效）：生效表或录键状态变动时全撤重绑——
-// 录键中先清空，按下的候选键才不会被自己已注册的全局键吃掉。
+// Global shortcuts (active outside window / hidden to tray): rebind all when
+// effective map or capture state changes — clearing during capture prevents
+// registered global keys from swallowing the pressed candidate key.
 effect(() => {
   if (keysSuspended()) return;
   const map = globalKeybinds();

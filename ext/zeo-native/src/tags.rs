@@ -1,6 +1,8 @@
-//! 标签读写面向 TSX 的接口（原 ui-store 的 tags.rs）：读一首的全部字段、校验、
-//! 单首 / 批量写回（当前曲目先释放解码器、写完重载；同一 `.cue` 合并一次原子写；
-//! 写前拍快照进标签历史）、历史查询与还原、右键「标签」打标签。
+//! TSX bindings for tag reading/writing: reading all fields of a track,
+//! validation, single/batch writes (releasing the decoder for the playing track
+//! and reloading afterwards; coalescing writes to the same `.cue` into one
+//! atomic write; snapshotting before writes into tag history), history lookup
+//! and restore, and context-menu genre tagging.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,9 +17,9 @@ fn player() -> &'static zeo_engine::Player {
     zeo_engine::Player::global()
 }
 
-// --- 改动的 JS 形态 ---------------------------------------------------------------
+// --- JS representation of edits ----------------------------------------------------
 
-/// 一个字段的改动：`{ "set": "值" }`、`"clear"`、`"keep"`、`"redecode"`（乱码修复）。
+/// A field edit: `{ "set": "value" }`, `"clear"`, `"keep"`, or `"redecode"` (mojibake fix).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum EditJs {
@@ -27,7 +29,7 @@ enum EditJs {
     Set(String),
 }
 
-/// 封面改动：`{ "kind": "remove" }` 或 `{ "kind": "replace", "src": "本地图片路径" }`。
+/// Cover edit: `{ "kind": "remove" }` or `{ "kind": "replace", "src": "local image path" }`.
 #[derive(Debug, Clone, Deserialize)]
 struct CoverJs {
     kind: String,
@@ -35,8 +37,9 @@ struct CoverJs {
     src: Option<String>,
 }
 
-/// 一首的改动（JSON）：`fields` 是 `[字段 id, 改动]` 列表（字段 id 同 `TagField::id`，
-/// 如 `"Title"`），`cover` / `coverFile` / `lrc` 可省略。
+/// Edits for one track (JSON): `fields` is a list of `[fieldId, edit]` pairs
+/// (field ids match `TagField::id`, e.g. `"Title"`); `cover` / `coverFile` /
+/// `lrc` are optional.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EditsJs {
@@ -63,19 +66,10 @@ fn cover_of(c: CoverJs) -> Result<CoverEdit, String> {
     match c.kind.as_str() {
         "remove" => Ok(CoverEdit::Remove),
         _ => {
-            let src = c.src.ok_or_else(|| {
-                zeo_types::prefs::tr("缺少封面图片", "Missing cover image").to_owned()
-            })?;
-            let mime = write::cover_mime(Path::new(&src)).ok_or_else(|| {
-                zeo_types::prefs::tr("不支持的图片格式", "Unsupported image format").to_owned()
-            })?;
-            let data = std::fs::read(&src).map_err(|e| {
-                if zeo_types::prefs::is_zh() {
-                    format!("读取图片失败: {e}")
-                } else {
-                    format!("Failed to read image: {e}")
-                }
-            })?;
+            let src = c.src.ok_or_else(|| "missing_cover".to_owned())?;
+            let mime =
+                write::cover_mime(Path::new(&src)).ok_or_else(|| "unsupported_image".to_owned())?;
+            let data = std::fs::read(&src).map_err(|e| format!("read_image:{e}"))?;
             Ok(CoverEdit::Replace { data, mime })
         }
     }
@@ -95,9 +89,9 @@ fn edits_of(json: &str) -> Result<TagEdits, String> {
     })
 }
 
-// --- 写回 -----------------------------------------------------------------------
+// --- Writing --------------------------------------------------------------------
 
-/// 刷新路径：CUE 虚拟曲目带上同一 `.cue` 下的全部兄弟音轨。
+/// Expands refresh paths: for CUE virtual tracks, includes all sibling tracks from the same `.cue`.
 fn expand_refresh_paths(paths: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -116,7 +110,7 @@ fn expand_refresh_paths(paths: &[String]) -> Vec<String> {
     out
 }
 
-/// 这批改动动到了哪些东西（历史列表的摘要）。
+/// Summarizes which fields were touched by a batch of edits (for the history list).
 fn edits_summary<'a>(edits: impl IntoIterator<Item = &'a TagEdits>) -> String {
     let mut fields: Vec<TagField> = Vec::new();
     let mut cover = false;
@@ -129,23 +123,15 @@ fn edits_summary<'a>(edits: impl IntoIterator<Item = &'a TagEdits>) -> String {
         }
     }
     fields.sort();
-    let mut names: Vec<String> = fields.iter().map(|f| f.label().to_owned()).collect();
-    if names.len() > 4 {
-        let rest = names.len() - 3;
-        names.truncate(3);
-        names.push(if zeo_types::prefs::is_zh() {
-            format!("等 {} 项", rest + 3)
-        } else {
-            format!("and {} more", rest + 3)
-        });
+    let ids: Vec<String> = fields.iter().map(|f| f.id()).collect();
+    if ids.is_empty() && !cover {
+        String::new()
+    } else {
+        format!("{}:{}", ids.join(","), u8::from(cover))
     }
-    if cover {
-        names.push(zeo_types::prefs::tr("封面", "Cover").to_owned());
-    }
-    names.join(zeo_types::prefs::tr("、", ", "))
 }
 
-/// 写回之前给文件拍快照：只含这次要动的字段的旧值，动封面才带旧封面。
+/// Snapshots old values before writing: only includes touched fields, and only reads old cover if cover is edited.
 fn snapshot_before(path: &str, edits: &TagEdits) -> Option<zeo_db::TagSnapshot> {
     let touched: Vec<_> = edits
         .fields
@@ -170,27 +156,23 @@ fn snapshot_before(path: &str, edits: &TagEdits) -> Option<zeo_db::TagSnapshot> 
     })
 }
 
-fn record_history(label: &str, summary: &str, snapshots: Vec<zeo_db::TagSnapshot>) {
-    let text = if summary.is_empty() {
-        label.to_owned()
-    } else {
-        format!("{label}：{summary}")
-    };
+fn record_history(kind: &str, summary: &str, snapshots: Vec<zeo_db::TagSnapshot>) {
+    let text = format!("zeo:v1:{kind}:{summary}");
     zeo_db::add_tag_batch(&text, zeo_types::config::unix_now(), &snapshots);
 }
 
-/// 批量写回的结果。
+/// Result of a batch write.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct BatchSaved {
-    /// 真正写了的路径（含同 `.cue` 的兄弟音轨）。
+    /// Paths actually written (including sibling tracks of the same `.cue`).
     pub written: Vec<String>,
-    /// 失败的路径。
+    /// Failed paths.
     pub failed: Vec<String>,
-    /// 对应的报错。
+    /// Corresponding error messages.
     pub errors: Vec<String>,
 }
 
-/// 写完之后：已请求过的封面按原尺寸重发（缓存键折了文件指纹）。
+/// After writing: re-requests previously requested covers at their original sizes (cache keys include file stamp).
 fn after_write(refreshed: &[String]) {
     if !refreshed.is_empty() {
         library_store().refresh_paths(refreshed);
@@ -198,7 +180,8 @@ fn after_write(refreshed: &[String]) {
     }
 }
 
-/// 单首写回（后台线程上调）：正在播放的普通音频先释放解码器再替换、写完重载。
+/// Single-track write (called on a background thread): releases the decoder for
+/// a playing regular audio file before replacing, then reloads.
 pub(crate) fn save_one(path: &str, edits: &TagEdits) -> Result<(), String> {
     let current = player().state().track.path.clone();
     let is_cue = zeo_metadata::cue::is_virtual(Path::new(path));
@@ -212,7 +195,7 @@ pub(crate) fn save_one(path: &str, edits: &TagEdits) -> Result<(), String> {
     let result = write::write_tags(Path::new(path), edits);
     if result.is_ok() {
         record_history(
-            "编辑元数据",
+            "edit_meta",
             &edits_summary([edits]),
             snapshot.into_iter().collect(),
         );
@@ -224,7 +207,8 @@ pub(crate) fn save_one(path: &str, edits: &TagEdits) -> Result<(), String> {
     result
 }
 
-/// 批量写回（后台线程上调）：同一 `.cue` 合并一次原子写，混选时过滤 CUE 不支持的字段。
+/// Batch write (called on a background thread): coalesces same-`.cue` edits into
+/// one atomic write and filters unsupported fields for CUE tracks.
 pub(crate) fn save_batch(items: Vec<(String, TagEdits)>, label: &str) -> BatchSaved {
     let current = player().state().track.path.clone();
     let released = current
@@ -310,7 +294,7 @@ pub(crate) fn save_batch(items: Vec<(String, TagEdits)>, label: &str) -> BatchSa
     }
 }
 
-/// 写回流派时用的连接符：设置里第一个分隔符（`;` / `,` 后补空格）。
+/// Joiner used when writing genres back: first configured separator (with trailing space for `;` / `,`).
 fn tag_joiner(separators: &[String]) -> String {
     match separators.first().map(String::as_str) {
         None | Some(";") => "; ".to_owned(),
@@ -319,7 +303,7 @@ fn tag_joiner(separators: &[String]) -> String {
     }
 }
 
-/// 给一首的标签列表加上 / 去掉 `tag`（不分大小写）；没变时 `None`。
+/// Adds or removes `tag` on a track's genre list (case-insensitive); returns `None` if unchanged.
 fn toggle_tag(current: &[String], tag: &str, on: bool) -> Option<Vec<String>> {
     let key = tag.to_lowercase();
     let has = current.iter().any(|g| g.to_lowercase() == key);
@@ -340,56 +324,56 @@ fn toggle_tag(current: &[String], tag: &str, on: bool) -> Option<Vec<String>> {
     }
 }
 
-// --- 读 -------------------------------------------------------------------------
+// --- Reading --------------------------------------------------------------------
 
-/// 一首的完整字段（单选面板）。
+/// All tag fields of a track (single-selection panel).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct FullRow {
-    /// 字段 id（`"Title"` …）与值，空值也列出。
+    /// Field ids (`"Title"`, ...) aligned with `values`, including empty values.
     pub ids: Vec<String>,
-    /// 与 `ids` 对齐的值。
+    /// Field values aligned with `ids`.
     pub values: Vec<String>,
-    /// 读取来源的标签类型（无标签为 `null`）。
+    /// Source tag format (`null` if no tags).
     pub tag_type: Option<String>,
-    /// 入库时间（Unix 秒）。
+    /// Added timestamp (Unix seconds).
     pub added_at: Option<f64>,
 }
 
-/// 历史批次。
+/// A tag write history batch.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct HistoryBatch {
-    /// 批次 id。
+    /// Batch id.
     pub id: f64,
-    /// 时间（Unix 秒）。
+    /// Timestamp (Unix seconds).
     pub created_at: f64,
-    /// 摘要（「编辑元数据：标题、艺术家」）。
+    /// Summary (e.g. "Edit metadata: Title, Artist").
     pub summary: String,
-    /// 每首的旧值。
+    /// Old values per track.
     pub snapshots: Vec<HistorySnapshot>,
 }
 
-/// 一首在某批次写回前的旧值。
+/// Old values of a track before a batch write.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct HistorySnapshot {
-    /// 文件路径。
+    /// File path.
     pub path: String,
-    /// 动过的字段 id。
+    /// Modified field ids.
     pub fields: Vec<String>,
-    /// 与 `fields` 对齐的旧值。
+    /// Old values aligned with `fields`.
     pub values: Vec<String>,
-    /// 动过封面。
+    /// Whether the cover was modified.
     pub cover_touched: bool,
-    /// 写回前有封面。
+    /// Whether the track had a cover before writing.
     pub had_cover: bool,
 }
 
-/// 标签读写、历史与还原。
+/// Tag reading/writing, history, and restore.
 #[module]
 pub struct Tags;
 
 #[module]
 impl Tags {
-    /// 一首的完整字段（文件里读，后台）。
+    /// Reads all tag fields of a track from disk (background).
     pub async fn read_row(path: String) -> FullRow {
         blocking(move || {
             let (fields, tag_type) = write::read_row(Path::new(&path)).unwrap_or_default();
@@ -409,7 +393,7 @@ impl Tags {
         .unwrap_or_default()
     }
 
-    /// 字段值是否合法（年份、号码 > 0、评分 1–5、增益 / 峰值格式；空 = 清除，合法）。
+    /// Validates a field value (year, numbers > 0, rating 1-5, gain/peak format; empty = clear, always valid).
     pub fn valid(id: String, value: String) -> bool {
         let Some(f) = TagField::from_id(&id) else {
             return true;
@@ -430,17 +414,17 @@ impl Tags {
         }
     }
 
-    /// CUE 分轨能改这个字段（`.cue` 写回限于 `field_scope`）。
+    /// Whether a field can be edited on CUE tracks (`.cue` writes are limited to `field_scope`).
     pub fn cue_editable(id: String) -> bool {
         TagField::from_id(&id).is_some_and(zeo_metadata::cue::is_field_editable)
     }
 
-    /// 是 CUE 虚拟曲目（`<cue>#<轨号>`）。
+    /// Whether `path` is a CUE virtual track (`<cue>#<trackNo>`).
     pub fn is_cue(path: String) -> bool {
         zeo_metadata::cue::is_virtual(Path::new(&path))
     }
 
-    /// 写回一首（`edits` 见模块说明；后台）。失败时返回报错。
+    /// Writes tags for one track (`edits` JSON; background). Returns an error on failure.
     pub async fn save(path: String, edits: String) -> Result<(), String> {
         let edits = edits_of(&edits)?;
         blocking(move || save_one(&path, &edits))
@@ -448,7 +432,7 @@ impl Tags {
             .map_err(|e| e.to_string())?
     }
 
-    /// 批量写回（`items` 是 `[路径, 改动]` 的 JSON 数组；`label` 进历史摘要；后台）。
+    /// Batch writes tags (`items` is a JSON array of `[path, edits]`; `label` goes into history; background).
     pub async fn save_batch(items: String, label: String) -> Result<BatchSaved, String> {
         let raw: Vec<(String, serde_json::Value)> =
             serde_json::from_str(&items).map_err(|e| e.to_string())?;
@@ -461,7 +445,7 @@ impl Tags {
             .map_err(|e| e.to_string())
     }
 
-    /// 给这些曲目打上（`on`）或去掉标签：按拆好的流派列表增删后整体写回（进历史）。
+    /// Adds (`on = true`) or removes (`on = false`) a genre tag on the given tracks and writes back (recorded in history).
     pub async fn set_tag(paths: Vec<String>, tag: String, on: bool) -> BatchSaved {
         let tag = tag.trim().to_owned();
         if tag.is_empty() || paths.is_empty() {
@@ -491,17 +475,13 @@ impl Tags {
         if items.is_empty() {
             return BatchSaved::default();
         }
-        let label = if on {
-            zeo_types::prefs::tr("添加标签", "Add genre")
-        } else {
-            zeo_types::prefs::tr("移除标签", "Remove genre")
-        };
+        let label = if on { "add_genre" } else { "remove_genre" };
         blocking(move || save_batch(items, label))
             .await
             .unwrap_or_default()
     }
 
-    /// 最近的标签写回批次及逐曲旧值明细（新的在前；后台读库）。
+    /// Recent tag write batches with per-track old value snapshots (newest first; background DB read).
     pub async fn history() -> Vec<HistoryBatch> {
         blocking(zeo_db::tag_batch_details)
             .await
@@ -526,14 +506,7 @@ impl Tags {
             .collect()
     }
 
-    /// 字段 id 的中文名。
-    pub fn field_label(id: String) -> String {
-        TagField::from_id(&id)
-            .map(|f| f.label().to_owned())
-            .unwrap_or(id)
-    }
-
-    /// 把历史批次里属于 `only` 的文件还原成写回前的样子（还原本身也记成新批次）。
+    /// Restores files in `only` from a history batch to their pre-write values (the restore itself is recorded as a new batch).
     pub async fn restore(batch: f64, only: Vec<String>) -> BatchSaved {
         let only: HashSet<String> = only.into_iter().collect();
         if only.is_empty() {
@@ -573,14 +546,14 @@ impl Tags {
             if items.is_empty() {
                 BatchSaved::default()
             } else {
-                save_batch(items, zeo_types::prefs::tr("还原", "Restore"))
+                save_batch(items, "restore")
             }
         })
         .await
         .unwrap_or_default()
     }
 
-    /// 当前曲目的元数据缓存条目（写回后重读用）。
+    /// Refreshes the metadata cache entry for a track (used to reload after writing).
     pub fn refresh_meta(path: String) {
         let _ = MetaCache::global().get(Path::new(&path));
     }

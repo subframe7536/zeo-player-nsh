@@ -1,34 +1,37 @@
-// 全屏歌词的渐进模糊与边缘淡出（`blur.rs` 的 `shader_effect` 用）。
+// Progressive blur and edge fade for full-screen lyrics (used by `shader_effect` in `blur.rs`).
 //
-// 按视口位置算，不跟高亮行走：锚点附近一条固定的清晰带（跟随播放时
-// 高亮行正停在那里），离开它在 `ramp` 内线性涨到 `max_radius`；手动滚开
-// 时滚进带里的行变清晰、高亮行滚出去变糊。
+// Computed by viewport position rather than following the active line: a fixed
+// clear band sits around the anchor (where the active line rests while
+// auto-scrolling), ramping linearly to `max_radius` over `ramp`; during manual
+// scroll, lines entering the band sharpen and the active line blurs out.
 //
-// 模糊：黄金角螺旋在圆盘内取样、按高斯加权（`sigma` 同 CSS `blur()` 的
-// σ，取样圆盘半径 SPREAD·σ），按 `sigma` 档位取 8 / 16 个点，并用增量
-// 旋转与权重递推省去循环内三角 / 指数计算；每个像素把螺旋转一个伪随机
-// 角度，采样不足的规律纹样变成细噪点。在预乘 alpha 下累加：文字周围
-// 是透明的，直接平均直通色会混进透明像素的黑 rgb，边缘发灰。
+// Blur: golden-angle spiral sampling over a disk with Gaussian weights (`sigma`
+// matches CSS `blur()` σ, disk radius SPREAD·σ), using 8 or 16 taps depending
+// on `sigma`, with incremental rotation and weight recurrence to avoid trig/exp
+// inside the loop; per-pixel pseudo-random spiral rotation turns undersampling
+// patterns into fine noise. Accumulated in premultiplied alpha because text
+// surrounds are transparent—averaging straight RGB would bleed black from
+// transparent pixels and darken edges.
 
 struct Uniforms {
-    // 锚点位置（视口高度的比例）。
+    // Anchor position (fraction of viewport height).
     anchor: f32,
-    // 清晰带在锚点之上 / 之下的范围（点）。
+    // Clear band extent above / below the anchor (pt).
     clear_above: f32,
     clear_below: f32,
-    // 离开清晰带多远（点）模糊到最大。
+    // Distance (pt) outside the clear band where blur reaches max.
     ramp: f32,
-    // 最大模糊（σ，点）。
+    // Maximum blur (σ, pt).
     max_radius: f32,
-    // 0..1：悬停歌词区时由平台动画淡到 0（全部清晰）；无时间轴的歌词恒为 0。
+    // 0..1: animated to 0 on hover (all sharp); always 0 for untimed lyrics.
     amount: f32,
-    // 上下边缘淡出区（视口高度的比例）。
+    // Top / bottom edge fade zones (fraction of viewport height).
     fade_top: f32,
     fade_bottom: f32,
 }
 
 const SPREAD: f32 = 2.0;
-// 黄金角 2.39996323 rad 的 cos / sin，每步旋转采样方向。
+// cos / sin of the golden angle (2.39996323 rad) to rotate the sample direction per step.
 const COS_GOLDEN: f32 = -0.73736888;
 const SIN_GOLDEN: f32 = 0.67549029;
 
@@ -47,7 +50,7 @@ fn sigma_at(y: f32) -> f32 {
     return uniforms.max_radius * uniforms.amount * clamp(d / max(uniforms.ramp, 1.0), 0.0, 1.0);
 }
 
-// 行在上下边缘淡出：进入顶部 / 底部淡出区后线性降到 0。
+// Lines fade out near top/bottom edges, dropping linearly to 0 inside the fade zones.
 fn edge_fade(y: f32) -> f32 {
     let h = nsh.size.y;
     let top = y / max(h * uniforms.fade_top, 1.0);
@@ -59,12 +62,12 @@ fn blurred(uv: vec2f, sigma: f32) -> vec4f {
     let taps = select(16, 8, sigma < 1.8);
     let inv_n = 1.0 / f32(taps);
     let pixel = uv * nsh.size * nsh.scale;
-    // Interleaved gradient noise：每像素一个旋转角。
+    // Interleaved gradient noise: one rotation angle per pixel.
     let jitter = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
     var dir = vec2f(cos(jitter), sin(jitter));
     let reach = sigma * SPREAD;
     let inv_size = 1.0 / max(nsh.size, vec2f(1.0));
-    // 均匀圆盘取样，t = (i + 0.5) / taps：高斯权重 exp(-0.5·SPREAD²·t) 逐项乘常数。
+    // Uniform disk sampling, t = (i + 0.5) / taps: Gaussian weight exp(-0.5·SPREAD²·t) updated by a constant factor.
     let k = 0.5 * SPREAD * SPREAD;
     let w_step = exp(-k * inv_n);
     var w = exp(-k * 0.5 * inv_n);

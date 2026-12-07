@@ -5,130 +5,130 @@ use super::model::{
     DEFAULT_MIN_SIZE_KB, DEFAULT_SEPARATORS, Language, LyricsAlign, SidebarSection, ThemeColor,
 };
 
-/// 持久化配置。
+/// Persisted configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryConfig {
     pub roots: Vec<String>,
-    /// 旧版的单个分隔符（只读：迁移到 `genre_separators`）。
+    /// Legacy single separator (read-only: migrated to `genre_separators`).
     #[serde(default, skip_serializing)]
     pub genre_separator: Option<String>,
-    /// 流派分隔符（任一出现即切开；空列表为不拆分）。
+    /// Genre separators (split on any match; empty list disables splitting).
     #[serde(default = "default_separators")]
     pub genre_separators: Vec<String>,
-    /// 艺术家分隔符（任一出现即切开；空列表为不拆分）。
+    /// Artist separators (split on any match; empty list disables splitting).
     #[serde(default = "default_artist_separators")]
     pub artist_separators: Vec<String>,
-    /// 监视根目录，文件变化后自动扫描。
+    /// Watch root folders and auto-rescan on file changes.
     #[serde(default)]
     pub watch: bool,
-    /// 界面字体家族（`None`：系统字体）。
+    /// UI font family (`None`: system font).
     #[serde(default)]
     pub font: Option<String>,
-    /// 关闭窗口时的行为。
+    /// Action when closing the window.
     #[serde(default)]
     pub close_action: CloseAction,
-    /// 播放 / 暂停 / 跳转 / 切歌的淡入淡出时长（毫秒；0 关闭）。
+    /// Fade duration for play / pause / seek / track switch (ms; 0 disables).
     #[serde(default = "default_fade_ms")]
     pub fade_ms: u32,
-    /// 队列循环模式（顺序 / 单曲 / 随机）。
+    /// Queue loop mode (list / single / random).
     #[serde(default)]
     pub loop_mode: crate::audio::LoopMode,
-    /// 全屏歌词的对齐方式。
+    /// Fullscreen lyrics alignment.
     #[serde(default)]
     pub lyrics_align: LyricsAlign,
-    /// 界面外观（跟随系统 / 浅色 / 深色）。
+    /// UI appearance (system / light / dark).
     #[serde(default)]
     pub appearance: Appearance,
-    /// 界面语言（跟随系统 / English / 简体中文）。
+    /// UI language (system / English / Simplified Chinese).
     #[serde(default)]
     pub language: Language,
-    /// 主题色（强调色）。
+    /// Theme accent color.
     #[serde(default)]
     pub theme_color: ThemeColor,
-    /// 侧栏下半部当前显示的视图（歌单 / 标签 / 文件夹）。
+    /// Active view in the lower half of the sidebar (playlists / tags / folders).
     #[serde(default)]
     pub sidebar_section: SidebarSection,
-    /// 过滤：短于此时长（秒）的音频不进曲库（0 不过滤）。
+    /// Filter: audio shorter than this (seconds) is excluded from the library (0 = no filter).
     #[serde(default = "default_min_duration_secs")]
     pub min_duration_secs: u32,
-    /// 过滤：小于此大小（KB）的音频不进曲库（0 不过滤）。
+    /// Filter: audio smaller than this (KB) is excluded from the library (0 = no filter).
     #[serde(default = "default_min_size_kb")]
     pub min_size_kb: u32,
-    /// 本地同名 `.lrc` 优先于内嵌歌词。
+    /// Prefer same-name local `.lrc` over embedded lyrics.
     #[serde(default = "default_true")]
     pub prefer_local_lyrics: bool,
-    /// 全局歌词偏移（毫秒，正值 = 歌词提前显示；与每首曲目的手动偏移相加生效）。
+    /// Global lyrics offset (ms; positive = lyrics shown earlier; added to per-track offset).
     #[serde(default)]
     pub global_lyrics_offset_ms: i64,
-    /// 全屏歌词行悬停时显示该行时间戳（占位在行尾，长歌词盖不住）。
+    /// Show timestamp on hover in fullscreen lyrics (reserved at line end so long lines don't overlap).
     #[serde(default = "default_true")]
     pub lyrics_timestamps: bool,
-    /// 全屏歌词非当前行渐进模糊（关闭后仅保留上下边缘淡出）。
+    /// Progressive blur on non-current lines in fullscreen lyrics (when off, only top/bottom edge fade remains).
     #[serde(default = "default_true")]
     pub lyrics_blur: bool,
-    /// 全屏播放页用波形显示播放进度；关闭后改用普通进度条，也不再解码整首算波形。
+    /// Show waveform progress on the fullscreen player; when off, uses a plain progress bar and skips full-track waveform decoding.
     #[serde(default = "default_true")]
     pub waveform_progress: bool,
-    /// 本地同名图片（jpg / jpeg / png / webp）优先于内嵌封面。
+    /// Prefer same-name local image (jpg / jpeg / png / webp) over embedded cover.
     #[serde(default = "default_true")]
     pub prefer_local_covers: bool,
-    /// 列表里显示封面；关掉后行 / 网格 / 队列都只画占位图（省解码内存）。
+    /// Show covers in lists; when off, rows / grids / queue render placeholders only (saves decode memory).
     #[serde(default = "default_true")]
     pub show_covers: bool,
-    /// 「删除文件」不经过回收站、直接删除（不可恢复）。
+    /// Delete files permanently instead of moving to Recycle Bin / Trash (irreversible).
     #[serde(default)]
     pub delete_permanently: bool,
-    /// 输出设备变化（拔耳机、切默认设备）时暂停播放。
+    /// Pause playback when output device changes (e.g. unplugging headphones or switching default device).
     #[serde(default = "default_true")]
     pub pause_on_device_change: bool,
-    /// 启动时自动检查更新（「关于」页可关）。
+    /// Automatically check for updates on startup (can be disabled on the About page).
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
-    /// 自定义更新地址（完整 GitHub 镜像前缀，不带末尾 `/`，后接 `/<user>/<repo>/...`；`None` = 官方 GitHub）。
+    /// Custom update mirror URL (full GitHub mirror prefix without trailing `/`, followed by `/<user>/<repo>/...`; `None` = official GitHub).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_mirror: Option<String>,
-    /// 应用更新的网络代理设置（系统代理 / 自定义 / 直连；只用于更新检查与下载）。
+    /// Network proxy settings for app updates (system / custom / direct; used only for update checks and downloads).
     #[serde(default)]
     pub proxy: crate::net::ProxyConfig,
-    /// 播放统计：听过整首的该百分比算一次播放（0 = 不用此条件）。
+    /// Play stats: percentage of track listened to count as one play (0 = condition disabled).
     #[serde(default = "default_stats_min_percent")]
     pub stats_min_percent: u32,
-    /// 播放统计：实际播出该秒数算一次播放（0 = 不用此条件）。
+    /// Play stats: actual playback seconds to count as one play (0 = condition disabled).
     #[serde(default = "default_stats_min_secs")]
     pub stats_min_secs: u32,
-    /// ReplayGain 音量标准化（模式 / 预放大 / 无标签增益 / 防削波）。
+    /// ReplayGain volume normalization (mode / preamp / fallback gain / clip protection).
     #[serde(default)]
     pub replaygain: crate::audio::ReplayGainConfig,
-    /// 均衡器（开关 / 前级 / 10 段增益）。
+    /// Equalizer (enabled / preamp / 10-band gains).
     #[serde(default)]
     pub eq: crate::audio::EqConfig,
-    /// 重新打开时恢复上次的窗口大小与位置。
+    /// Restore previous window size and position on reopen.
     #[serde(default = "default_true")]
     pub remember_frame: bool,
-    /// 上次窗口的常规位置与大小（NSH 的 `WindowPlacement`：模式 + 常规
-    /// 边界，点；恢复时经 `WindowRef::set_placement` 按现有显示器校正）。
-    /// 旧版的 `window_frame` 字段读取时忽略。
+    /// Previous normal window position and size (NSH `WindowPlacement`: mode + normal
+    /// bounds in points; validated against current monitors on restore via `WindowRef::set_placement`).
+    /// Legacy `window_frame` field is ignored when reading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_placement: Option<nsh_core::desktop::WindowPlacement>,
-    /// 快捷键覆盖：动作 id → 按键文本（`nsh/keymap` 写法，如 `"mod+right"`）；
-    /// 只有与默认不同的条目才落盘，空串表示用户明确解绑（不回默认值）。
+    /// Shortcut overrides: action id -> key text (`nsh/keymap` format, e.g. `"mod+right"`);
+    /// only entries differing from defaults are persisted; empty string means explicitly unbound (does not fall back to default).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keybinds: std::collections::BTreeMap<String, String>,
-    /// 全局快捷键：动作 id → 按键文本；默认全不绑（媒体键由平台接管、
-    /// 不在此列），只有显式绑定的条目才落盘。
+    /// Global shortcuts: action id -> key text; none bound by default (media keys are handled
+    /// by the platform and excluded here); only explicitly bound entries are persisted.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub global_keybinds: std::collections::BTreeMap<String, String>,
-    /// 首次启动的欢迎指南已看过 / 已跳过（旧版文件没有此字段，读作 false；
-    /// 界面侧另有「已有文件夹的老用户不弹」的判断，见 `Store::welcome`）。
+    /// First-launch welcome guide viewed or skipped (absent in legacy files, defaults to false;
+    /// UI also checks "existing users with folders don't see it", see `Store::welcome`).
     #[serde(default)]
     pub welcome_done: bool,
-    /// 「元数据」表格「显示列」选中的列 key；`None` = 默认列（旧版文件没有此字段）。
+    /// Selected column keys in the Metadata table "Visible Columns" menu; `None` = default columns (absent in legacy files).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata_columns: Option<std::collections::BTreeSet<String>>,
-    /// 元数据在线自动匹配的偏好（默认源、写入策略、字段勾选；旧版文件没有此字段）。
+    /// Online metadata auto-match preferences (default source, write policy, checked fields; absent in legacy files).
     #[serde(default)]
     pub match_prefs: super::matcher::MatchPrefs,
-    /// ffmpeg 可执行文件路径（格式转换用）；`None` / 空 = 自动检测（PATH 与常见安装位置）。
+    /// Path to the ffmpeg executable (for format conversion); `None` / empty = auto-detect (PATH and common install locations).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ffmpeg_path: Option<String>,
 }
@@ -216,9 +216,9 @@ fn default_artist_separators() -> Vec<String> {
 }
 
 impl LibraryConfig {
-    /// 迁移旧字段、去空去重。
+    /// Migrate legacy fields, remove empty entries, and deduplicate.
     pub fn normalized(mut self) -> Self {
-        // 旧版文件只有单个 `genre_separator`。
+        // Legacy files only had a single `genre_separator`.
         if let Some(old) = self.genre_separator.take()
             && !old.is_empty()
         {
@@ -235,7 +235,7 @@ impl LibraryConfig {
     }
 }
 
-/// 去空、去重（保持顺序）。分隔符可以为空列表：不拆分。
+/// Remove empty strings and duplicates while preserving order. Empty list disables splitting.
 pub fn clean_separators(list: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for s in list {

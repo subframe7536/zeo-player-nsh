@@ -1,13 +1,14 @@
-//! 应用图标（标题栏 logo）。
+//! App icon (title bar logo).
 
 use nsh_core::element::Image;
 use nsh_core::prelude::*;
 
 use crate::render::percent_encode;
 
-/// 应用图标的 SVG 版：直接用 resources/icon.svg，与应用图标同一份图形。
-/// 源文件根元素声明 1024 见方；把根标签换成带 viewBox 的显示尺寸
-/// （见 `render` 的文件头注释：声明尺寸即光栅化尺寸，按 1024 出图再缩到十几点会糊）。
+/// SVG version of the app icon: uses `resources/icon.svg` directly, sharing the same artwork.
+/// The source root element declares 1024x1024; replace the root tag with a `viewBox` and display size
+/// (see `render` module docs: the declared size is the rasterization size, and rendering at 1024
+/// then downscaling to ~10-20pt looks blurry).
 pub fn logo_uri(size: f32) -> SharedString {
     let svg = include_str!("../../../resources/icon.svg").replacen(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1024\" height=\"1024\" fill=\"none\">",
@@ -17,7 +18,7 @@ pub fn logo_uri(size: f32) -> SharedString {
     format!("data:image/svg+xml,{}", percent_encode(&svg)).into()
 }
 
-/// 应用图标（标题栏）：`size` 点的 logo。
+/// App icon (title bar): logo at `size` points.
 pub fn logo(size: f32) -> Image {
     image(logo_uri(size))
         .size(px(size))

@@ -1,6 +1,5 @@
-// 在线匹配偏好（数据源 / 策略 / 写入字段）的共用控件（原 ui-views-base 的
-// match_prefs.rs）：元数据页「批量自动匹配」弹窗与设置 → 其他 →「在线匹配」用同一套，
-// 改动立即存进 `library.json`。
+// Shared online match preference controls (sources / strategy / write fields), formerly ui-views-base's match_prefs.rs:
+// shared by the Metadata page's "Batch Auto-Match" dialog and Settings -> Other -> "Online Matching"; changes persist immediately to `library.json`.
 import { computed, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Matcher } from "zeo-native";
@@ -32,18 +31,22 @@ export interface MatchPrefs {
   fields: MatchFields;
 }
 
-/** 当前持久化的匹配偏好。 */
+/** Currently persisted match preferences. */
 export const matchPrefs = computed(() => config().match_prefs as unknown as MatchPrefs);
 
-/** 改偏好并落盘。 */
+/** Update preferences and persist to disk. */
 export function updateMatchPrefs(f: (p: MatchPrefs) => MatchPrefs): void {
   setConfig("match_prefs", f(JSON.parse(JSON.stringify(untracked(matchPrefs))) as MatchPrefs));
 }
 
-/** 全部数据源（含智能聚合）。 */
+/** All data sources (including smart aggregation). */
 export const SOURCES = Matcher.sources();
 
-/** 复选框 + 文字。 */
+/** Localized label for a match source (`"smart"` is localized, provider codes are universal). */
+export const sourceLabel = (s: { id: string; label: string }) =>
+  s.id === "smart" ? t("matchPrefs.smart") : s.label;
+
+/** Checkbox + label. */
 function CheckRow(props: { label: string; checked: boolean; onChange: (v: boolean) => void; style?: object }) {
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: 6 }, props.style ?? null]}>
@@ -53,7 +56,7 @@ function CheckRow(props: { label: string; checked: boolean; onChange: (v: boolea
   );
 }
 
-/** 数据源：各平台一个复选框（勾选顺序即瀑布回退的优先级）。 */
+/** Sources: one checkbox per provider (checked order defines waterfall fallback priority). */
 export function MatchSources(props: { style?: object }) {
   return (
     <View style={[{ flexDirection: "row", flexWrap: "wrap", gap: 12 }, props.style ?? null]}>
@@ -77,7 +80,7 @@ export function MatchSources(props: { style?: object }) {
   );
 }
 
-/** 策略：智能聚合与严格匹配（标准 / 宽松）。 */
+/** Strategy: smart aggregation and strict matching (standard / relaxed). */
 export function MatchStrategy() {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
@@ -109,7 +112,7 @@ const ROW2: ["track" | "disc" | "cover" | "lyrics", keyof MatchFields][] = [
   ["lyrics", "lyrics"],
 ];
 
-/** 写入字段：各字段复选框 + 覆盖 / 侧车选项。 */
+/** Write fields: per-field checkboxes + overwrite / sidecar options. */
 export function MatchWriteFields() {
   const cell = ([labelKey, key]: ["title" | "artist" | "album" | "album_artist" | "year" | "track" | "disc" | "cover" | "lyrics", keyof MatchFields]) => (
     <CheckRow

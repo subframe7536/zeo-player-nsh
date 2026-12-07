@@ -12,7 +12,7 @@ nsh-core.workspace = true
 walkdir = "2"
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 dunce.workspace = true
-# 「删除文件」移到回收站（macOS Finder / Windows 回收站；Linux 走 freedesktop）。
+# Move deleted files to OS trash (macOS Finder / Windows Recycle Bin; Linux freedesktop).
 trash = "5"
 zeo-types.workspace = true
 zeo-db.workspace = true

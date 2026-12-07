@@ -1,6 +1,6 @@
-// 主题色：预设强调色或跟随当前曲目封面的主色调（原 ui-store 的 settings.rs
-// apply_accent / request_accent / drain_dominant）。算好的覆盖色与封面染色经
-// `applyPalette` 写进应用主题。
+// Theme accent color: preset accent or extracted from the current track's cover
+// (formerly ui-store settings.rs `apply_accent` / `request_accent` / `drain_dominant`).
+// Computed overrides and cover tint are applied to the app theme via `applyPalette`.
 import { effect, signal, untracked } from "nsh";
 import { Covers } from "zeo-native";
 import { accentOf, applyPalette, customAccent } from "../ui/theme";
@@ -8,9 +8,9 @@ import type { Adaptive } from "../ui/color";
 import { currentPath } from "./engine";
 import { config } from "./library";
 
-/** 覆盖的强调色（`null`：主题默认黑白）。 */
+/** Override accent color (`null` = theme default monochrome). */
 export const accent = signal<Adaptive | null>(null);
-/** 「跟随封面」时封面的原始主色调（色相、饱和度）；预设色 / 黑白时 `null`。 */
+/** Raw dominant hue & saturation of the cover when following cover; `null` for presets / monochrome. */
 export const tint = signal<[number, number] | null>(null);
 
 const PRESETS: Record<string, number> = {
@@ -21,7 +21,7 @@ const PRESETS: Record<string, number> = {
   purple: 0x9333ea,
 };
 
-/** 预设强调色（`neutral` / `cover` 为 `null`）。 */
+/** Preset accent color (`null` for `neutral` / `cover`). */
 export function presetAccent(color: string): Adaptive | null {
   if (color === "neutral" || color === "cover") return null;
   const value = PRESETS[color] ?? (color.startsWith("#") ? parseInt(color.slice(1), 16) : NaN);
@@ -38,8 +38,9 @@ function setHue(hue: { hue: number; saturation: number } | null): void {
   }
 }
 
-/** 跟随封面：取当前曲目的主色调（扫描时已写进数据库，同步读）；库里没有就让
- * 封面工作线程补算，结果经 `onHue` 回来。没有曲目时回主题色。 */
+/** Follow cover: read the current track's dominant hue (written to DB during scan,
+ * read synchronously); if missing, ask the cover worker pool to compute it and
+ * deliver via `onHue`. Falls back to theme default when no track is playing. */
 function requestAccent(path: string | null): void {
   if (path == null) {
     setHue(null);

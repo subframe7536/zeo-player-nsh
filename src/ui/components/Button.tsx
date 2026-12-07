@@ -1,32 +1,32 @@
-// 按钮：nsh/base 的 `Button`（按压、禁用、选中、无障碍角色）加上 shadcn/ui
-// Button 的变体与尺寸（高度、内边距、间距、圆角、字号同 shadcn）。颜色取
-// 自主题（`theme.json`），浅色 / 深色自动切换。
+// Buttons: nsh/base `Button` (press, disabled, selected, accessibility role) styled
+// with shadcn/ui Button variants and sizes (matching height, padding, gap, radius,
+// font size). Colors come from theme (`theme.json`), switching with light/dark mode.
 //
-// 阴影预设、聚焦环（ring）与颜色过渡没有对应的 style 键，用与 Rust 方法
-// 同义的 Tailwind 类（`shadow-xs`、`focus-visible:ring-3`、`transition-colors
-// duration-150`）：两者落到同一套原生样式部件上。
+// Shadow presets, focus rings, and color transitions have no style keys, so
+// equivalent Tailwind classes (`shadow-xs`, `focus-visible:ring-3`,
+// `transition-colors duration-150`) are used on the same native widget.
 import { split, Text, token, type ViewStyle } from "nsh";
 import { Button as BaseButton, Tooltip, type ButtonProps } from "nsh/base";
 import { Icon, type IconName } from "../icons/Icon";
 import { alpha, bg, hover, primary, primaryFg, whiteA } from "../theme";
 
-/** shadcn 的 `rounded-md`（`--radius` 0.625rem 减 2 px）。 */
+/** shadcn `rounded-md` (`--radius` 0.625rem minus 2px). */
 export const RADIUS_MD = 8;
 
-/** shadcn 的 `variant`：
- * - `default`：主色底（`bg-primary`）；
- * - `secondary`：次要底色（`bg-secondary`）；
- * - `outline`：描边（`border bg-background shadow-xs`）；
- * - `ghost`：无底色，悬停才有；
- * - `destructive`：危险操作（`bg-destructive text-white`）。 */
+/** shadcn `variant`:
+ * - `default`: primary background (`bg-primary`);
+ * - `secondary`: secondary background (`bg-secondary`);
+ * - `outline`: bordered (`border bg-background shadow-xs`);
+ * - `ghost`: transparent, background on hover;
+ * - `destructive`: destructive action (`bg-destructive text-white`). */
 export type Variant = "default" | "secondary" | "outline" | "ghost" | "destructive";
 
-/** shadcn 的 `size`：
- * - `xs`：`h-6 px-2 gap-1 text-xs`；
- * - `sm`：`h-8 px-3 gap-1.5`；
- * - `default`：`h-9 px-4 gap-2`；
- * - `lg`：`h-10 px-6 gap-2`；
- * - `icon-xs`：`size-6`；`icon-sm`：`size-8`；`icon`：`size-9`；`icon-lg`：`size-10`。 */
+/** shadcn `size`:
+ * - `xs`: `h-6 px-2 gap-1 text-xs`;
+ * - `sm`: `h-8 px-3 gap-1.5`;
+ * - `default`: `h-9 px-4 gap-2`;
+ * - `lg`: `h-10 px-6 gap-2`;
+ * - `icon-xs`: `size-6`; `icon-sm`: `size-8`; `icon`: `size-9`; `icon-lg`: `size-10`. */
 export type Size = "xs" | "sm" | "default" | "lg" | "icon-xs" | "icon-sm" | "icon" | "icon-lg";
 
 function sizeHeight(size: Size): number {
@@ -50,7 +50,7 @@ function isIcon(size: Size): boolean {
   return size === "icon-xs" || size === "icon-sm" || size === "icon" || size === "icon-lg";
 }
 
-/** 图标边长（shadcn 的 `[&_svg]:size-4`，`xs` 为 `size-3`）。 */
+/** Icon side length (shadcn `[&_svg]:size-4`, `size-3` for `xs`). */
 export function glyphSize(size: Size): number {
   return size === "xs" || size === "icon-xs" ? 12 : 16;
 }
@@ -59,7 +59,7 @@ function textSize(size: Size): number {
   return size === "xs" ? 12 : 14;
 }
 
-/** 变体的文字 / 图标颜色（读取即订阅当前外观）。 */
+/** Text / icon color for a variant (reading subscribes to appearance). */
 export function foreground(variant: Variant): string {
   switch (variant) {
     case "default":
@@ -74,13 +74,13 @@ export function foreground(variant: Variant): string {
   }
 }
 
-/** 拼接类名（跳过空值）。 */
+/** Join class names, skipping falsy values. */
 function cx(...parts: (string | null | undefined | false)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** 外壳的类：颜色过渡（`default` / `outline` 300 ms，其余 150 ms）、键盘
- * 聚焦环（`ring-3`，`ring` 色 50%），`outline` 另有 `shadow-xs`。 */
+/** Shell classes: color transition (300ms for `default`/`outline`, 150ms otherwise),
+ * focus ring (`ring-3`, 50% `ring`), plus `shadow-xs` for `outline`. */
 function shellClass(variant: Variant): string {
   const slow = variant === "default" || variant === "outline";
   return cx(
@@ -91,7 +91,7 @@ function shellClass(variant: Variant): string {
   );
 }
 
-/** 外壳的盒体：尺寸、圆角与变体底色（读取 token，随外观变）。 */
+/** Shell box: size, border radius, and variant background (reads tokens, reacts to appearance). */
 function shellStyle(variant: Variant, size: Size): ViewStyle {
   const h = sizeHeight(size);
   const box: ViewStyle = {
@@ -130,7 +130,7 @@ function shellStyle(variant: Variant, size: Size): ViewStyle {
   return box;
 }
 
-/** 变体的悬停底色。 */
+/** Variant hover background. */
 function shellHover(variant: Variant): ViewStyle {
   switch (variant) {
     case "default":
@@ -149,13 +149,13 @@ const ACTIVE: ViewStyle = { opacity: 0.8 };
 const DISABLED: ViewStyle = { opacity: 0.5 };
 
 export interface TipProps {
-  /** 提示文字。 */
+  /** Tooltip text. */
   text: string;
 }
 
-/** 提示气泡（nsh/base `Tooltip`，桌面上悬停 500 ms 后出现在上方）。
- * 外观同 shadcn TooltipContent：`rounded-md bg-foreground px-3 py-1.5
- * text-xs text-background`。普通 View 用 `tooltip={<Tip text="…" />}` 挂上。 */
+/** Tooltip bubble (nsh/base `Tooltip`, appears above after 500ms hover on desktop).
+ * Styled like shadcn TooltipContent: `rounded-md bg-foreground px-3 py-1.5 text-xs
+ * text-background`. Attach to a View via `tooltip={<Tip text="..." />}`. */
 export function Tip(props: TipProps) {
   return (
     <Tooltip
@@ -172,9 +172,9 @@ export function Tip(props: TipProps) {
   );
 }
 
-/** 按钮共有的附加属性。 */
+/** Shared optional tooltip prop for buttons. */
 export interface TipOption {
-  /** 提示文字（Rust 的 `tipped(button, text)`）：给按钮挂 [`Tip`] 提示。 */
+  /** Tooltip text (like Rust `tipped(button, text)`): attaches a [`Tip`]. */
   tip?: string | null;
 }
 
@@ -195,8 +195,8 @@ const SHELL_KEYS = [
   "disabledStyle",
 ] as const;
 
-/** 只有外形的按钮（尺寸、底色、状态样式），内容（children）由调用方给。
- * 其余 `Button` 属性原样传下；`style` / `class` / 状态样式叠在自身之上。 */
+/** Styled button shell (size, background, state styles) with caller-provided children.
+ * Remaining `Button` props pass through; `style` / `class` / state styles layer on top. */
 export function ButtonShell(props: ButtonShellProps) {
   const [own, rest] = split(props, SHELL_KEYS);
   return (
@@ -215,13 +215,13 @@ export function ButtonShell(props: ButtonShellProps) {
 export interface TextButtonProps extends Omit<ButtonProps, "children">, TipOption {
   variant: Variant;
   size: Size;
-  /** 前置图标（可无）。 */
+  /** Optional leading icon. */
   glyph?: IconName | null;
-  /** 文字，也是无障碍标签。 */
+  /** Button text and accessibility label. */
   label: string;
 }
 
-/** 文字按钮，可带前置图标（shadcn 的 `<Button><Icon />文字</Button>`）。 */
+/** Text button with optional leading icon (shadcn `<Button><Icon />Text</Button>`). */
 export function TextButton(props: TextButtonProps) {
   const [own, rest] = split(props, ["glyph", "label"] as const);
   return (
@@ -242,12 +242,12 @@ export function TextButton(props: TextButtonProps) {
 }
 
 export interface OnDarkButtonProps extends ButtonProps, TipOption {
-  /** 边长。 */
+  /** Side length. */
   side: number;
 }
 
-/** 全屏播放页（深色背景上的白色图标）的 ghost 按钮：悬停为白色 8%，
- * 与其它按钮一样是 [`RADIUS_MD`] 圆角的方形；`side` 为边长。 */
+/** Ghost button for the full-screen player (white icons on dark background): 8% white
+ * on hover, square with [`RADIUS_MD`] corners like other buttons; `side` is the length. */
 export function OnDarkButton(props: OnDarkButtonProps) {
   const [own, rest] = split(props, ["side", "tip", "tooltip", "class", "style", "hoverStyle", "activeStyle"] as const);
   return (
@@ -273,13 +273,13 @@ export function OnDarkButton(props: OnDarkButtonProps) {
 }
 
 export interface IconButtonProps extends Omit<ButtonProps, "children">, TipOption {
-  /** 图标（可随状态变）。 */
+  /** Icon name (may vary with state). */
   name: IconName;
-  /** 图标边长：≤ 12 为 `icon-xs`（24），≤ 16 为 `icon-sm`（32），更大为 `icon`（36）。 */
+  /** Icon side length: <= 12 -> `icon-xs` (24), <= 16 -> `icon-sm` (32), larger -> `icon` (36). */
   size: number;
-  /** 无障碍标签。 */
+  /** Accessibility label. */
   label: string;
-  /** 图标颜色（读 token 即随外观变）。 */
+  /** Icon color (reading a token tracks appearance). */
   tint: string;
 }
 
@@ -287,9 +287,9 @@ function iconShape(size: number): Size {
   return size <= 12 ? "icon-xs" : size <= 16 ? "icon-sm" : "icon";
 }
 
-/** 图标按钮（ghost，悬停才有底色）。`size` 是图标边长，按钮按它选
- * shadcn 的尺寸：≤ 12 为 `icon-xs`（24），≤ 16 为 `icon-sm`（32），更大为
- * `icon`（36）。 */
+/** Icon button (ghost, background only on hover). `size` is the icon side length;
+ * button size follows shadcn: <= 12 -> `icon-xs` (24), <= 16 -> `icon-sm` (32),
+ * larger -> `icon` (36). */
 export function IconButton(props: IconButtonProps) {
   const [own, rest] = split(props, ["name", "size", "label", "tint"] as const);
   return (
@@ -304,12 +304,12 @@ export interface PillButtonProps extends Omit<ButtonProps, "children">, TipOptio
   label: string;
 }
 
-/** 主操作按钮（shadcn `default`）：「播放」。 */
+/** Primary action button (shadcn `default`), e.g. "Play". */
 export function PillButton(props: PillButtonProps) {
   return <TextButton variant="default" size="default" {...props} />;
 }
 
-/** 次要按钮（shadcn `outline`）。 */
+/** Secondary action button (shadcn `outline`). */
 export function OutlineButton(props: PillButtonProps) {
   return <TextButton variant="outline" size="default" {...props} />;
 }

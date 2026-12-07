@@ -1,5 +1,6 @@
-// 界面状态与命令（原 crates/ui-store）：视图只从这里取。导入即挂上各模块的
-// 轮询镜像与副作用（播放意图、主题色、托盘、全局快捷键……）。
+// UI state and commands (formerly `crates/ui-store`): views read only from here.
+// Importing attaches polling mirrors and side effects (play intent, accent color,
+// tray, global keybinds, ...).
 import "./accent";
 import "./i18n";
 export * from "./accent";

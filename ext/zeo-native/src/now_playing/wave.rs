@@ -1,6 +1,9 @@
-//! 全屏播放的细波形进度（白名单 Rust 组件 `WaveBars`）：[`zeo_engine::waveform::BARS`]
-//! 根圆头竖条，已播亮、未播暗，播放头所在那根只亮到播放头为止；换曲 / 波形载入时
-//! 竖条从下限高度长到目标。点按 / 拖动由 TSX 的 `Scrub` 包着做，本组件只画。
+//! Thin waveform progress bar for full-screen playback (whitelisted Rust
+//! component `WaveBars`): [`zeo_engine::waveform::BARS`] rounded bars, bright
+//! where played and dim where unplayed, with the bar under the playhead lit up
+//! to the playhead. Bars grow from the floor height when switching tracks or
+//! loading waveforms. Click/drag is handled by TSX's `Scrub` wrapper; this
+//! component only paints.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -10,16 +13,16 @@ use std::time::Instant;
 use nsh_core::canvas::{FillRule, Num, PathOp};
 use nsh_core::prelude::*;
 
-/// 竖条长高补间的时长（秒）。
+/// Duration of the bar grow-in tween (seconds).
 const GROW_SECS: f32 = 0.45;
-/// 波形区的高度。
+/// Height of the waveform area.
 const H: f32 = 26.0;
 
 fn white_a(alpha: f32) -> AdaptiveColor {
     AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(alpha)
 }
 
-/// 排一帧长高补间：`grow` 按 ease-out-cubic 0→1；有更新的波形变化（代次变了）旧补间就停手。
+/// Schedules one frame of the grow-in tween (`grow` eases out cubic 0->1); stops if generation changes.
 fn schedule_grow(grow: Signal<f32>, generation: Rc<Cell<u64>>, my: u64, start: Instant) {
     request_animation_frame(move |now: Instant| {
         let t = (now.duration_since(start).as_secs_f32() / GROW_SECS).min(1.0);
@@ -30,18 +33,18 @@ fn schedule_grow(grow: Signal<f32>, generation: Rc<Cell<u64>>, my: u64, start: I
     });
 }
 
-/// `WaveBars` 的 props。
+/// Props for `WaveBars`.
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct WaveBarsProps {
-    /// 曲目路径（波形由组件自己读：内存 LRU + SQLite 双层缓存）。
+    /// Track path (waveforms are loaded by the component via in-memory LRU + SQLite cache).
     #[prop(default)]
     pub path: Prop<Option<SharedString>>,
-    /// 播放进度（0..1，拖动时为预览）。
+    /// Playback progress (0..1; preview value while scrubbing).
     #[prop(default)]
     pub fraction: Prop<f64>,
 }
 
-/// 细波形进度条。
+/// Thin waveform progress bar.
 #[component]
 pub fn WaveBars(props: WaveBarsProps) -> impl IntoElement {
     let path = props.path;
@@ -80,7 +83,7 @@ pub fn WaveBars(props: WaveBarsProps) -> impl IntoElement {
             schedule_grow(grow, grow_gen.clone(), my, Instant::now());
         }
     });
-    // 播放头横坐标：canvas 里读它的槽位，原生侧逐帧取用（拖动当帧跟上指针）。
+    // Playhead x-coordinate: read in canvas via its slot and sampled per frame on the native side.
     let head = animated_value(0.0);
     effect(move || {
         let w = width.get();
@@ -92,7 +95,7 @@ pub fn WaveBars(props: WaveBarsProps) -> impl IntoElement {
         let mut p = Painter::new();
         let head_n = p.num(&head);
         bars.with(|bars| {
-            // 载入中 / 解不开：全部是归一化的下限。
+            // While loading or on decode failure: all bars at normalized floor.
             let fallback =
                 [zeo_engine::waveform::WaveformOptions::default().min; zeo_engine::waveform::BARS];
             let bars: &[f64] = match bars {
@@ -116,7 +119,7 @@ pub fn WaveBars(props: WaveBarsProps) -> impl IntoElement {
                     size(px(bar), px(bh)),
                 ));
             }
-            // 暗条与亮条各合并为一次路径填充。
+            // Batch dim bars and lit bars into one path fill each.
             if !rects.is_empty() {
                 let mut draw = std::mem::take(&mut p).fill_color(dim).begin_path();
                 for &rect in &rects {

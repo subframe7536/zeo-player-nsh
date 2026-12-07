@@ -8,7 +8,7 @@ use lofty::tag::Tag;
 
 use crate::{MetaInfo, ReplayGain};
 
-/// `-6.54 dB` / `+1.2dB` / `-6.54` → -6.54；解析失败 `None`。
+/// `-6.54 dB` / `+1.2dB` / `-6.54` -> -6.54; `None` if parsing fails.
 pub fn parse_gain(text: &str) -> Option<f32> {
     let lower = text.trim().to_lowercase();
     let digits = lower.strip_suffix("db").unwrap_or(&lower).trim();
@@ -16,15 +16,15 @@ pub fn parse_gain(text: &str) -> Option<f32> {
     (value.is_finite() && (-60.0..=60.0).contains(&value)).then_some(value)
 }
 
-/// `0.988525` → 0.988525；非正数或解析失败 `None`。
+/// `0.988525` -> 0.988525; `None` if non-positive or parsing fails.
 pub fn parse_peak(text: &str) -> Option<f32> {
     let value: f32 = text.trim().parse().ok()?;
     (value.is_finite() && value > 0.0).then_some(value)
 }
 
-/// 标签里的图片。APE 标签（.ape / .wv / .mpc）的封面是 `Cover Art (…)` 二进制
-/// 条目：lofty 转通用 `Tag` 时把它们留在格式专属的余项里、`pictures()` 恒空，
-/// 这里转回 `ApeTag` 按键取出。
+/// Pictures inside a tag. APE tags (.ape / .wv / .mpc) store covers as `Cover Art (…)` binary
+/// items: when lofty converts to a generic `Tag`, it leaves them in format-specific leftovers
+/// and `pictures()` is empty, so convert back to `ApeTag` and read by key.
 pub(crate) fn tag_pictures(tag: &Tag) -> Vec<lofty::picture::Picture> {
     if tag.tag_type() != lofty::tag::TagType::Ape {
         return tag.pictures().to_vec();
@@ -34,7 +34,7 @@ pub(crate) fn tag_pictures(tag: &Tag) -> Vec<lofty::picture::Picture> {
     out
 }
 
-/// `ApeTag` 里按 `APE_PICTURE_TYPES` 键存的图片（正面封面优先）。
+/// Pictures stored in `ApeTag` under `APE_PICTURE_TYPES` keys (front cover first).
 pub(crate) fn ape_pictures(ape: &lofty::ape::ApeTag) -> Vec<lofty::picture::Picture> {
     let mut pictures: Vec<_> = lofty::ape::APE_PICTURE_TYPES
         .iter()
@@ -45,12 +45,12 @@ pub(crate) fn ape_pictures(ape: &lofty::ape::ApeTag) -> Vec<lofty::picture::Pict
             lofty::picture::Picture::from_ape_bytes(key, bytes).ok()
         })
         .collect();
-    // 稳定排序：正面封面排第一，其余保持键序。
+    // Stable sort: front cover first, others preserve key order.
     pictures.sort_by_key(|p| p.pic_type() != lofty::picture::PictureType::CoverFront);
     pictures
 }
 
-/// 先查主标签再查其余标签，取第一个能解析的值。
+/// Check primary tag first, then remaining tags, taking the first parseable value.
 pub(crate) fn rg_from_tagged(tagged: &lofty::file::TaggedFile) -> ReplayGain {
     let find = |key: ItemKey, parse: fn(&str) -> Option<f32>| {
         tagged
@@ -67,7 +67,7 @@ pub(crate) fn rg_from_tagged(tagged: &lofty::file::TaggedFile) -> ReplayGain {
     }
 }
 
-/// 按路径打开 lofty 探测器并基于文件头探测真实格式（兼容 `.ogg` 内封装 Opus 等情况）。
+/// Open a lofty probe by path and guess actual format from file header (handles Opus in `.ogg`, etc.).
 pub(crate) fn open_probe(path: &Path) -> Result<Probe<std::io::BufReader<std::fs::File>>, String> {
     Probe::open(path)
         .map_err(|e| e.to_string())?
@@ -75,7 +75,7 @@ pub(crate) fn open_probe(path: &Path) -> Result<Probe<std::io::BufReader<std::fs
         .map_err(|e| e.to_string())
 }
 
-/// 独立按路径读一次 ReplayGain（引擎对迁移前的老行回退时用）。
+/// Read ReplayGain by path standalone (used when engine falls back for pre-migration rows).
 pub fn read_replaygain(path: &Path) -> ReplayGain {
     if crate::cue::is_virtual(path) {
         return crate::cue::read_meta(path)
@@ -105,7 +105,7 @@ pub(crate) fn first(tag: &Tag, key: ItemKey) -> Option<String> {
     tag.get_string(key).map(|s| s.to_owned())
 }
 
-/// 多键合并去重后用 `; ` 拼接（参考站 tag.artists 拼接方式）。
+/// Merge multiple keys, deduplicate, and join with `; ` (matching reference `tag.artists`).
 pub(crate) fn joined(tag: &Tag, keys: &[ItemKey]) -> Option<String> {
     let mut all: Vec<String> = Vec::new();
     for key in keys {
@@ -126,7 +126,7 @@ pub(crate) fn number(tag: &Tag, key: ItemKey) -> Option<u32> {
     tag.get_string(key)?.trim().parse().ok()
 }
 
-/// 解析 `n/n` 形式的音轨/碟号。
+/// Parse `n/n` track or disc number.
 pub(crate) fn pair(tag: &Tag, key: ItemKey) -> (Option<u32>, Option<u32>) {
     match tag.get_string(key) {
         Some(raw) => {
@@ -157,7 +157,7 @@ pub(crate) fn codec_of(file_type: lofty::file::FileType) -> Option<&'static str>
     })
 }
 
-/// 读取一个音频文件（或 CUE 虚拟曲目）的元数据。
+/// Read metadata for an audio file (or CUE virtual track).
 pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
     if crate::cue::is_virtual(path) {
         return crate::cue::read_meta(path).map(|(m, _)| m);
@@ -181,7 +181,7 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         | lofty::file::FileType::Vorbis
         | lofty::file::FileType::Opus
         | lofty::file::FileType::Aac => Some("Lossy".to_owned()),
-        // M4A 可能是 AAC 也可能是 ALAC：按位深推断（ALAC 有位深，AAC 没有）。
+        // M4A can be AAC or ALAC: infer from bit depth (ALAC has bit depth, AAC does not).
         lofty::file::FileType::Mp4 => {
             if props.bit_depth().is_some() {
                 codec = Some("ALAC".to_owned());
@@ -223,7 +223,7 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         rating: None,
         lyrics: None,
         art_hue: None,
-        // 文件已打开，顺手读（无额外 I/O）。
+        // File is already open, read ReplayGain along with it (no extra I/O).
         replaygain: rg_from_tagged(&tagged),
     };
 
@@ -267,9 +267,9 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
     Ok(info)
 }
 
-/// 按需读取内嵌封面（原始字节 + MIME）。不进缓存：用完即释放。
+/// Read embedded cover on demand (raw bytes + MIME). Not cached: freed immediately after use.
 pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
-    // CUE 虚拟曲目：用整轨音频文件的内嵌封面。
+    // CUE virtual track: use the embedded cover of the backing image audio file.
     let resolved = crate::cue::resolve(path);
     let path = resolved.as_ref().map_or(path, |r| r.audio.as_path());
     let tagged = open_probe(path)
@@ -288,11 +288,11 @@ pub fn read_artwork(path: &Path) -> Option<(Vec<u8>, Option<String>)> {
     ))
 }
 
-/// 按需读取内嵌歌词原文（同 [`read_artwork`]：用完即释放）。歌词不进
-/// 全局元数据缓存 / 数据库——全库常驻歌词文本太占内存，只缓存播放
-/// 位置附近的几首（`engine::Meta::lyrics`）。
+/// Read raw embedded lyrics on demand (like [`read_artwork`]: freed immediately after use).
+/// Lyrics are excluded from the global metadata cache / DB — keeping all lyrics in memory
+/// uses too much RAM, so only tracks near the playback position are cached (`engine::Meta::lyrics`).
 pub fn read_lyrics(path: &Path) -> Option<String> {
-    // 整轨文件的内嵌歌词对不上单轨。
+    // Whole-disc image lyrics do not match individual tracks.
     if crate::cue::is_virtual(path) {
         return None;
     }

@@ -1,52 +1,53 @@
-// 键位文本（`nsh/keymap` 写法，`"mod+shift+k"`）的解析、平台保留键、显示
-// 标签与硬件按键事件的换算。照搬 Rust `nsh_core::keymap`（`Keystroke::
-// parse_with` / `reserved` / `label`）与 `zeo-keybinds` 的
-// `stroke_of_key_event`：TS 侧 `nsh` 只给了 `keymap.label`，没有解析器，
-// 生效表的合法性过滤、捕获候选表都要逐键判断，所以在这里纯函数实现一份。
+// Keystroke text (`nsh/keymap` syntax, `"mod+shift+k"`) parsing, platform-reserved
+// keys, display labels, and hardware key-event conversion. Ported from Rust
+// `nsh_core::keymap` (`Keystroke::parse_with` / `reserved` / `label`) and
+// `zeo-keybinds`'s `stroke_of_key_event`: TS-side `nsh` only exposes `keymap.label`
+// with no parser, and both effective-map validation and the capture lookup table
+// need per-key checks, so this is implemented as pure functions here.
 
-/** 平台（`platform.os` 的取值）。 */
+/** Platform (`platform.os` values). */
 export type OS = "ios" | "android" | "macos" | "windows" | "linux" | "web";
 
-/** 键位的修饰键（Rust `nsh_core::keymap::Modifiers`）。 */
+/** Keystroke modifiers (Rust `nsh_core::keymap::Modifiers`). */
 export interface Modifiers {
-  /** Control。 */
+  /** Control. */
   ctrl: boolean;
-  /** Apple 平台的 Option，其余平台的 Alt。 */
+  /** Option on Apple platforms, Alt elsewhere. */
   alt: boolean;
-  /** Shift。 */
+  /** Shift. */
   shift: boolean;
-  /** Apple 平台的 Command，其余平台的 Win / Super。 */
+  /** Command on Apple platforms, Win / Super elsewhere. */
   cmd: boolean;
-  /** AltGr：只有按键事件会带；键位文本从不写它，也不与它匹配。 */
+  /** AltGr: only present on key events; never written in keystroke text or matched against it. */
   altGraph: boolean;
 }
 
-/** 一个键（按 US 布局）：单个字符 = 不按 Shift 打出的可见 ASCII 字符
- * （`"a"`、`"1"`、`"/"`、`" "` 为空格）；`"f1"`…`"f24"` = 功能键；其余为
- * 命名键（`"enter"`、`"escape"`、`"tab"`、`"backspace"`、`"delete"`、
- * `"insert"`、`"up"`、`"down"`、`"left"`、`"right"`、`"home"`、`"end"`、
- * `"pageup"`、`"pagedown"`）。单字符与多字符写法互不重叠，可直接按值比较。 */
+/** A key (US layout): single character = visible ASCII character typed without Shift
+ * (`"a"`, `"1"`, `"/"`, `" "` for Space); `"f1"`..`"f24"` = function keys; others are
+ * named keys (`"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"delete"`, `"insert"`,
+ * `"up"`, `"down"`, `"left"`, `"right"`, `"home"`, `"end"`, `"pageup"`, `"pagedown"`).
+ * Single-char and multi-char forms never overlap and can be compared by value. */
 export type Key = string;
 
-/** 一个键加修饰键（Rust `nsh_core::keymap::Keystroke`）。 */
+/** A key plus modifiers (Rust `nsh_core::keymap::Keystroke`). */
 export interface Keystroke {
   modifiers: Modifiers;
   key: Key;
 }
 
-/** 没有修饰键。 */
+/** No modifiers held. */
 export function noModifiers(): Modifiers {
   return { ctrl: false, alt: false, shift: false, cmd: false, altGraph: false };
 }
 
-/** 该平台的快捷键是否按 Apple 惯例（`mod` 是 Command、标签用 ⌘）：
- * macOS 与 iOS 是。浏览器里本该看是否跑在 Apple 平台上，TS 侧拿不到，
- * 按否处理（本应用只发桌面端）。 */
+/** Whether this platform follows Apple key conventions (`mod` is Command, label uses ⌘):
+ * true for macOS and iOS. In a browser this would depend on whether the host is Apple,
+ * which TS cannot detect, so it defaults to false (this app only ships on desktop). */
 export function appleKeys(os: OS): boolean {
   return os === "macos" || os === "ios";
 }
 
-/** US 布局下 Shift 打出的字符与打出它的键。 */
+/** Characters typed with Shift on US layout paired with their unshifted key. */
 const SHIFTED: readonly (readonly [string, string])[] = [
   ["~", "`"],
   ["!", "1"],
@@ -71,7 +72,7 @@ const SHIFTED: readonly (readonly [string, string])[] = [
   ["?", "/"],
 ];
 
-/** 命名键（小写写法 → 键）；同一个键的第一个名字是规范写法。 */
+/** Named keys (lowercase alias -> key); the first name for each key is canonical. */
 const NAMED: readonly (readonly [string, Key])[] = [
   ["enter", "enter"],
   ["return", "enter"],
@@ -95,34 +96,34 @@ const NAMED: readonly (readonly [string, Key])[] = [
   ["end", "end"],
   ["pageup", "pageup"],
   ["pagedown", "pagedown"],
-  // 加号键就是打出 `=` 的那个键（US 布局）。
+  // The plus key is the key that types `=` on a US layout.
   ["plus", "="],
   ["minus", "-"],
 ];
 
-/** 可见 ASCII 字符（`!`…`~`，不含空格；Rust `char::is_ascii_graphic`）。 */
+/** Visible ASCII character (`!`..`~`, excluding space; Rust `char::is_ascii_graphic`). */
 function isAsciiGraphic(c: string): boolean {
   const n = c.length === 1 ? c.charCodeAt(0) : -1;
   return n >= 0x21 && n <= 0x7e;
 }
 
-/** ASCII 小写（Rust `to_ascii_lowercase`：只动 A–Z）。 */
+/** ASCII lowercase (Rust `to_ascii_lowercase`: only touches A-Z). */
 function asciiLower(s: string): string {
   return s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
-/** ASCII 大写（Rust `to_ascii_uppercase`：只动 a–z）。 */
+/** ASCII uppercase (Rust `to_ascii_uppercase`: only touches a-z). */
 function asciiUpper(s: string): string {
   return s.replace(/[a-z]/g, (c) => c.toUpperCase());
 }
 
-/** 恰好一个 Unicode 字符时返回它。 */
+/** Returns the string if it is a single Unicode code point. */
 function singleChar(s: string): string | undefined {
   const chars = Array.from(s);
   return chars.length === 1 ? chars[0] : undefined;
 }
 
-/** Rust `u8::from_str`：可带 `+` 号的十进制，0–255。 */
+/** Rust `u8::from_str`: decimal with optional `+`, 0-255. */
 function parseU8(s: string): number | undefined {
   if (!/^\+?[0-9]+$/.test(s)) return undefined;
   const n = Number(s);
@@ -135,7 +136,7 @@ function error(text: string, reason: string): string {
 
 type Parsed = { ok: true; value: Keystroke } | { ok: false; error: string };
 
-/** 修饰键名 → 字段；认不出时为错误原因。 */
+/** Modifier name -> field; returns an error reason if unrecognized. */
 function modifierField(name: string, apple: boolean): keyof Modifiers | { error: string } {
   switch (name) {
     case "ctrl":
@@ -176,7 +177,7 @@ function parseKey(text: string, key: string): { key: Key } | { error: string } {
     let hint = "";
     const dash = key.indexOf("-");
     if (dash >= 0 && typeof modifierField(key.slice(0, dash), false) === "string") {
-      // `mod--` 即 `mod+-`。
+      // `mod--` means `mod+-`.
       const joined = key.endsWith("--")
         ? `${key.slice(0, -2).replaceAll("-", "+")}+-`
         : key.replaceAll("-", "+");
@@ -196,9 +197,9 @@ function parseKey(text: string, key: string): { key: Key } | { error: string } {
   return { key: c };
 }
 
-/** 解析键位文本：修饰键与键以 `+` 相连（`"mod+shift+k"`、`"mod+-"`），大小写
- * 不限（大写字母是同一个键，不是 Shift）。`apple`：`mod` 是否为 Command
- * （[`appleKeys`]），否则为 Control。返回解析结果或错误原因。 */
+/** Parse keystroke text: modifiers and key joined with `+` (`"mod+shift+k"`, `"mod+-"`),
+ * case-insensitive (uppercase letters denote the same key, not Shift). `apple`: whether
+ * `mod` means Command ([`appleKeys`]), otherwise Control. Returns parsed result or error. */
 export function parseKeystrokeResult(text: string, apple: boolean): Parsed {
   if (text === "") return { ok: false, error: error(text, "empty") };
   if (/\p{White_Space}/u.test(text)) {
@@ -237,14 +238,14 @@ export function parseKeystrokeResult(text: string, apple: boolean): Parsed {
   return { ok: true, value: { modifiers, key: key.key } };
 }
 
-/** 解析键位文本（同 [`parseKeystrokeResult`]）；不合法时为 `null`。 */
+/** Parse keystroke text (same as [`parseKeystrokeResult`]); returns `null` if invalid. */
 export function parseKeystroke(text: string, apple: boolean): Keystroke | null {
   const r = parseKeystrokeResult(text, apple);
   return r.ok ? r.value : null;
 }
 
-/** 平台自己留着的键位（退出、隐藏、最小化、全屏）的原因；不是保留键为
- * `null`。这类键位绑不上（`keymap.bind` 会抛错）。 */
+/** Reason a keystroke is reserved by the platform (quit, hide, minimize, fullscreen),
+ * or `null` if not reserved. Reserved keystrokes cannot be bound (`keymap.bind` throws). */
 export function reservedReason(k: Keystroke, os: OS): string | null {
   const m = k.modifiers;
   const only = (ctrl: boolean, alt: boolean, cmd: boolean) =>
@@ -265,18 +266,18 @@ export function reservedReason(k: Keystroke, os: OS): string | null {
       if (k.key === "f4" && only(false, true, false)) return "it closes the window";
       if (k.key === "f11" && isPlain(m)) return "it toggles full screen";
       return null;
-    // 浏览器自己留着的键页面根本收不到。
+    // Browser-reserved keys never reach the page at all.
     case "web":
       return null;
   }
 }
 
-/** 没有任何修饰键（含 AltGr）。 */
+/** No modifiers held (including AltGr). */
 export function isPlain(m: Modifiers): boolean {
   return !m.ctrl && !m.alt && !m.shift && !m.cmd && !m.altGraph;
 }
 
-/** 两个键位相同（修饰键含 AltGr 逐一相等、键相同）。 */
+/** Two keystrokes are equal (all modifiers including AltGr and the key match). */
 export function sameKeystroke(a: Keystroke, b: Keystroke): boolean {
   const x = a.modifiers;
   const y = b.modifiers;
@@ -290,7 +291,7 @@ export function sameKeystroke(a: Keystroke, b: Keystroke): boolean {
   );
 }
 
-/** 规范文本：`ctrl+alt+shift+cmd+<键>`（Rust `Display for Keystroke`）。 */
+/** Canonical text: `ctrl+alt+shift+cmd+<key>` (Rust `Display for Keystroke`). */
 export function keystrokeText(k: Keystroke): string {
   const m = k.modifiers;
   let s = "";
@@ -301,15 +302,15 @@ export function keystrokeText(k: Keystroke): string {
   return s + (k.key === " " ? "space" : k.key);
 }
 
-/** 用作表键的唯一写法：规范文本，带 AltGr 时加 `altgraph+` 前缀（与 Rust
- * 的 `Hash` / `Eq` 一致：AltGr 不同即不同键位，查不到候选表）。 */
+/** Unique map key: canonical text prefixed with `altgraph+` when AltGr is held
+ * (matches Rust `Hash` / `Eq`: differing AltGr means a different keystroke and misses
+ * the candidate table). */
 export function keystrokeId(k: Keystroke): string {
   return (k.modifiers.altGraph ? "altgraph+" : "") + keystrokeText(k);
 }
 
-/** 菜单与提示里显示的键位：Apple 惯例为 `⌃⌥⇧⌘K`，其余为
- * `Ctrl+Alt+Shift+K`（Command 修饰键在 Windows 上写 `Win`、浏览器里
- * `Meta`、其余 `Super`）。 */
+/** Keystroke label shown in menus and tooltips: `⌃⌥⇧⌘K` on Apple, `Ctrl+Alt+Shift+K`
+ * elsewhere (Command renders as `Win` on Windows, `Meta` in browsers, `Super` elsewhere). */
 export function keystrokeLabel(k: Keystroke, os: OS, apple: boolean): string {
   const m = k.modifiers;
   let s = "";
@@ -362,15 +363,15 @@ export function keystrokeLabel(k: Keystroke, os: OS, apple: boolean): string {
   return s + asciiUpper(k.key);
 }
 
-// --- 硬件按键事件 ---------------------------------------------------------------
+// --- Hardware key events --------------------------------------------------------
 
-/** `onKeyDown` 的事件里用到的字段（NSH `KeyEvent`，结构兼容）。 */
+/** Fields used from `onKeyDown` events (structurally compatible with NSH `KeyEvent`). */
 export interface KeyEventLike {
-  /** 逻辑键：命名键为 DOM 写法（`"Enter"`、`"ArrowLeft"`），否则为键打出的字符。 */
+  /** Logical key: DOM spelling for named keys (`"Enter"`, `"ArrowLeft"`), otherwise the typed char. */
   key: string;
-  /** 物理键，DOM `KeyboardEvent.code` 写法（`"KeyA"`）；没有时为 `""`。 */
+  /** Physical key in DOM `KeyboardEvent.code` form (`"KeyA"`), or `""` if absent. */
   code: string;
-  /** 按住的修饰键：`platform` 是 Apple 平台的 Command / 其余平台的 Win。 */
+  /** Held modifiers: `platform` is Command on Apple / Win elsewhere. */
   modifiers: {
     control: boolean;
     alt: boolean;
@@ -380,11 +381,11 @@ export interface KeyEventLike {
   };
 }
 
-/** 硬件按键事件（NSH `onKeyDown` 的 `KeyEvent`）对应的键位：先按物理
- * 键 `code`（DOM 写法，`KeyA` / `Digit1` / `ArrowLeft`——不随键盘布局与
- * Option 组合字符变），没有 `code`（合成输入、无头测试）再按逻辑键
- * `key`，Shift 打出的字符还原成未按 Shift 的那个键（`"A"` → `a`，`"!"` →
- * `1`）。单按修饰键与认不出的键返回 `null`。 */
+/** Convert a hardware key event (NSH `onKeyDown` `KeyEvent`) to a keystroke: prefers
+ * physical `code` (DOM `KeyA` / `Digit1` / `ArrowLeft`, invariant across keyboard layouts
+ * and Option-composed chars); falls back to logical `key` when `code` is absent (synthetic
+ * input, headless tests), unshifting shifted chars (`"A"` -> `a`, `"!"` -> `1`).
+ * Returns `null` for bare modifiers and unrecognized keys. */
 export function strokeOfKeyEvent(e: KeyEventLike): Keystroke | null {
   const key = keyOfCode(e.code) ?? keyOfName(e.key);
   if (key === undefined) return null;
@@ -421,7 +422,7 @@ function keyOfCode(code: string): Key | undefined {
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (Object.hasOwn(PUNCT_CODES, code)) return PUNCT_CODES[code];
   if (code === "NumpadEnter") return "enter";
-  // 其余命名键的 code 与 key 同名（`Enter` / `ArrowLeft` / `F5`）。
+  // Other named keys have matching code and key (`Enter` / `ArrowLeft` / `F5`).
   if (code !== "" && !code.startsWith("Numpad")) return namedKey(code);
   return undefined;
 }
@@ -449,7 +450,7 @@ const DOM_NAMED: Readonly<Record<string, Key>> = {
   PageDown: "pagedown",
 };
 
-/** DOM 写法的命名键。 */
+/** Named key in DOM spelling. */
 function namedKey(name: string): Key | undefined {
   if (Object.hasOwn(DOM_NAMED, name)) return DOM_NAMED[name];
   if (!name.startsWith("F")) return undefined;
@@ -457,7 +458,7 @@ function namedKey(name: string): Key | undefined {
   return n !== undefined && n >= 1 && n <= 24 ? `f${n}` : undefined;
 }
 
-/** US 布局下 Shift 打出 `c` 的那个键（未按 Shift 时的字符）。 */
+/** Key that types `c` with Shift on US layout (the unshifted character). */
 function unshifted(c: string): string {
   return SHIFTED.find(([s]) => s === c)?.[1] ?? asciiLower(c);
 }

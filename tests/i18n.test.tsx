@@ -1,10 +1,10 @@
-// 界面语言切换端到端测试：在设置 → 外观中切换为 English，确认侧栏与设置页
-// 实时更新为英文，再切回简体中文。
+// End-to-end UI language switching test: switch to English in Settings -> Appearance,
+// verify sidebar and settings page update live to English, then switch back to Simplified Chinese.
 import { expect, test } from "nsh/test";
 import { Library, TestKit } from "zeo-native";
 import { start, withPlayLock } from "./support";
 
-test("在设置 → 外观切换语言后界面实时响应", () =>
+test("Switching language in Settings -> Appearance updates UI live", () =>
   withPlayLock(async () => {
     const app = await start();
     expect(app.texts()).toContain("首页");
@@ -15,7 +15,7 @@ test("在设置 → 外观切换语言后界面实时响应", () =>
       await app.press("外观 >> nth=0");
       await app.waitFor("语言");
 
-      // 打开语言下拉框并选择 English
+      // Open language dropdown and select English
       await app.press("简体中文");
       await app.waitFor("English");
       await app.press("English");
@@ -26,7 +26,7 @@ test("在设置 → 外观切换语言后界面实时响应", () =>
       expect(app.texts()).toContain("Language");
       expect(JSON.parse(TestKit.config()).language).toBe("en");
 
-      // 切回简体中文
+      // Switch back to Simplified Chinese
       await app.press("English");
       await app.waitFor("简体中文");
       await app.press("简体中文");

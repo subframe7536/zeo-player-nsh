@@ -1,6 +1,7 @@
-//! 「元数据」页的批量工具（原 ui-view-metadata 的 panel 逻辑部分）：批量修改的
-//! 三态改动、乱码修复、模板重命名与单首改名、技术参数、文件选择。界面在
-//! `src/views/metadata/`；值一律取曲库索引条目（写回后 `refresh_paths` 换新）。
+//! Batch tools for the Metadata page: tri-state batch editing, mojibake
+//! encoding fix, template/single-track renaming, technical info, and file
+//! pickers. UI lives in `src/views/metadata/`; values read from the library
+//! index (refreshed via `refresh_paths` after writes).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use crate::library::index;
 use crate::meta_table::entry_field_of;
 use crate::tags::{BatchSaved, save_batch};
 
-/// 乱码修复覆盖的文本字段（值取自曲库索引）。
+/// Text fields covered by mojibake fix (values read from the library index).
 const ENCODING_FIELDS: [TagField; 10] = [
     TagField::Title,
     TagField::Artist,
@@ -35,10 +36,10 @@ const ENCODING_FIELDS: [TagField; 10] = [
     TagField::Copyright,
 ];
 
-/// 乱码修复里要读文件才有完整文本的字段（`Edit::Redecode`）。
+/// Fields that must be read from disk for full text during mojibake fix (`Edit::Redecode`).
 const ENCODING_FILE_FIELDS: [TagField; 2] = [TagField::Lyrics, TagField::Comment];
 
-/// 模板占位符能取到的标签字段。
+/// Tag fields available as rename template placeholders.
 const TEMPLATE_FIELDS: [TagField; 14] = [
     TagField::Title,
     TagField::Artist,
@@ -56,13 +57,17 @@ const TEMPLATE_FIELDS: [TagField; 14] = [
     TagField::Publisher,
 ];
 
-/// 预览里的一行（`bad` = 红字）。
+/// A single preview line (`bad` = red text).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct PreviewLine {
-    /// 文字。
+    /// Line text (used when `kind` is `None`).
     pub text: String,
-    /// 报错 / 冲突（红字）。
+    /// Error / conflict (red text).
     pub bad: bool,
+    /// Optional localization key (`"more"`, `"unchanged"`, `"encoding_diff"`, `"rename_err"`, `"rename_conflict"`, `"export_original"`, `"convert_same"`).
+    pub kind: Option<String>,
+    /// Arguments for `kind`.
+    pub args: Vec<String>,
 }
 
 impl PreviewLine {
@@ -70,13 +75,32 @@ impl PreviewLine {
         Self {
             text: text.into(),
             bad: false,
+            kind: None,
+            args: Vec::new(),
         }
     }
-    fn bad(text: impl Into<String>) -> Self {
+    fn kind_ok(kind: &str, args: Vec<String>) -> Self {
         Self {
-            text: text.into(),
-            bad: true,
+            text: String::new(),
+            bad: false,
+            kind: Some(kind.to_owned()),
+            args,
         }
+    }
+    fn kind_bad(kind: &str, args: Vec<String>) -> Self {
+        Self {
+            text: String::new(),
+            bad: true,
+            kind: Some(kind.to_owned()),
+            args,
+        }
+    }
+}
+
+fn rename_err_token(e: &rename::RenameError) -> String {
+    match e.code() {
+        (code, Some(arg)) => format!("rename_err:{code}:{arg}"),
+        (code, None) => format!("rename_err:{code}"),
     }
 }
 
@@ -94,19 +118,15 @@ fn file_name(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// 给预览行数追加「… 共 N 首」（只看了样本时的说明）。
+/// Appends "... N tracks total" when only a sample was previewed.
 fn more_note(mut lines: Vec<PreviewLine>, total: usize, seen: usize) -> Vec<PreviewLine> {
     if !lines.is_empty() && total > seen {
-        lines.push(PreviewLine::ok(if zeo_types::prefs::is_zh() {
-            format!("… 共 {total} 首")
-        } else {
-            format!("… {total} tracks total")
-        }));
+        lines.push(PreviewLine::kind_ok("more", vec![total.to_string()]));
     }
     lines
 }
 
-/// 预览里的一行文字：多行文本只取第一条非空行、截到 30 字。
+/// Single-line preview: first non-empty line, truncated to 30 chars.
 fn one_line(text: &str) -> String {
     let line = text
         .lines()
@@ -121,9 +141,9 @@ fn one_line(text: &str) -> String {
     }
 }
 
-// --- 批量修改 -------------------------------------------------------------------
+// --- Batch edit -----------------------------------------------------------------
 
-/// 字段修改模式。
+/// Field edit mode.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Tri {
@@ -133,7 +153,7 @@ pub(crate) enum Tri {
     Clear,
 }
 
-/// 三态字段（标题、艺术家、专辑、流派、年份、碟号、作曲、发行商等）。
+/// Tri-state fields (title, artist, album, genre, year, disc, composer, publisher, etc.).
 pub(crate) const TRI_FIELDS: &[TagField] = &[
     TagField::Title,
     TagField::Artist,
@@ -153,7 +173,7 @@ pub(crate) const TRI_FIELDS: &[TagField] = &[
     TagField::Rating,
 ];
 
-/// 批量封面改动。
+/// Batch cover edit mode.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) enum CoverMode {
     #[default]
@@ -172,8 +192,9 @@ fn put_edit(fields: &mut Vec<(TagField, Edit)>, field: TagField, edit: Edit) {
     }
 }
 
-/// 批量改动 → 每首一份 `TagEdits`（纯函数）：三态按字段展开，乱码修复在其后覆盖
-/// 同名字段（三态已定值的字段不做乱码修复）；全空的跳过。
+/// Converts batch edits into per-track `TagEdits` (pure): expands tri-state
+/// modes per field, then applies mojibake fix on untouched fields (fields set
+/// by tri-state are not redecoded); skips tracks with no edits.
 pub(crate) fn batch_edits(
     paths: &[String],
     modes: &HashMap<TagField, Tri>,
@@ -237,8 +258,8 @@ pub(crate) fn batch_edits(
         .collect()
 }
 
-/// 批量修改的草稿（JSON）：`modes` / `values` 以字段 id 为键，`cover` 为
-/// `"keep"` / `"remove"` / 图片路径。
+/// Batch edit draft (JSON): `modes` / `values` keyed by field id; `cover` is
+/// `"keep"` / `"remove"` / image path.
 #[derive(Debug, Default, Deserialize)]
 struct BatchDraftJs {
     #[serde(default)]
@@ -249,27 +270,38 @@ struct BatchDraftJs {
     cover: Option<String>,
 }
 
-/// 三态行的初始信息。
+/// Initial info for a tri-state row.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TriInfo {
-    /// 输入框占位：全部同值显示它，否则「多个值」。
-    pub placeholder: String,
-    /// 所选曲目在该字段上去重的非空已有值（保持所选顺序）。
+    /// Input placeholder: shared value if all tracks match, otherwise `None`.
+    pub placeholder: Option<String>,
+    /// Deduplicated non-empty existing values across selected tracks (in selection order).
     pub existing: Vec<String>,
 }
 
-/// 失败清单缩成一句（最多 3 条）。
+/// Condenses a failure list into one line (up to 3 entries).
 fn brief(failures: &[String]) -> String {
     failures
         .iter()
         .take(3)
         .map(String::as_str)
         .collect::<Vec<_>>()
-        .join("；")
+        .join("; ")
 }
 
-/// 写回结果的报错说明（全部成功为 `null`）。
-fn failure_note(saved: &BatchSaved) -> Option<String> {
+/// Structured failure summary for a batch write.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct BatchFailureJs {
+    /// True when no tracks needed changes (e.g. no mojibake detected).
+    pub empty: bool,
+    /// Number of failed tracks.
+    pub count: u32,
+    /// Up to 3 `"name: error"` lines.
+    pub lines: Vec<String>,
+}
+
+/// Error summary for a batch write (`null` if all succeeded).
+fn failure_note(saved: &BatchSaved) -> Option<BatchFailureJs> {
     if saved.errors.is_empty() {
         return None;
     }
@@ -277,23 +309,45 @@ fn failure_note(saved: &BatchSaved) -> Option<String> {
         .failed
         .iter()
         .zip(&saved.errors)
-        .map(|(p, e)| {
-            let seg = crate::folders::last_segment(p);
-            if zeo_types::prefs::is_zh() {
-                format!("{seg}：{e}")
-            } else {
-                format!("{seg}: {e}")
-            }
-        })
+        .take(3)
+        .map(|(p, e)| format!("{}: {e}", crate::folders::last_segment(p)))
         .collect();
-    Some(if zeo_types::prefs::is_zh() {
-        format!("{} 首失败：{}", saved.errors.len(), brief(&lines))
-    } else {
-        format!("{} failed: {}", saved.errors.len(), brief(&lines))
+    Some(BatchFailureJs {
+        empty: false,
+        count: saved.errors.len() as u32,
+        lines,
     })
 }
 
-// --- 改名 -----------------------------------------------------------------------
+/// Result of FFmpeg detection in Settings -> Other.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct FfmpegFoundJs {
+    /// Whether the user's configured override path was used.
+    pub overridden: bool,
+    /// Detected FFmpeg version string.
+    pub version: String,
+    /// Resolved executable path.
+    pub path: String,
+}
+
+/// Result of an export run.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ExportResultJs {
+    /// True for lyrics export, false for cover export.
+    pub lyrics: bool,
+    /// Exported file count.
+    pub written: u32,
+    /// Skipped existing file count.
+    pub skipped: u32,
+    /// Tracks without embedded lyrics/cover.
+    pub no_data: u32,
+    /// Failure messages (up to 2 shown in summary).
+    pub failed: Vec<String>,
+    /// Validation/parse error token, if any.
+    pub error: Option<String>,
+}
+
+// --- Renaming -------------------------------------------------------------------
 
 fn effective_fields(path: &str) -> HashMap<TagField, String> {
     TEMPLATE_FIELDS
@@ -302,44 +356,35 @@ fn effective_fields(path: &str) -> HashMap<TagField, String> {
         .collect()
 }
 
-/// 改名计划：真要改名的，与跳过的原因。
+/// Rename plan: tracks to rename and skip reasons.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct RenamePlan {
     renames: Vec<rename::Planned>,
     skipped: Vec<String>,
 }
 
+/// Grouped skip reason and track count.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct SkipReasonJs {
+    /// Error/reason token (e.g. `"rename_err:fileExists"`).
+    pub reason: String,
+    /// Track count skipped for this reason.
+    pub count: u32,
+}
+
 impl RenamePlan {
-    fn skipped_summary(&self) -> Option<String> {
-        if self.skipped.is_empty() {
-            return None;
-        }
-        let mut groups: Vec<(&str, usize)> = Vec::new();
+    fn skipped_reasons(&self) -> Vec<SkipReasonJs> {
+        let mut groups: Vec<SkipReasonJs> = Vec::new();
         for why in &self.skipped {
-            match groups.iter_mut().find(|(w, _)| *w == why.as_str()) {
-                Some((_, n)) => *n += 1,
-                None => groups.push((why.as_str(), 1)),
+            match groups.iter_mut().find(|g| &g.reason == why) {
+                Some(g) => g.count += 1,
+                None => groups.push(SkipReasonJs {
+                    reason: why.clone(),
+                    count: 1,
+                }),
             }
         }
-        let parts: Vec<String> = groups
-            .iter()
-            .map(|(why, n)| {
-                if zeo_types::prefs::is_zh() {
-                    format!("{why} {n} 首")
-                } else {
-                    format!("{why} ({n})")
-                }
-            })
-            .collect();
-        Some(if zeo_types::prefs::is_zh() {
-            format!("将跳过 {} 首：{}", self.skipped.len(), parts.join("；"))
-        } else {
-            format!(
-                "Will skip {} tracks: {}",
-                self.skipped.len(),
-                parts.join("; ")
-            )
-        })
+        groups
     }
 }
 
@@ -350,50 +395,54 @@ fn plan_renames(
     if tpl.trim().is_empty() {
         return Ok(RenamePlan::default());
     }
-    let template = rename::Template::parse(tpl)?;
+    let template = rename::Template::parse(tpl).map_err(|e| rename_err_token(&e))?;
     let mut plan = RenamePlan::default();
     for p in rename::plan(inputs, &template) {
         match &p.status {
             Status::Ok => plan.renames.push(p),
             Status::Unchanged => {}
-            Status::Conflict(why) | Status::Invalid(why) => plan.skipped.push(why.clone()),
+            Status::Conflict(why) | Status::Invalid(why) => {
+                plan.skipped.push(rename_err_token(why));
+            }
         }
     }
     Ok(plan)
 }
 
-/// 改名后修引用：曲库索引与歌单。
+/// Updates library index and playlist references after a rename.
 fn move_refs(src: &str, dest: &str) {
     library_store().move_path(src, dest);
     zeo_db::playlists_move_path(src, dest);
 }
 
-/// 模板改名的计划摘要。
+/// Summary of a template rename plan.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct RenameSummary {
-    /// 真要改名的首数。
+    /// Number of tracks to rename.
     pub count: u32,
-    /// 跳过的说明。
-    pub skipped: Option<String>,
-    /// 模板报错。
+    /// Total number of skipped tracks.
+    pub skipped_total: u32,
+    /// Grouped skip reasons.
+    pub skipped_reasons: Vec<SkipReasonJs>,
+    /// Template parse error token.
     pub error: Option<String>,
 }
 
-/// 改名的执行结果。
+/// Result of executing a rename.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct RenameResult {
-    /// 失败原因。
+    /// Failure messages.
     pub failures: Vec<String>,
-    /// 已移走的 `[旧, 新]` 路径（音频本身）。
+    /// Moved `[old, new]` audio file paths.
     pub moved: Vec<Vec<String>>,
 }
 
-/// 单首改名的预检。
+/// Pre-check result for single-track rename.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct NameCheck {
-    /// `"ok"` / `"unchanged"` / `"error"`。
+    /// `"ok"` / `"unchanged"` / `"error"`.
     pub status: String,
-    /// 报错。
+    /// Error message.
     pub message: Option<String>,
 }
 
@@ -409,21 +458,21 @@ fn check_of(p: &rename::Planned) -> NameCheck {
         },
         Status::Invalid(m) | Status::Conflict(m) => NameCheck {
             status: "error".into(),
-            message: Some(m.clone()),
+            message: Some(rename_err_token(m)),
         },
     }
 }
 
-/// 技术参数的一行。
+/// A single row of technical metadata.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TechLine {
-    /// 标签。
-    pub label: String,
-    /// 值。
+    /// Localization key (`"quality"`, `"codec"`, `"sampleRate"`, etc.).
+    pub key: String,
+    /// Value.
     pub value: String,
 }
 
-/// 品质：Lossless + 高采样 → Hi-Res；Lossless → SQ；Lossy ≥320 → HQ；其余回落编码名。
+/// Quality label: Lossless + high-res -> Hi-Res; Lossless -> SQ; Lossy >= 320 -> HQ; otherwise codec name.
 fn quality_label(m: &zeo_metadata::MetaInfo) -> String {
     match m.quality.as_deref() {
         Some("Lossless")
@@ -450,9 +499,9 @@ fn format_time(secs: f64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-// --- 导出与转换 -------------------------------------------------------------------
+// --- Export & conversion --------------------------------------------------------
 
-/// 导出弹窗的选项（JSON）。
+/// Export dialog options (JSON).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct ExportOptsJs {
@@ -500,20 +549,17 @@ impl ExportOptsJs {
             return None;
         }
         if self.folder.trim().is_empty() {
-            return Some(
-                zeo_types::prefs::tr("请先选择导出文件夹", "Please select an export folder")
-                    .to_owned(),
-            );
+            return Some("select_folder".to_owned());
         }
         if !self.template.trim().is_empty()
             && let Err(e) = rename::Template::parse(&self.template)
         {
-            return Some(e);
+            return Some(rename_err_token(&e));
         }
-        self.template.trim().is_empty().then(|| {
-            zeo_types::prefs::tr("文件名模板不能为空", "Filename template cannot be empty")
-                .to_owned()
-        })
+        self.template
+            .trim()
+            .is_empty()
+            .then(|| "empty_template".to_owned())
     }
 }
 
@@ -524,20 +570,21 @@ fn stem_of(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// 转换的运行状态（全局：关掉弹窗照常在后台跑，再打开能看到进度 / 结果）。
+/// Running conversion state (global: continues in the background after closing
+/// the dialog and shows progress/result when reopened).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct ConvertStatus {
-    /// 正在转换。
+    /// Whether conversion is running.
     pub running: bool,
-    /// 已完成数。
+    /// Completed count.
     pub done: u32,
-    /// 总数。
+    /// Total count.
     pub total: u32,
-    /// 当前文件名。
+    /// Current file name.
     pub name: String,
-    /// 上次的结果。
+    /// Summary of the last run.
     pub result: Option<String>,
-    /// 写进了曲库文件夹（要重扫，调用方读到后清掉）。
+    /// Wrote into a library folder (triggers a rescan; cleared once read).
     pub rescan: bool,
 }
 
@@ -551,7 +598,7 @@ static CONVERT: Mutex<ConvertStatus> = Mutex::new(ConvertStatus {
 });
 static CONVERT_CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 
-/// 转换选项（JSON）。
+/// Conversion options (JSON).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct ConvertOptsJs {
@@ -594,60 +641,60 @@ impl ConvertOptsJs {
     }
 }
 
-/// 一个目标格式。
+/// Target audio format.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct FormatInfo {
-    /// 稳定 id（`"Flac"` …）。
+    /// Stable id (`"Flac"`, ...).
     pub id: String,
-    /// 显示名。
+    /// Display label.
     pub label: String,
-    /// 有损（选码率；无损选位深）。
+    /// Lossy format (select bitrate; lossless selects bit depth).
     pub lossy: bool,
-    /// 码率选项（kbps）。
+    /// Available bitrates (kbps).
     pub bitrates: Vec<u32>,
-    /// 默认码率。
+    /// Default bitrate.
     pub default_bitrate: u32,
 }
 
-/// 一个下拉选项。
+/// A dropdown option.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct OptionJs {
-    /// 稳定 id。
+    /// Stable id.
     pub id: String,
-    /// 显示名。
+    /// Display label.
     pub label: String,
 }
 
-/// 「编辑元数据」弹窗打开时读的东西。
+/// Initial data loaded when opening the "Edit Metadata" dialog.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct EditInfoJs {
-    /// 字段 id（`TagField::ALL` 顺序）。
+    /// Field ids (in `TagField::ALL` order).
     pub ids: Vec<String>,
-    /// 与 `ids` 对齐的当前标签值（读不出为空）。
+    /// Current tag values aligned with `ids` (empty if unreadable).
     pub values: Vec<String>,
-    /// 同名 `.lrc` 的内容（没有为 `null`）。
+    /// Contents of sidecar `.lrc` (`null` if absent).
     pub lrc: Option<String>,
-    /// 同名图片文件（侧车封面）。
+    /// Sidecar cover image path.
     pub sidecar: Option<String>,
-    /// 内嵌封面的缩略图文件（没有内嵌封面为 `null`）。
+    /// Cached thumbnail file for embedded cover (`null` if none).
     pub embedded: Option<String>,
-    /// 有内嵌封面。
+    /// Whether embedded artwork is present.
     pub has_art: bool,
-    /// 文件名。
+    /// File name.
     pub name: String,
-    /// 所在目录。
+    /// Containing directory.
     pub dir: String,
-    /// 技术参数：`FLAC · 44.1 kHz · 16 bit · 3:45 · 29.2 MB`。
+    /// Technical summary: `FLAC · 44.1 kHz · 16 bit · 3:45 · 29.2 MB`.
     pub tech: String,
 }
 
-/// 「元数据」页的批量工具。
+/// Batch tools for the Metadata page.
 #[module]
 pub struct MetaTools;
 
 #[module]
 impl MetaTools {
-    /// 三态行的占位与已有值。
+    /// Placeholder and existing values for a tri-state row.
     pub fn tri_info(paths: Vec<String>, field: String) -> TriInfo {
         let Some(f) = TagField::from_id(&field) else {
             return TriInfo::default();
@@ -662,8 +709,8 @@ impl MetaTools {
             .collect();
         let mut it = values.iter();
         let placeholder = match it.next() {
-            Some(first) if it.all(|v| v == first) && !first.is_empty() => first.clone(),
-            _ => zeo_types::prefs::tr("多个值", "Multiple values").to_owned(),
+            Some(first) if it.all(|v| v == first) && !first.is_empty() => Some(first.clone()),
+            _ => None,
         };
         TriInfo {
             placeholder,
@@ -671,7 +718,7 @@ impl MetaTools {
         }
     }
 
-    /// 批量面板显示的三态字段 id（全是 CUE 分轨时隐藏 CUE 不支持的）。
+    /// Tri-state field ids shown in the batch panel (omits CUE-unsupported fields when all tracks are CUE).
     pub fn tri_fields(all_cue: bool) -> Vec<String> {
         TRI_FIELDS
             .iter()
@@ -680,8 +727,12 @@ impl MetaTools {
             .collect()
     }
 
-    /// 「应用到 N 首」（后台）：按显示序生成每首的改动写回；返回失败说明（全部成功为 `null`）。
-    pub async fn batch_apply(paths: Vec<String>, draft: String) -> Result<Option<String>, String> {
+    /// "Apply to N tracks" (background): builds per-track edits in display
+    /// order and writes them back; returns failure summary (`null` if all succeeded).
+    pub async fn batch_apply(
+        paths: Vec<String>,
+        draft: String,
+    ) -> Result<Option<BatchFailureJs>, String> {
         let d: BatchDraftJs = serde_json::from_str(&draft).map_err(|e| e.to_string())?;
         let modes: HashMap<TagField, Tri> = d
             .modes
@@ -697,16 +748,9 @@ impl MetaTools {
             None | Some("keep") => CoverMode::Keep,
             Some("remove") => CoverMode::Remove,
             Some(src) => {
-                let mime = zeo_metadata::write::cover_mime(Path::new(src)).ok_or_else(|| {
-                    zeo_types::prefs::tr("不支持的图片格式", "Unsupported image format").to_owned()
-                })?;
-                let data = std::fs::read(src).map_err(|e| {
-                    if zeo_types::prefs::is_zh() {
-                        format!("读取图片失败: {e}")
-                    } else {
-                        format!("Failed to read image: {e}")
-                    }
-                })?;
+                let mime = zeo_metadata::write::cover_mime(Path::new(src))
+                    .ok_or_else(|| "unsupported_image".to_owned())?;
+                let data = std::fs::read(src).map_err(|e| format!("read_image:{e}"))?;
                 CoverMode::Replace { data, mime }
             }
         };
@@ -714,14 +758,14 @@ impl MetaTools {
         if items.is_empty() {
             return Ok(None);
         }
-        let saved =
-            blocking(move || save_batch(items, zeo_types::prefs::tr("批量修改", "Batch edit")))
-                .await
-                .map_err(|e| e.to_string())?;
+        let saved = blocking(move || save_batch(items, "batch_edit"))
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(failure_note(&saved))
     }
 
-    /// 乱码修复预览（样本的完整歌词 / 注释从文件读；后台）。`total` 为所选总数。
+    /// Mojibake fix preview (reads full lyrics/comments from disk for sample;
+    /// background). `total` is the total selected count.
     pub async fn encoding_preview(sample: Vec<String>, total: u32) -> Vec<PreviewLine> {
         blocking(move || {
             let n = sample.len();
@@ -740,20 +784,19 @@ impl MetaTools {
                                 value_of(path, *f)
                             };
                             fix_mojibake(&old).map(|new| {
-                                format!("{}：{} → {}", f.label(), one_line(&old), one_line(&new))
+                                PreviewLine::kind_ok(
+                                    "encoding_diff",
+                                    vec![f.id(), one_line(&old), one_line(&new)],
+                                )
                             })
                         });
-                    PreviewLine::ok(line.unwrap_or_else(|| {
+                    line.unwrap_or_else(|| {
                         let name = index()
                             .get(path)
                             .map(|t| t.file_name.clone())
                             .unwrap_or_else(|| file_name(path));
-                        if zeo_types::prefs::is_zh() {
-                            format!("{name}（无变化）")
-                        } else {
-                            format!("{name} (unchanged)")
-                        }
-                    }))
+                        PreviewLine::kind_ok("unchanged", vec![name])
+                    })
                 })
                 .collect();
             more_note(lines, total as usize, n)
@@ -762,8 +805,8 @@ impl MetaTools {
         .unwrap_or_default()
     }
 
-    /// 乱码修复（后台）：`Ok(null)` 全部成功，`Ok("…")` 是要留在弹窗里的说明。
-    pub async fn encoding_apply(paths: Vec<String>) -> Option<String> {
+    /// Applies mojibake fix (background): `null` if all succeeded, otherwise a failure/empty summary.
+    pub async fn encoding_apply(paths: Vec<String>) -> Option<BatchFailureJs> {
         let items = batch_edits(
             &paths,
             &HashMap::new(),
@@ -773,31 +816,41 @@ impl MetaTools {
             value_of,
         );
         if items.is_empty() {
-            return Some(zeo_types::prefs::tr("没有检测到乱码", "No mojibake detected").to_owned());
+            return Some(BatchFailureJs {
+                empty: true,
+                count: 0,
+                lines: Vec::new(),
+            });
         }
-        let saved =
-            blocking(move || save_batch(items, zeo_types::prefs::tr("乱码修复", "Fix encoding")))
-                .await
-                .unwrap_or_default();
+        let saved = blocking(move || save_batch(items, "fix_encoding"))
+            .await
+            .unwrap_or_default();
         failure_note(&saved)
     }
 
-    /// 重命名模板的报错（空模板不算错）。
+    /// Parse error token for a rename template (empty template is valid).
     pub fn template_error(tpl: String) -> Option<String> {
         if tpl.trim().is_empty() {
             return None;
         }
-        rename::Template::parse(&tpl).err()
+        rename::Template::parse(&tpl)
+            .err()
+            .map(|e| rename_err_token(&e))
     }
 
-    /// 改名预览：`旧文件名 → 新文件名`，冲突 / 不可用标红。
+    /// Rename preview: `old -> new`, marking conflicts/invalid names as bad.
     pub fn rename_preview(tpl: String, sample: Vec<String>, total: u32) -> Vec<PreviewLine> {
         if tpl.trim().is_empty() {
             return Vec::new();
         }
         let template = match rename::Template::parse(&tpl) {
             Ok(t) => t,
-            Err(message) => return vec![PreviewLine::bad(message)],
+            Err(e) => {
+                return vec![PreviewLine::kind_bad(
+                    "rename_err",
+                    vec![rename_err_token(&e)],
+                )];
+            }
         };
         let inputs: Vec<(String, HashMap<TagField, String>)> = sample
             .iter()
@@ -809,25 +862,18 @@ impl MetaTools {
                 let (old, new) = (file_name(&p.src), file_name(&p.dest));
                 match &p.status {
                     Status::Ok => PreviewLine::ok(format!("{old} → {new}")),
-                    Status::Unchanged => PreviewLine::ok(if zeo_types::prefs::is_zh() {
-                        format!("{old}（无变化）")
-                    } else {
-                        format!("{old} (unchanged)")
-                    }),
-                    Status::Conflict(why) | Status::Invalid(why) => {
-                        PreviewLine::bad(if zeo_types::prefs::is_zh() {
-                            format!("{old} → {new}（{why}）")
-                        } else {
-                            format!("{old} → {new} ({why})")
-                        })
-                    }
+                    Status::Unchanged => PreviewLine::kind_ok("unchanged", vec![old]),
+                    Status::Conflict(why) | Status::Invalid(why) => PreviewLine::kind_bad(
+                        "rename_conflict",
+                        vec![old, new, rename_err_token(why)],
+                    ),
                 }
             })
             .collect();
         more_note(lines, total as usize, sample.len())
     }
 
-    /// 全部所选的改名计划摘要（后台：要查目标文件是否已存在）。
+    /// Summary of a full rename plan (background: checks whether destination files already exist).
     pub async fn rename_plan(tpl: String, paths: Vec<String>) -> RenameSummary {
         let inputs: Vec<_> = paths
             .iter()
@@ -837,7 +883,8 @@ impl MetaTools {
         blocking(move || match plan_renames(&tpl, &inputs) {
             Ok(plan) => RenameSummary {
                 count: plan.renames.len() as u32,
-                skipped: plan.skipped_summary(),
+                skipped_total: plan.skipped.len() as u32,
+                skipped_reasons: plan.skipped_reasons(),
                 error: None,
             },
             Err(e) => RenameSummary {
@@ -849,7 +896,8 @@ impl MetaTools {
         .unwrap_or_default()
     }
 
-    /// 按模板改名（后台；正播放的先停，含同名侧车）：移走的音频修索引与歌单引用。
+    /// Renames tracks by template (background; stops playback if active, includes
+    /// sidecar files) and updates library and playlist references.
     pub async fn rename_apply(tpl: String, paths: Vec<String>) -> RenameResult {
         let inputs: Vec<_> = paths
             .iter()
@@ -884,21 +932,22 @@ impl MetaTools {
         .unwrap_or_default()
     }
 
-    /// 失败清单缩成一句。
+    /// Condenses a failure list into one line.
     pub fn brief(failures: Vec<String>) -> String {
         brief(&failures)
     }
 
-    /// 单首改名的预检（顶栏改名模式）。
+    /// Pre-check for single-track rename (header rename mode).
     pub fn check_name(path: String, stem: String) -> NameCheck {
         check_of(&rename::plan_name(&path, &stem))
     }
 
-    /// 单首改名（后台；正播放的先停、含同名侧车）：成功返回新路径。
+    /// Single-track rename (background; stops playback if active, includes
+    /// sidecar files): returns the new path on success.
     pub async fn rename_one(path: String, stem: String) -> Result<String, String> {
         let planned = rename::plan_name(&path, &stem);
         match &planned.status {
-            Status::Invalid(m) | Status::Conflict(m) => return Err(m.clone()),
+            Status::Invalid(m) | Status::Conflict(m) => return Err(rename_err_token(m)),
             Status::Unchanged => return Ok(path),
             Status::Ok => {}
         }
@@ -920,45 +969,42 @@ impl MetaTools {
         .map_err(|e| e.to_string())?
     }
 
-    /// 「音频参数」节里的静态行（品质、编码、采样率……；标签类型与入库时间由调用方补）。
+    /// Static rows for the "Audio Info" section (quality, codec, sample rate,
+    /// etc.; tag type and added time are appended by the caller).
     pub fn tech(path: String) -> Vec<TechLine> {
         let Ok(entry) = zeo_metadata::MetaCache::global().entry(Path::new(&path)) else {
             return Vec::new();
         };
         let m = &*entry.value;
-        let line = |label: &str, value: String| TechLine {
-            label: label.to_owned(),
+        let line = |key: &str, value: String| TechLine {
+            key: key.to_owned(),
             value,
         };
-        let tr = zeo_types::prefs::tr;
         vec![
-            line(tr("品质", "Quality"), quality_label(m)),
-            line(tr("编码", "Codec"), m.codec.clone().unwrap_or_default()),
+            line("quality", quality_label(m)),
+            line("codec", m.codec.clone().unwrap_or_default()),
             line(
-                tr("采样率", "Sample Rate"),
+                "sampleRate",
                 m.sample_rate
                     .map(|r| format!("{:.1} kHz", r as f64 / 1000.0))
                     .unwrap_or_default(),
             ),
             line(
-                tr("位深", "Bit Depth"),
+                "bitDepth",
                 m.bit_depth.map(|d| format!("{d} bit")).unwrap_or_default(),
             ),
             line(
-                tr("比特率", "Bitrate"),
+                "bitrate",
                 m.bit_rate.map(|b| format!("{b} kbps")).unwrap_or_default(),
             ),
             line(
-                tr("声道", "Channels"),
+                "channels",
                 m.channels.map(|c| c.to_string()).unwrap_or_default(),
             ),
-            line(tr("时长", "Duration"), format_time(m.duration)),
+            line("duration", format_time(m.duration)),
+            line("size", format!("{:.1} MB", entry.size as f64 / 1_048_576.0)),
             line(
-                tr("大小", "Size"),
-                format!("{:.1} MB", entry.size as f64 / 1_048_576.0),
-            ),
-            line(
-                tr("修改时间", "Modified"),
+                "modified",
                 if entry.modified == 0 {
                     String::new()
                 } else {
@@ -968,12 +1014,12 @@ impl MetaTools {
         ]
     }
 
-    /// 本地时间的 `YYYY-MM-DD HH:MM`。
+    /// Local datetime formatted as `YYYY-MM-DD HH:MM`.
     pub fn format_datetime(secs: f64) -> String {
         zeo_types::config::format_local_datetime(secs.max(0.0) as u64)
     }
 
-    /// 系统文件选择器选一个文件（`exts` 为扩展名，不含点）；取消为 `null`。
+    /// Opens the system file picker for a single file (`exts` without dots); `null` if cancelled.
     pub async fn pick_file(title: String, filter: String, exts: Vec<String>) -> Option<String> {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
@@ -997,7 +1043,7 @@ impl MetaTools {
         }
     }
 
-    /// 系统文件夹选择器选一个文件夹；取消为 `null`。
+    /// Opens the system folder picker for a single folder; `null` if cancelled.
     pub async fn pick_dir(title: String) -> Option<String> {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
@@ -1018,19 +1064,13 @@ impl MetaTools {
         }
     }
 
-    /// 读一个文本文件（自动识别 UTF-8 / BOM / GBK 等编码，`\r\n` 换成 `\n`）。
+    /// Reads a text file (auto-detects UTF-8 / BOM / GBK, normalizes `\r\n` to `\n`).
     pub fn read_text_file(path: String) -> Result<String, String> {
-        let bytes = std::fs::read(&path).map_err(|e| {
-            if zeo_types::prefs::is_zh() {
-                format!("读取歌词文件失败: {e}")
-            } else {
-                format!("Failed to read lyrics file: {e}")
-            }
-        })?;
+        let bytes = std::fs::read(&path).map_err(|e| format!("read_lyrics:{e}"))?;
         Ok(zeo_metadata::export::decode_text_file(&bytes).replace("\r\n", "\n"))
     }
 
-    /// 「编辑元数据」弹窗的初值（打开时读一次）。
+    /// Initial values for the "Edit Metadata" dialog (read once on open).
     pub fn edit_info(path: String) -> EditInfoJs {
         let p = Path::new(&path);
         let fields = zeo_metadata::write::read_fields(p).unwrap_or_default();
@@ -1086,12 +1126,13 @@ impl MetaTools {
         }
     }
 
-    /// 图片能当封面（PNG / JPEG / WebP / BMP / GIF）。
+    /// Whether an image file can be used as cover art (PNG / JPEG / WebP / BMP / GIF).
     pub fn cover_ok(path: String) -> bool {
         zeo_metadata::write::cover_mime(Path::new(&path)).is_some()
     }
 
-    /// 导出预览：前几首导出后的文件名；歌词再附第一首的整理效果（`firstLyrics`）。
+    /// Export preview: output file names for sample tracks, plus formatted lines
+    /// of the first track's lyrics (`firstLyrics`).
     pub fn export_preview(
         opts: String,
         sample: Vec<String>,
@@ -1101,21 +1142,24 @@ impl MetaTools {
             return Vec::new();
         };
         let ext = if o.lyrics() {
-            if o.txt { "txt" } else { "lrc" }.to_owned()
+            Some(if o.txt { "txt" } else { "lrc" }.to_owned())
         } else {
             match o.cover_format() {
-                CoverFormat::Original => {
-                    zeo_types::prefs::tr("（原格式）", "(original)").to_owned()
-                }
-                CoverFormat::Jpeg => "jpg".to_owned(),
-                CoverFormat::Png => "png".to_owned(),
-                CoverFormat::Webp => "webp".to_owned(),
+                CoverFormat::Original => None,
+                CoverFormat::Jpeg => Some("jpg".to_owned()),
+                CoverFormat::Png => Some("png".to_owned()),
+                CoverFormat::Webp => Some("webp".to_owned()),
             }
         };
         let template = if o.to_folder {
             match rename::Template::parse(&o.template) {
                 Ok(t) => Some(t),
-                Err(message) => return vec![PreviewLine::bad(message)],
+                Err(e) => {
+                    return vec![PreviewLine::kind_bad(
+                        "rename_err",
+                        vec![rename_err_token(&e)],
+                    )];
+                }
             }
         } else {
             None
@@ -1132,7 +1176,10 @@ impl MetaTools {
                     .get(p)
                     .map(|t| t.file_name.clone())
                     .unwrap_or_else(|| file_name(p));
-                PreviewLine::ok(format!("{name} → {stem}.{ext}"))
+                match &ext {
+                    Some(e) => PreviewLine::ok(format!("{name} → {stem}.{e}")),
+                    None => PreviewLine::kind_ok("export_original", vec![name, stem]),
+                }
             })
             .collect();
         if o.lyrics()
@@ -1149,7 +1196,7 @@ impl MetaTools {
         lines
     }
 
-    /// 一首的内嵌歌词（导出预览的样本；后台读）。
+    /// Embedded lyrics of a track (used as preview sample; read in background).
     pub async fn read_lyrics(path: String) -> Option<String> {
         blocking(move || zeo_metadata::read_lyrics(Path::new(&path)))
             .await
@@ -1157,25 +1204,33 @@ impl MetaTools {
             .flatten()
     }
 
-    /// 导出另存模式的校验（`null` 可以开始）。
+    /// Validates export-to-folder options (`null` means ready to start).
     pub fn export_error(opts: String) -> Option<String> {
         serde_json::from_str::<ExportOptsJs>(&opts)
             .map_err(|e| e.to_string())
             .map_or_else(Some, |o| o.folder_error())
     }
 
-    /// 导出（后台）：返回一句话汇总。
-    pub async fn export_run(opts: String, paths: Vec<String>) -> String {
+    /// Runs export (background): returns structured counts / error.
+    pub async fn export_run(opts: String, paths: Vec<String>) -> ExportResultJs {
         let o: ExportOptsJs = match serde_json::from_str(&opts) {
             Ok(o) => o,
-            Err(e) => return e.to_string(),
+            Err(e) => {
+                return ExportResultJs {
+                    error: Some(e.to_string()),
+                    ..Default::default()
+                };
+            }
         };
         if let Some(message) = o.folder_error() {
-            return message;
+            return ExportResultJs {
+                error: Some(message),
+                ..Default::default()
+            };
         }
         let jobs: Vec<(String, String)> = if o.to_folder {
             let Ok(template) = rename::Template::parse(&o.template) else {
-                return String::new();
+                return ExportResultJs::default();
             };
             paths
                 .iter()
@@ -1189,36 +1244,45 @@ impl MetaTools {
         } else {
             paths.iter().map(|p| (p.clone(), String::new())).collect()
         };
-        let noun = if o.lyrics() {
-            zeo_types::prefs::tr("歌词", "lyrics")
-        } else {
-            zeo_types::prefs::tr("封面", "covers")
-        };
+        let lyrics = o.lyrics();
         blocking(move || {
-            export_files(
+            let s = export_files(
                 o.kind(),
                 o.to_folder.then(|| Path::new(&o.folder)),
                 o.overwrite,
                 &jobs,
-            )
-            .describe(noun)
+            );
+            ExportResultJs {
+                lyrics,
+                written: s.written as u32,
+                skipped: s.skipped as u32,
+                no_data: s.no_data as u32,
+                failed: s.failed,
+                error: None,
+            }
         })
         .await
         .unwrap_or_default()
     }
 
-    /// 封面导出的图片格式。
+    /// Available image formats for cover export.
     pub fn cover_formats() -> Vec<OptionJs> {
         CoverFormat::ALL
             .into_iter()
-            .map(|f| OptionJs {
-                id: format!("{f:?}").to_lowercase(),
-                label: f.label().to_owned(),
+            .map(|f| {
+                let id = format!("{f:?}").to_lowercase();
+                let label = match f {
+                    CoverFormat::Original => "Keep original".to_owned(),
+                    CoverFormat::Jpeg => "JPEG".to_owned(),
+                    CoverFormat::Png => "PNG".to_owned(),
+                    CoverFormat::Webp => "WebP (Lossless)".to_owned(),
+                };
+                OptionJs { id, label }
             })
             .collect()
     }
 
-    /// 转换的目标格式。
+    /// Available target formats for audio conversion.
     pub fn convert_formats() -> Vec<FormatInfo> {
         Format::ALL
             .into_iter()
@@ -1232,7 +1296,7 @@ impl MetaTools {
             .collect()
     }
 
-    /// 无损目标的位深选项。
+    /// Available bit depth options for lossless targets.
     pub fn bit_depths() -> Vec<OptionJs> {
         BitDepth::ALL
             .into_iter()
@@ -1243,38 +1307,30 @@ impl MetaTools {
             .collect()
     }
 
-    /// 设置 →「其他」→ FFmpeg 的检测（后台，强制重测）：`path` 为空自动查找。成功为
-    /// 「已找到 / 使用 ffmpeg 版本：路径」，失败为原因。
-    pub async fn locate_ffmpeg(path: String) -> Result<String, String> {
+    /// Detects FFmpeg in Settings -> Other (background, forced re-probe): empty
+    /// `path` searches automatically. Returns `{ overridden, version, path }`
+    /// on success, or the failure reason.
+    pub async fn locate_ffmpeg(path: String) -> Result<FfmpegFoundJs, String> {
         blocking(move || {
             let over = (!path.trim().is_empty()).then_some(path);
-            zeo_engine::convert::locate_ffmpeg(over.as_deref(), true).map(|info| {
-                let prefix = if info.overridden {
-                    zeo_types::prefs::tr("使用 ", "Using ")
-                } else {
-                    zeo_types::prefs::tr("已找到 ", "Found ")
-                };
-                if zeo_types::prefs::is_zh() {
-                    format!("{prefix}ffmpeg {}：{}", info.version, info.path.display())
-                } else {
-                    format!("{prefix}ffmpeg {}: {}", info.version, info.path.display())
-                }
+            zeo_engine::convert::locate_ffmpeg(over.as_deref(), true).map(|info| FfmpegFoundJs {
+                overridden: info.overridden,
+                version: info.version,
+                path: info.path.display().to_string(),
             })
         })
         .await
-        .unwrap_or_else(|_| Err(zeo_types::prefs::tr("检测失败", "Detection failed").to_owned()))
+        .unwrap_or_else(|_| Err("detect_failed".to_owned()))
     }
 
-    /// 检测 ffmpeg（后台；按设置路径缓存）：成功为版本说明，失败为原因。
+    /// Detects ffmpeg (background; cached by configured path): returns version string or error.
     pub async fn ffmpeg() -> Result<String, String> {
         blocking(|| zeo_engine::convert::ffmpeg(false).map(|i| i.version))
             .await
-            .unwrap_or_else(|_| {
-                Err(zeo_types::prefs::tr("检测 ffmpeg 失败", "Failed to detect ffmpeg").to_owned())
-            })
+            .unwrap_or_else(|_| Err("detect_failed".to_owned()))
     }
 
-    /// 转换预览：前几首的输出文件名。
+    /// Conversion preview: output file names for sample tracks.
     pub fn convert_preview(opts: String, sample: Vec<String>) -> Vec<PreviewLine> {
         let Ok(o) = serde_json::from_str::<ConvertOptsJs>(&opts) else {
             return Vec::new();
@@ -1294,11 +1350,7 @@ impl MetaTools {
                     .map(|t| t.file_name.clone())
                     .unwrap_or_else(|| file_name(p));
                 if out == zeo_metadata::cue::backing_path(Path::new(p)) {
-                    PreviewLine::bad(if zeo_types::prefs::is_zh() {
-                        format!("{src} → 与源文件相同，将跳过")
-                    } else {
-                        format!("{src} → same as source, will skip")
-                    })
+                    PreviewLine::kind_bad("convert_same", vec![src])
                 } else {
                     PreviewLine::ok(format!("{src} → {name}"))
                 }
@@ -1306,7 +1358,7 @@ impl MetaTools {
             .collect()
     }
 
-    /// 开始转换（后台线程；进度经 `convertStatus` 读）。已在跑时忽略。
+    /// Starts conversion (background thread; progress via `convertStatus`). Ignored if already running.
     pub fn convert_start(paths: Vec<String>, opts: String) {
         let Ok(o) = serde_json::from_str::<ConvertOptsJs>(&opts) else {
             return;
@@ -1347,7 +1399,7 @@ impl MetaTools {
         });
     }
 
-    /// 转换的运行状态（读到 `rescan` 后清掉它）。
+    /// Current conversion status (clears `rescan` once read).
     pub fn convert_status() -> ConvertStatus {
         let mut st = CONVERT.lock().unwrap();
         let out = st.clone();
@@ -1355,7 +1407,7 @@ impl MetaTools {
         out
     }
 
-    /// 取消正在跑的转换。
+    /// Cancels the running conversion.
     pub fn convert_cancel() {
         if let Some(flag) = CONVERT_CANCEL.lock().unwrap().as_ref() {
             flag.store(true, Ordering::Relaxed);
@@ -1382,9 +1434,9 @@ mod tests {
         let fields = &out[0].1.fields;
         assert!(fields.contains(&(TagField::Title, Edit::Set("T".into()))));
         assert!(fields.contains(&(TagField::Album, Edit::Clear)));
-        // 「用已有值」没选值：不动。
+        // "Existing" with no value selected: keep unchanged.
         assert!(fields.contains(&(TagField::Artist, Edit::Keep)));
-        // 全保持：没有改动。
+        // All Keep: no edits generated.
         let none = batch_edits(
             &paths,
             &HashMap::new(),
@@ -1394,7 +1446,7 @@ mod tests {
             |_, _| String::new(),
         );
         assert!(none.is_empty());
-        // 乱码修复：歌词 / 注释留给写回时读文件。
+        // Mojibake fix: lyrics / comment are deferred to file read at write time.
         let enc = batch_edits(
             &paths,
             &HashMap::new(),
@@ -1411,7 +1463,7 @@ mod tests {
         );
     }
 
-    /// CUE 分轨的封面改动走同名外部图片（`cover_file`），不写内嵌封面。
+    /// CUE track cover edits go to the sidecar image (`cover_file`), never embedded cover.
     #[test]
     fn cue_cover_edits_route_to_sidecar() {
         let paths = vec![
@@ -1442,16 +1494,25 @@ mod tests {
     }
 
     #[test]
-    fn skipped_summary_groups_reasons() {
+    fn skipped_reasons_groups_reasons() {
         let plan = RenamePlan {
             renames: Vec::new(),
             skipped: vec!["A".into(), "B".into(), "A".into()],
         };
         assert_eq!(
-            plan.skipped_summary().unwrap(),
-            "将跳过 3 首：A 2 首；B 1 首"
+            plan.skipped_reasons(),
+            vec![
+                SkipReasonJs {
+                    reason: "A".into(),
+                    count: 2
+                },
+                SkipReasonJs {
+                    reason: "B".into(),
+                    count: 1
+                },
+            ]
         );
-        assert_eq!(RenamePlan::default().skipped_summary(), None);
+        assert!(RenamePlan::default().skipped_reasons().is_empty());
     }
 
     #[test]

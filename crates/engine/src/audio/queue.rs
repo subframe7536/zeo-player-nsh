@@ -1,7 +1,7 @@
 use super::*;
 
-/// 按循环模式生成播放顺序：随机洗牌 `base` 的副本（原序保持不动），
-/// 其余模式就是 `base` 本身（共享同一个 `Arc`）。
+/// Generate playback order per loop mode: Random shuffles a copy of `base`
+/// (leaving original untouched); other modes share `base` (`Arc` clone).
 pub(crate) fn ordered_queue(base: &Arc<Vec<String>>, mode: LoopMode) -> Arc<Vec<String>> {
     match mode {
         LoopMode::Random => Arc::new(shuffled(base)),
@@ -9,10 +9,10 @@ pub(crate) fn ordered_queue(base: &Arc<Vec<String>>, mode: LoopMode) -> Arc<Vec<
     }
 }
 
-/// 随机队列（参考 audio0 的 `createSmartShuffle`）：同一艺术家的曲目按
-/// 黄金比例近似均匀摊开——连续撞上一个艺术家的概率大降；组内纯随机
-/// （权重先按 audio0 的默认固定为 3，不按播放次数加权）。艺术家从曲库
-/// 索引一次取好（不在索引里的归空组，不读文件标签）。
+/// Smart shuffle (adapted from audio0 `createSmartShuffle`): spreads tracks by
+/// the same artist roughly evenly using the golden ratio to cut back-to-back
+/// repeats; order within each group is random (fixed weight 3 per audio0 default,
+/// not weighted by play count). Reads artists from the library index without disk I/O.
 pub(crate) fn shuffled(base: &[String]) -> Vec<String> {
     let tracks = zeo_library::config::library_store().tracks();
     let artist_of: std::collections::HashMap<&str, &str> = tracks
@@ -39,14 +39,14 @@ pub(crate) fn shuffled(base: &[String]) -> Vec<String> {
     order.into_iter().map(|i| base[i].clone()).collect()
 }
 
-/// 黄金比例（audio0 smart shuffle 同款常数）。
+/// Golden ratio (same constant as audio0 smart shuffle).
 pub(crate) const GOLDEN: f64 = 0.618033988749895;
 
 pub(crate) fn frac(x: f64) -> f64 {
     x - x.floor()
 }
 
-/// audio0 的字符串散列：`h = h*31 + c` 按 int32 溢出滚动，归一到 0..1。
+/// audio0 string hash: `h = h*31 + c` wrapping in i32, normalized to 0..1.
 pub(crate) fn string_hash(s: &str) -> f64 {
     let mut h: i32 = 0;
     for c in s.chars() {
@@ -55,12 +55,12 @@ pub(crate) fn string_hash(s: &str) -> f64 {
     (h as i64).unsigned_abs() as f64 / 2147483648.0
 }
 
-/// 把 `0..n` 重排成「同组摊开」的顺序：每组（艺术家）按
-/// `散列(组名)×黄金比例` 定环上偏移，组内第 j 个落在
-/// `偏移 + j/组大小 + 抖动`（模 1），全体按落点排序即得队列——同一
-/// 组自然近似均匀摊开（audio0 `createSmartShuffle`）。组内顺序按
-/// `rand × (score+1)` 加权（audio0 `weightedShuffle`，+1 让零播放
-/// 曲目也有机会）。同 `seed` 同输入必同输出（组键先排序再遍历）。
+/// Reorder `0..n` so items in the same group are spread apart: each group (artist)
+/// gets a ring offset `hash(group) * GOLDEN`, and its j-th item lands at
+/// `offset + j/group_len + jitter` (mod 1); sorting by landing position spreads
+/// each group evenly (audio0 `createSmartShuffle`). Within a group, order is
+/// weighted by `rand * (score + 1)` (audio0 `weightedShuffle`, +1 gives unplayed
+/// tracks a chance). Deterministic for identical `seed` and inputs.
 pub(crate) fn spread_order<'a>(
     n: usize,
     group: impl Fn(usize) -> &'a str,
@@ -88,7 +88,7 @@ pub(crate) fn spread_order<'a>(
         let len = items.len();
         let density = len as f64 / n.max(1) as f64;
         let base = frac(frac(string_hash(key) + global_offset) * GOLDEN) % (1.0 - density + 0.001);
-        // 组内加权序：`rand × (score+1)` 降序，得分高的靠前占位。
+        // Weighted order within group: descending by `rand * (score + 1)`.
         let mut order: Vec<(usize, f64)> = items
             .iter()
             .map(|&i| (i, next() * (1.0 + score(i))))
@@ -109,10 +109,10 @@ pub(crate) fn spread_order<'a>(
     out
 }
 
-/// 「听过多少算一次播放」：实际播出 `listened` 秒、整首 `duration` 秒时，
-/// 百分比阈值（`min_percent`，0 = 不用）或时长阈值（`min_secs`，0 = 不用）
-/// 任一满足即算一次。两个都是 0 时开始播放就算。`duration` 缺失 / 为 0
-/// 时百分比条件不生效（秒数条件仍可用）。
+/// Whether playback counts as a play: with `listened` seconds played and track
+/// `duration` seconds, either `min_percent` (0 = disabled) or `min_secs`
+/// (0 = disabled) suffices. When both are 0, starting playback counts. Missing/zero
+/// `duration` disables the percentage check (seconds check still applies).
 pub(crate) fn counts_as_play(
     listened: f64,
     duration: f64,
@@ -128,8 +128,8 @@ pub(crate) fn counts_as_play(
     by_percent || by_seconds
 }
 
-/// 下标 `index` 后去哪一首（`forward` 上一首 / 下一首）：单曲停在原地
-/// （重播当前），其余模式前进 / 后退一步并在端点回绕。
+/// Target index after `index` (`forward` = next / previous): Single stays on the
+/// current track; other modes step forward/back wrapping at endpoints.
 pub(crate) fn advance(index: i64, len: usize, mode: LoopMode, forward: bool) -> Option<i64> {
     if len == 0 || index < 0 {
         return None;

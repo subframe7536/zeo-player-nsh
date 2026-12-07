@@ -1,19 +1,22 @@
-//! 播放 / 暂停图标的共享字形、静态 SVG 与形变动画：界面按钮（[`play_pause`]
-//! 画布动画）和托盘位图（`zeo-shell`，经 `nsh_core::svg` 光栅化）用同一组
-//! 顶点 + 同款描边，图形完全一致。
+//! Shared glyphs, static SVG, and morph animation for the play/pause icon:
+//! the UI button ([`play_pause`] canvas animation) and tray bitmap (`zeo-shell`,
+//! rasterized via `nsh_core::svg`) use the exact same vertices and stroke.
 
 use nsh_core::prelude::*;
 
-/// 形变时长与缓动（easeOutQuart 的近似）。
+/// Morph duration and easing (approximation of easeOutQuart).
 const MORPH_MS: f32 = 320.0;
 const MORPH_EASE: Easing = Easing::Bezier(0.25, 1.0, 0.5, 1.0);
 
-/// 播放 / 暂停图标之间的形变：两块四边形，播放时拼成一个三角形（左块
-/// 是三角形的左半，右块是右半，接缝两侧同色），暂停时各自变成一根竖条。
-/// 填充加 [`MORPH_STROKE`] 宽的圆角描边，圆角半径是描边宽的一半。顶点
-/// 坐标在 24 × 24 格里，是参考图形（播放三角 (7, 4.3)–(18.7, 12)–(7, 19.7)、
-/// 暂停竖条 6–9 / 15–18 × 6–18，描边 2）向内收了半个多出的描边宽：
-/// 三角形绕内心缩小，竖条四边各收 0.75，加粗描边后外轮廓与参考相同。
+/// Morph between play and pause icons: two quadrilaterals that form a triangle
+/// when playing (left half and right half of the triangle, same color across the seam)
+/// and each become a vertical bar when paused.
+/// Filled with a rounded stroke of width [`MORPH_STROKE`], whose corner radius is
+/// half the stroke width. Coordinates are on a 24x24 grid, inset by half of the
+/// extra stroke width relative to the reference shapes (play triangle
+/// (7, 4.3)–(18.7, 12)–(7, 19.7), pause bars 6–9 / 15–18 × 6–18, stroke 2):
+/// the triangle shrinks around its incenter and each bar insets by 0.75 on all four
+/// sides, so the outer contour matches the reference after thickening the stroke.
 pub const PLAY_SHAPES: [[(f32, f32); 4]; 2] = [
     [(7.75, 5.69), (12.91, 9.09), (12.91, 14.91), (7.75, 18.31)],
     [(12.91, 9.09), (17.34, 12.0), (17.34, 12.0), (12.91, 14.91)],
@@ -22,17 +25,18 @@ pub const PAUSE_SHAPES: [[(f32, f32); 4]; 2] = [
     [(6.75, 6.75), (8.25, 6.75), (8.25, 17.25), (6.75, 17.25)],
     [(15.75, 6.75), (17.25, 6.75), (17.25, 17.25), (15.75, 17.25)],
 ];
-/// 描边宽（24 格里）：圆角半径为它的一半。
+/// Stroke width (on a 24x24 grid); corner radius is half of this.
 pub const MORPH_STROKE: f32 = 3.5;
 
-/// `play_pause` 的静态 SVG 版：要位图的场景（托盘图标）拿去
-/// `nsh_core::svg::rasterize` 光栅化，图形与按钮完全一致——同一组顶点、
-/// 同样的填充 + `MORPH_STROKE` 圆角描边。`tile` 为真时在字形下垫一层和
-/// 应用图标同款的浅绿渐变圆角方块（22% 圆角 ≈ 其 squircle；Windows 托盘
-/// 「外浅内深」需要底，底砖不随 `scale` 缩）。`dy` 把字形在 24 格里整体
-/// 竖移（正向下）：macOS 菜单栏的文字光学中心比格子几何中心高约 1 单位，
-/// 图标要跟着抬。`scale` 把字形绕格子中心 (12,12) 缩放（macOS 菜单栏图标
-/// 用 0.8 让字形比满格小一号，Windows 用 2/3）。
+/// Static SVG version of `play_pause`: for bitmap targets (tray icons) to rasterize
+/// via `nsh_core::svg::rasterize`, matching the button's geometry—same vertices,
+/// fill, and `MORPH_STROKE` rounded stroke. When `tile` is true, places a light-green
+/// gradient rounded square behind the glyph (22% corner radius ≈ app icon's squircle;
+/// Windows tray needs a light-outer/dark-inner backdrop, and the tile does not scale
+/// with `scale`). `dy` shifts the glyph vertically in the 24x24 grid (positive = down):
+/// macOS menu bar text sits optically ~1 unit higher than the geometric center, so the
+/// icon shifts accordingly. `scale` scales the glyph around the grid center (12,12)
+/// (macOS menu bar uses 0.8 to keep it smaller than full-bleed; Windows uses 2/3).
 pub fn play_pause_svg(pause: bool, tile: bool, dy: f32, scale: f32) -> String {
     let mut d = String::new();
     for [a, b, c, e] in if pause { PAUSE_SHAPES } else { PLAY_SHAPES } {
@@ -49,8 +53,8 @@ pub fn play_pause_svg(pause: bool, tile: bool, dy: f32, scale: f32) -> String {
              </linearGradient></defs><rect width=\"24\" height=\"24\" rx=\"5.3\" fill=\"url(#g)\"/>",
         )
         .unwrap_or_default();
-    // 字形包一层 transform：translate 把缩放中心 (12,12) 对回原点再附加
-    // `dy` 竖移；p' = t + scale·p，中心落在 (12, 12+dy)。
+    // Wrap the glyph in a transform: translate moves the scale center (12,12)
+    // back to the origin plus `dy` vertical shift; p' = t + scale·p, centered at (12, 12+dy).
     let tx = 12.0 * (1.0 - scale);
     let ty = tx + dy;
     format!(
@@ -61,9 +65,10 @@ pub fn play_pause_svg(pause: bool, tile: bool, dy: f32, scale: f32) -> String {
     )
 }
 
-/// 播放 / 暂停键的图标：`playing` 为真时显示暂停，切换时顶点逐个移动
-/// 过去。顶点绑定在动画值上，由平台在绘制时读取，形变不重跑界面代码。
-/// 系统开了「减弱动态效果」时直接切换。
+/// Play/pause button icon: shows pause when `playing` is true, morphing vertices
+/// on toggle. Vertices are bound to an animated value read by the platform at
+/// draw time so morphing does not re-run UI code. Switches immediately when
+/// system "reduce motion" is enabled.
 pub fn play_pause(
     size: f32,
     playing: impl Fn() -> bool + 'static,

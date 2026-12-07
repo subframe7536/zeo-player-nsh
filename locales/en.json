@@ -14,7 +14,9 @@
     "save": "Save",
     "rename": "Rename",
     "more": "More",
-    "reset": "Reset"
+    "reset": "Reset",
+    "enumSep": ", ",
+    "listSep": "; "
   },
   "matchPrefs": {
     "batchSmart": "Smart Aggregate",
@@ -32,7 +34,8 @@
       "disc": "Disc",
       "cover": "Cover",
       "lyrics": "Lyrics"
-    }
+    },
+    "smart": "Smart"
   },
   "dialogs": {
     "newTag": {
@@ -156,7 +159,24 @@
     "deleteFolderPermanent": "This will permanently delete the entire folder and its files (bypassing Trash/Recycle Bin, cannot be undone) and remove them from the library.",
     "deleteFolderTrash": "This will move the entire folder to Trash/Recycle Bin and remove it from the library.",
     "dropTitle": "Drop to Add Folders to Library",
-    "dropHint": "Folders already in the library will be revealed"
+    "dropHint": "Folders already in the library will be revealed",
+    "rootTitle": "Folders",
+    "err": {
+      "empty": "Name cannot be empty",
+      "separator": "Name cannot contain / or \\",
+      "driveRoot": "Cannot rename a drive root",
+      "exists": "A file or folder with that name already exists",
+      "createFailed": "Failed to create: %{error}",
+      "moveExists": "%{name} already exists in %{target}",
+      "moveFailed": "Failed to move %{name}: %{error}"
+    },
+    "drop": {
+      "added": "Added %{path}",
+      "alreadyInLibrary": "Already in library: %{path}",
+      "driveRoot": "%{path} is a drive root and cannot be added",
+      "notDir": "%{path} is not a directory",
+      "accessError": "Cannot access %{path}: %{error}"
+    }
   },
   "playlistsView": {
     "addPlaylist": "Add Playlist",
@@ -211,7 +231,9 @@
     "offsetAdjust": "Adjust Lyrics Offset",
     "offsetLabel": "Lyrics Offset",
     "offsetReset": "Reset Lyrics Offset",
-    "offsetGlobal": "Global"
+    "offsetGlobal": "Global",
+    "jumpTo": "Jump to %{time}",
+    "noTimestamps": "No timestamps in lyrics"
   },
   "palette": {
     "placeholder": "Search music, artists, albums, pages, and actions...",
@@ -381,7 +403,13 @@
         "set": "Set to",
         "existing": "Use existing",
         "clear": "Clear"
-      }
+      },
+      "failedSummary": "%{count} failed: %{detail}",
+      "unsupportedImage": "Unsupported image format",
+      "readImageFailed": "Failed to read image: %{error}",
+      "readLyricsFailed": "Failed to read lyrics file: %{error}",
+      "noMojibake": "No mojibake detected",
+      "multiValues": "Multiple values"
     },
     "matchDialog": {
       "close": "Close Batch Auto-Match",
@@ -421,7 +449,12 @@
       "expandCandidates": "Expand candidates",
       "writeFields": "Write Fields",
       "writing": "Writing…",
-      "writeSelected": "Write %{count} Selected"
+      "writeSelected": "Write %{count} Selected",
+      "statusMatched": "Matched",
+      "statusReview": "Review",
+      "statusNotFound": "Not Found",
+      "statusFailed": "Failed",
+      "applyFailed": "Wrote %{written} tracks, %{failed} failed: %{detail}"
     },
     "exportDialog": {
       "lyricsTitle": "Export Lyrics",
@@ -450,7 +483,15 @@
       "preview": "Preview",
       "done": "Done",
       "exportBtn": "Export %{count}",
-      "startLabel": "Start %{title}"
+      "startLabel": "Start %{title}",
+      "exported": "Exported %{count}",
+      "skippedExisting": "skipped %{count} existing",
+      "noEmbedded": "%{count} without embedded %{noun}",
+      "failed": "%{count} failed: %{detail}",
+      "lyricsNoun": "lyrics",
+      "coversNoun": "covers",
+      "coverOriginal": "Keep original",
+      "coverWebp": "WebP (Lossless)"
     },
     "editInfo": {
       "title": "Edit Metadata",
@@ -516,7 +557,9 @@
       "renameEmpty": "Rename",
       "runLabel": "Execute rename",
       "failures": "%{count} rename(s) failed: %{brief}",
-      "origFilename": "Original filename (no ext)"
+      "origFilename": "Original filename (no ext)",
+      "skippedSummary": "Will skip %{total} tracks: %{reasons}",
+      "skippedReasonCount": "%{reason} (%{count})"
     },
     "historyDialog": {
       "title": "Tag History",
@@ -544,7 +587,16 @@
       "restoreCount": "Restore %{count}",
       "selectAllBatch": "Select all tracks in batch",
       "selectedOfTotal": "%{selected} / %{total} selected",
-      "selectTrack": "Select %{name}"
+      "selectTrack": "Select %{name}",
+      "kindEditMeta": "Edit metadata",
+      "kindAddGenre": "Add genre",
+      "kindRemoveGenre": "Remove genre",
+      "kindRestore": "Restore",
+      "kindBatchEdit": "Batch edit",
+      "kindFixEncoding": "Fix encoding",
+      "kindAutoMatch": "Auto-match metadata",
+      "andMore": "and %{count} more",
+      "cover": "Cover"
     },
     "convertDialog": {
       "title": "Convert Format",
@@ -572,6 +624,45 @@
       "startConvertLabel": "Start conversion",
       "stopConvert": "Cancel Conversion",
       "doneSummary": "Done: %{ok} converted, %{skipped} skipped, %{failed} failed"
+    },
+    "pictures": {
+      "file": "File",
+      "embedded": "Embedded",
+      "none": "None"
+    },
+    "tech": {
+      "quality": "Quality",
+      "codec": "Codec",
+      "sampleRate": "Sample Rate",
+      "bitDepth": "Bit Depth",
+      "bitrate": "Bitrate",
+      "channels": "Channels",
+      "duration": "Duration",
+      "size": "Size",
+      "modified": "Modified"
+    },
+    "renameErr": {
+      "separator": "Only filename renaming is supported; cannot contain path separators (/ or \\)",
+      "emptyTemplate": "Template cannot be empty",
+      "unclosedBrace": "Unclosed { in template",
+      "unmatchedBrace": "Unmatched } in template",
+      "unknownPlaceholder": "Unknown placeholder {%{arg}}",
+      "invalidPlaceholderFormat": "Invalid placeholder format {%{arg}}",
+      "cueReadOnly": "CUE virtual tracks cannot be renamed",
+      "emptyFilename": "Filename is empty",
+      "batchConflict": "Conflicts with another file in batch",
+      "fileExists": "A file with that name already exists in the folder",
+      "sidecarExists": "A matching lyrics or cover file already exists",
+      "selectFolder": "Please select an export folder",
+      "emptyTemplateExport": "Filename template cannot be empty"
+    },
+    "preview": {
+      "more": "… %{total} tracks total",
+      "unchanged": "%{name} (unchanged)",
+      "encodingDiff": "%{field}: %{old} → %{next}",
+      "renameConflict": "%{old} → %{next} (%{reason})",
+      "exportOriginal": "%{name} → %{stem}.(original)",
+      "convertSame": "%{name} → same as source, will skip"
     }
   },
   "settings": {
@@ -665,7 +756,11 @@
       "sec": "%{n} s",
       "min1": "1 min",
       "deleteTitle": "Delete Files Permanently",
-      "deleteBody": "Bypass Trash/Recycle Bin when using \"Delete Files…\" in context menus (cannot be undone)."
+      "deleteBody": "Bypass Trash/Recycle Bin when using \"Delete Files…\" in context menus (cannot be undone).",
+      "watchError": "Cannot watch: %{error}",
+      "pickTitle": "Add Music Folders",
+      "pickUnsupported": "Folder picker is not supported on this platform; please drag folders here",
+      "addedFolder": "Added %{path}"
     },
     "covers": {
       "localTitle": "Prefer Local Images",
@@ -784,7 +879,10 @@
       "ffmpegPlaceholder": "Auto-detect",
       "ffmpegBrowse": "Browse…",
       "ffmpegPickTitle": "Select ffmpeg executable",
-      "ffmpegUnavailable": "%{msg}. Format conversion is unavailable"
+      "ffmpegUnavailable": "%{msg}. Format conversion is unavailable",
+      "ffmpegUsing": "Using ffmpeg %{version}: %{path}",
+      "ffmpegFound": "Found ffmpeg %{version}: %{path}",
+      "ffmpegDetectFailed": "Failed to detect ffmpeg"
     },
     "about": {
       "neverChecked": "Not checked yet",
@@ -1004,5 +1102,17 @@
       "full_vol_down": "Volume Down",
       "full_vol_up": "Volume Up"
     }
+  },
+  "tray": {
+    "play": "Play",
+    "pause": "Pause",
+    "previous": "Previous",
+    "next": "Next",
+    "show": "Show Zeo Player",
+    "quit": "Quit Zeo Player"
+  },
+  "shell": {
+    "revealWindows": "Show in Explorer",
+    "revealMac": "Reveal in Finder"
   }
 }

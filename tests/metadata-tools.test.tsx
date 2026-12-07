@@ -1,5 +1,5 @@
-// 元数据页的批量面板与工具弹窗（原 ui-view-metadata 的 panel/tests.rs 组件测试）。
-// 只验交互，不写盘（语料是共享的）。
+// Batch panel and tool dialogs on the Metadata page (formerly ui-view-metadata panel/tests.rs).
+// Tests interaction only without writing to disk (corpus is shared).
 import { expect, test } from "nsh/test";
 import { hasCorpus, start } from "./support";
 
@@ -11,9 +11,10 @@ async function openMetadata(width = 1400, height = 900) {
   return app;
 }
 
-// 批量面板：草稿没动时「应用」不可按；字段切「用已有值」换成已有值下拉、可按；
-// 「全部设为」一次切换所有字段；封面选「移除」也算改动。
-test("批量面板三态与全部设为", async () => {
+// Batch panel: "应用" is disabled when draft is untouched; switching field to "用已有值"
+// turns it into an existing-values dropdown and enables "应用"; "全部设为" switches all
+// fields at once; selecting "移除" for cover also counts as a change.
+test("Batch panel tri-state and Apply All", async () => {
   if (!hasCorpus()) return;
   const app = await openMetadata();
   await app.press("label:全选");
@@ -21,7 +22,7 @@ test("批量面板三态与全部设为", async () => {
   await app.waitFor("label:标题输入");
   expect(app.enabled("label:应用批量修改")).toBe(false);
 
-  // 侧栏也有「艺术家」：取面板里那个模式下拉。
+  // Sidebar also has "艺术家": pick the mode dropdown in the panel.
   await app.press("label:艺术家 >> nth=1");
   await app.press("role:option[用已有值]");
   await app.waitFor("label:艺术家已有值");
@@ -41,9 +42,9 @@ test("批量面板三态与全部设为", async () => {
   expect(app.enabled("label:应用批量修改")).toBe(false);
 }, 60000);
 
-// 「重命名模板」：空模板不可按；点预设整个替换、点占位符追加；✕ 收弹窗。
-// 「乱码修复」点开预览、「取消」收掉。
-test("重命名模板与乱码修复弹窗", async () => {
+// "Rename Template": disabled when template is empty; preset replaces whole template,
+// placeholder appends; ✕ closes dialog. "Fix Encoding" opens preview and "取消" closes.
+test("Rename template and fix encoding dialogs", async () => {
   if (!hasCorpus()) return;
   const app = await openMetadata();
   await app.press("label:全选");
@@ -55,7 +56,7 @@ test("重命名模板与乱码修复弹窗", async () => {
   await app.press("label:插入 {year}");
   expect(app.value("label:模板")).toBe("{artist} - {title}{year}");
   await app.waitUntil(() => app.enabled("label:执行重命名"), { timeout: 5000 });
-  // 原文件名模板：渲染后都不变——没有可改的，按钮禁用。
+  // Original filename template: nothing changes after rendering — nothing to rename, button disabled.
   await app.clear("label:模板");
   await app.type("label:模板", "{filename}");
   await app.waitFor("text:重命名 0 首");
@@ -69,9 +70,10 @@ test("重命名模板与乱码修复弹窗", async () => {
   await app.waitFor("label:关闭乱码修复", { state: "gone", timeout: 5000 });
 }, 60000);
 
-// 「转换格式」：默认 FLAC 同目录，预览标出与源相同的会跳过、无损显示位深；换成 WAV
-// 后改写扩展名；另存到文件夹未选时不能开始。
-test("转换格式弹窗预览", async () => {
+// "Convert Format": defaults to FLAC same-dir, preview marks identical source as skipped,
+// lossless shows bit depth; switching to WAV updates extension; cannot start when target
+// folder is unset.
+test("Convert Format dialog preview", async () => {
   if (!hasCorpus()) return;
   const app = await openMetadata();
   await app.type("label:筛选", "sine.flac");
@@ -88,7 +90,7 @@ test("转换格式弹窗预览", async () => {
   await app.press("role:option[另存到文件夹]");
   await app.waitFor("text:请先选择输出文件夹");
   expect(app.enabled("label:开始转换")).toBe(false);
-  // 选项是页面级的：还原成默认，别影响别的用例。
+  // Options are page-scoped: restore defaults so they don't affect other tests.
   await app.press("label:输出位置");
   await app.press("role:option[与源文件同目录]");
   await app.press("label:目标格式");
@@ -97,8 +99,9 @@ test("转换格式弹窗预览", async () => {
   await app.waitFor("text:转换 1 首", { state: "gone", timeout: 5000 });
 }, 60000);
 
-// 批量面板「文件」节：导出歌词 / 封面各开自己的弹窗；另存模式才出现文件名模板。
-test("导出弹窗", async () => {
+// Batch panel "File" section: Export Lyrics / Cover each open their own dialog;
+// filename template appears only in "Save to folder" mode.
+test("Export dialogs", async () => {
   if (!hasCorpus()) return;
   const app = await openMetadata();
   await app.press("label:全选");
@@ -123,8 +126,9 @@ test("导出弹窗", async () => {
   await app.press("完成");
 }, 60000);
 
-// 「批量自动匹配」：选中才可点；打开后列出配置与空态，「取消」关掉。
-test("批量自动匹配弹窗", async () => {
+// "Batch Auto-Match": enabled only when tracks are selected; opens with config and
+// empty state, "取消" closes.
+test("Batch Auto-Match dialog", async () => {
   if (!hasCorpus()) return;
   const app = await openMetadata();
   expect(app.enabled("label:批量自动匹配")).toBe(false);
@@ -137,8 +141,9 @@ test("批量自动匹配弹窗", async () => {
   await app.waitFor("text:批量自动匹配元数据", { state: "gone", timeout: 5000 });
 }, 60000);
 
-// 「编辑元数据」弹窗：右键打开，字段预填，改了出「已修改」，还原后消失；取消关掉。
-test("编辑元数据弹窗", async () => {
+// "Edit Metadata" dialog: opens via context menu, fields prefilled, edits show "已修改"
+// and disappear on revert; Cancel closes.
+test("Edit Metadata dialog", async () => {
   if (!hasCorpus()) return;
   const app = await start({ width: 1400, height: 900 });
   await app.press("音乐库");

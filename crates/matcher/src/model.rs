@@ -1,28 +1,28 @@
 use serde::{Deserialize, Serialize};
 use zeo_types::config::{MatchSource, MatchStrictness};
 
-/// 单次搜索的上下文：搜索关键词 + 本地文件的参考标签与时长。
+/// Context for a single search: search keyword + local file reference tags and duration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MatchQuery {
-    /// 实际发送给平台的搜索关键词。
+    /// Search keyword actually sent to the provider.
     pub keyword: String,
-    /// 本地标题（用于打分）。
+    /// Local title (for scoring).
     pub title: String,
-    /// 本地艺术家（用于打分）。
+    /// Local artist (for scoring).
     pub artist: String,
-    /// 本地专辑（用于打分）。
+    /// Local album (for scoring).
     pub album: String,
-    /// 本地文件时长（毫秒，最强版本判别字段）。
+    /// Local file duration in milliseconds (strongest version-discrimination signal).
     pub duration_ms: Option<u64>,
 }
 
-/// 平台返回的单条候选元数据。
+/// A single candidate metadata entry returned by a provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MatchCandidate {
     pub source: MatchSource,
-    /// 平台曲目 ID（如 QM mid、NCM id、KGM hash、KWM rid、MB recording id）。
+    /// Provider track ID (e.g. QM mid, NCM id, KGM hash, KWM rid, MB recording id).
     pub source_id: String,
-    /// 辅助 ID（如 QQ 数字 songid，用于歌词或详情兜底）。
+    /// Auxiliary ID (e.g. QQ numeric songid, used as fallback for lyrics or details).
     pub ext_id: Option<String>,
     pub title: String,
     pub artists: Vec<String>,
@@ -32,14 +32,14 @@ pub struct MatchCandidate {
     pub track_number: Option<u32>,
     pub disc_number: Option<u32>,
     pub duration_ms: Option<u64>,
-    /// 列表预览用缩略图 URL（~300px）。
+    /// Thumbnail URL for list preview (~300px).
     pub cover_thumb_url: Option<String>,
-    /// 写盘用高清封面 URL（800-1024px）。
+    /// High-res cover URL for writing to tags (800-1024px).
     pub cover_original_url: Option<String>,
 }
 
 impl MatchCandidate {
-    /// 按指定分隔符拼接艺术家列表（默认 `; `，与 ZeoPlayer 艺术家分隔习惯一致）。
+    /// Join artist list with the given separator (default `; `, matching ZeoPlayer convention).
     pub fn joined_artists(&self, sep: &str) -> String {
         self.artists
             .iter()
@@ -49,7 +49,7 @@ impl MatchCandidate {
             .join(sep)
     }
 
-    /// 优先取高清封面，缺省回落缩略图。
+    /// Prefer high-res cover URL, falling back to thumbnail.
     pub fn best_cover_url(&self) -> Option<&str> {
         self.cover_original_url
             .as_deref()
@@ -58,7 +58,7 @@ impl MatchCandidate {
     }
 }
 
-/// 候选项命中的维度标记（用于界面徽章展示）。
+/// Dimension flags hit by a candidate (for UI badge display).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MatchedTags {
     pub title_exact: bool,
@@ -67,19 +67,19 @@ pub struct MatchedTags {
     pub best: bool,
 }
 
-/// 经评分与排序后的候选项。
+/// Scored and ranked candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RankedCandidate {
     pub candidate: MatchCandidate,
     pub score: i32,
-    /// 候选时长 − 本地时长（毫秒）；任一缺失时为 `None`。
+    /// Candidate duration minus local duration (ms); `None` if either is missing.
     pub duration_diff_ms: Option<i64>,
-    /// 与本地时长差超过 20 秒，基本可判定为不同版本。
+    /// Duration difference exceeds 20s, likely a different version.
     pub duration_far: bool,
     pub tags: MatchedTags,
 }
 
-/// 批量匹配的单条输入曲目。
+/// Single input track for batch matching.
 #[derive(Debug, Clone)]
 pub struct BatchTrackInput {
     pub path: String,
@@ -90,17 +90,17 @@ pub struct BatchTrackInput {
     pub duration_ms: Option<u64>,
 }
 
-/// 批量匹配任务配置。
+/// Batch matching task configuration.
 #[derive(Debug, Clone)]
 pub struct BatchConfig {
-    /// true：并发查询 `sources` 合并打分；false：按 `sources` 顺序瀑布回退。
+    /// true: query `sources` concurrently and merge scores; false: waterfall fallback in `sources` order.
     pub smart_aggregate: bool,
-    /// 参与匹配的具体平台列表（按优先级排序）。
+    /// Providers to query (ordered by priority).
     pub sources: Vec<MatchSource>,
     pub strictness: MatchStrictness,
-    /// 最大并发工作线程数（默认 2，防风控）。
+    /// Max concurrent worker threads (default 2, to avoid rate-limiting).
     pub concurrency: usize,
-    /// 每次请求后的最小礼貌间隔（毫秒，默认 180）。
+    /// Minimum polite delay after each request in milliseconds (default 180).
     pub min_delay_ms: u64,
 }
 
@@ -121,33 +121,33 @@ impl Default for BatchConfig {
     }
 }
 
-/// 批量匹配单首曲目的判定状态。
+/// Verdict status for a single track in batch matching.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BatchMatchStatus {
-    /// 达到自动采纳阈值。
+    /// Met the auto-accept threshold.
     Matched,
-    /// 有候选但置信度不足，需人工确认。
+    /// Candidates found, but confidence is below threshold; needs manual review.
     NeedsReview,
-    /// 未搜索到候选。
+    /// No candidates found.
     NotFound,
-    /// 所有数据源均发生网络/解析错误。
+    /// All providers failed with network/parse errors.
     Failed,
 }
 
-/// 批量匹配单首曲目的结果。
+/// Result for a single track in batch matching.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BatchItemResult {
     pub path: String,
     pub status: BatchMatchStatus,
-    /// 按分数降序的前 5 条候选（供用户在预览阶段切换）。
+    /// Top 5 candidates in descending score order (for user switching in preview).
     pub candidates: Vec<RankedCandidate>,
-    /// 默认选中的候选索引（`Matched` 时为 `Some(0)`）。
+    /// Default selected candidate index (`Some(0)` when `Matched`).
     pub selected: Option<usize>,
-    /// 若出错，记录最后一条报错摘要。
+    /// Summary of the last error, if any.
     pub error: Option<String>,
 }
 
-/// 批量匹配实时进度汇报。
+/// Real-time progress report for batch matching.
 #[derive(Debug, Clone)]
 pub struct BatchProgress {
     pub done: usize,

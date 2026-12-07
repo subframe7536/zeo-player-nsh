@@ -1,6 +1,6 @@
-//! 播放引擎：`crate::codec` 解码（symphonia / APE） →（rubato 重采样）→ cpal 输出。
-//! 引擎线程拥有解码器与命令循环；cpal 回调经共享环形缓冲取数；
-//! UI 通过快照 + 轮询任务读取状态（PlayerState 等价字段）。
+//! Playback engine: `crate::codec` decode (symphonia / APE) -> (rubato resample) -> cpal output.
+//! The engine thread owns the decoder and command loop; the cpal callback reads from
+//! a shared lock-free ring buffer; UI reads state via snapshots + polling (`PlayerState`).
 
 mod cmd;
 mod load;
@@ -23,26 +23,28 @@ pub(crate) use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) use std::time::{Duration, Instant};
 pub(crate) use zeo_metadata::MetaCache;
 
-// 持久化在 library.json 的播放设置类型在 zeo-types；平铺重导出，
-// 调用方照旧 `engine::audio::LoopMode`。
+// Playback settings persisted in library.json live in zeo-types; re-exported here
+// so callers can continue using `engine::audio::LoopMode`.
 pub use zeo_types::audio::*;
 
-/// 环形缓冲的填充目标（秒）。CPU 忙时引擎线程可能几百毫秒排不上，
-/// 缓冲要够撑过去；淡变、音量、暂停都在输出回调里生效，缓冲长短不影响
-/// 它们的响应，seek / 换曲会作废整段缓冲。
+/// Ring buffer fill target (seconds). Under heavy CPU load the engine thread may
+/// be preempted for hundreds of ms, so the buffer must ride it out; fades, volume,
+/// and pause all take effect in the output callback, so buffer length doesn't hurt
+/// responsiveness, and seek/track change invalidates the whole buffer.
 pub(crate) const RING_TARGET_SECS: usize = 2;
-/// 缓冲容量（秒）：目标之外留出一个大解码包的余量。
+/// Ring buffer capacity (seconds): leaves room for one large decoded packet beyond target.
 pub(crate) const RING_CAPACITY_SECS: usize = 3;
 
-/// 每轮最多解码的包数（防止一轮占太久，命令响应变慢）。
+/// Max packets decoded per tick (prevents one tick from delaying command response).
 pub(crate) const MAX_PACKETS_PER_TICK: usize = 64;
-/// 播放中两轮之间最多等多久（有命令时立即醒）。缓冲有 2 秒，不必频繁醒。
+/// Max wait between ticks while playing (wakes immediately on commands). With 2s buffered, no need to wake often.
 pub(crate) const PLAYING_TICK: Duration = Duration::from_millis(10);
-/// 停着时两轮之间最多等多久。
+/// Max wait between ticks while idle.
 pub(crate) const IDLE_TICK: Duration = Duration::from_millis(100);
-/// 输出设备缓冲的目标时长（毫秒）：不少设备的默认缓冲只有 ~10ms——系统
-/// CPU 忙时回调线程稍一排队就欠载（环形缓冲再大也救不了设备侧的空窗）。
-/// 40ms 把调度余量放大几倍，对交互延迟仍无感。
+/// Target output device buffer duration (ms): many devices default to ~10ms—when
+/// CPU is busy, a slightly delayed callback thread underflows (a larger ring buffer
+/// cannot save an empty device buffer). 40ms multiplies scheduling headroom with
+/// imperceptible latency impact.
 pub(crate) const OUTPUT_BUFFER_MS: u32 = 40;
 
 pub(crate) use cmd::*;

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// 独立临时目录（测试之间互不干扰）。
+/// Isolated temporary directory (tests do not interfere with each other).
 fn scratch_dir() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -20,37 +20,27 @@ fn fields(pairs: &[(TagField, &str)]) -> HashMap<TagField, String> {
     pairs.iter().map(|(f, v)| (*f, (*v).to_owned())).collect()
 }
 
-/// 目录分隔符是硬规则（先查它，哪怕模板其余部分也合法）。
+/// Path separators are a hard rule (checked first even if the rest of the template is valid).
 #[test]
 fn template_rejects_separators() {
     for bad in ["a/b", "{artist}/{title}", "a\\b", "{artist}\\{title}"] {
-        assert_eq!(
-            Template::parse(bad),
-            Err(SEPARATOR_ERROR.to_owned()),
-            "{bad}"
-        );
+        assert_eq!(Template::parse(bad), Err(RenameError::Separator), "{bad}");
     }
 }
 
-/// 模板语法：空模板、未知占位符、未闭合 / 未配对的大括号。
+/// Template syntax: empty template, unknown placeholder, unclosed/unmatched braces.
 #[test]
 fn template_rejects_bad_syntax() {
-    assert_eq!(Template::parse("   "), Err("模板不能为空".to_owned()));
+    assert_eq!(Template::parse("   "), Err(RenameError::EmptyTemplate));
     assert_eq!(
         Template::parse("{artis}"),
-        Err("未知占位符 {artis}".to_owned())
+        Err(RenameError::UnknownPlaceholder("artis".to_owned()))
     );
-    assert_eq!(
-        Template::parse("{title"),
-        Err("模板里有未闭合的 {".to_owned())
-    );
-    assert_eq!(
-        Template::parse("title}"),
-        Err("模板里有未配对的 }".to_owned())
-    );
+    assert_eq!(Template::parse("{title"), Err(RenameError::UnclosedBrace));
+    assert_eq!(Template::parse("title}"), Err(RenameError::UnmatchedBrace));
 }
 
-/// `{name}` / `{name:N}` / `{name:0N}` / `{name:0Nd}` 与 `{{` `}}`。
+/// `{name}` / `{name:N}` / `{name:0N}` / `{name:0Nd}` and `{{` `}}`.
 #[test]
 fn template_renders_fields_and_padding() {
     let t = Template::parse("{track:02d} - {title}").unwrap();
@@ -61,7 +51,7 @@ fn template_renders_fields_and_padding() {
         ),
         "01 - 夜曲"
     );
-    // 显式 d 与空格补位；非数字值不零补。
+    // Explicit `d` and space padding; non-numeric values are not zero-padded.
     let t = Template::parse("{track:03d},{title:6},{track}").unwrap();
     assert_eq!(
         t.render(
@@ -70,13 +60,13 @@ fn template_renders_fields_and_padding() {
         ),
         "abc,     歌,abc"
     );
-    // 字面大括号。
+    // Literal braces.
     let t = Template::parse("{{{title}}}").unwrap();
     assert_eq!(t.render(&fields(&[(TagField::Title, "歌")]), "x"), "{歌}");
 }
 
-/// 值里的 `/` `\` 换 `_`（不衍生目录），其余非法字符整串兜底清洗；
-/// Windows 保留名加 `_` 前缀。
+/// `/` and `\` inside values become `_` (no directory creation), other illegal chars are sanitized;
+/// Windows reserved names get a `_` prefix.
 #[test]
 fn template_sanitizes_values() {
     let t = Template::parse("{artist} - {title}").unwrap();
@@ -97,14 +87,14 @@ fn template_sanitizes_values() {
         t.render(&fields(&[(TagField::Title, "com1")]), "x"),
         "_com1"
     );
-    // 文件名去头尾空白与结尾的点。
+    // Trim leading/trailing whitespace and trailing dots.
     assert_eq!(
         t.render(&fields(&[(TagField::Title, "  name.  ")]), "x"),
         "name"
     );
 }
 
-/// `{filename}` 取原主干；渲染出原名 → Unchanged，大小写差异 → Ok。
+/// `{filename}` uses original stem; same rendered name -> Unchanged, case-only diff -> Ok.
 #[test]
 fn plan_unchanged_and_case_only() {
     let dir = scratch_dir();
@@ -122,11 +112,15 @@ fn plan_unchanged_and_case_only() {
         )],
         &t,
     );
-    assert_eq!(out[0].status, Status::Ok, "仅大小写不同应放行");
+    assert_eq!(
+        out[0].status,
+        Status::Ok,
+        "case-only difference should be allowed"
+    );
     assert!(out[0].dest.ends_with("SONG.mp3"));
 }
 
-/// 磁盘撞名与批次内撞名都是 Conflict。
+/// Both disk collisions and in-batch collisions produce Conflict.
 #[test]
 fn plan_conflicts() {
     let dir = scratch_dir();
@@ -136,7 +130,7 @@ fn plan_conflicts() {
     fs::write(&other, b"x").unwrap();
     let t = Template::parse("{title}").unwrap();
 
-    // 磁盘已有同名文件。
+    // File with same name already exists on disk.
     let out = plan(
         &[(
             other.to_string_lossy().into_owned(),
@@ -144,12 +138,9 @@ fn plan_conflicts() {
         )],
         &t,
     );
-    assert_eq!(
-        out[0].status,
-        Status::Conflict("目录里已有同名文件".to_owned())
-    );
+    assert_eq!(out[0].status, Status::Conflict(RenameError::FileExists));
 
-    // 批次内两条计划渲出同名。
+    // Two plans in the batch render to the same name.
     let a = dir.join("a.mp3");
     let b = dir.join("b.mp3");
     fs::write(&a, b"x").unwrap();
@@ -170,13 +161,13 @@ fn plan_conflicts() {
     for p in &out {
         assert_eq!(
             p.status,
-            Status::Conflict("与批次内其他文件重名".to_owned()),
+            Status::Conflict(RenameError::BatchConflict),
             "{p:?}"
         );
     }
 }
 
-/// 空渲染结果 → Invalid；侧车目标被占 → Conflict。
+/// Empty rendered result -> Invalid; occupied sidecar target -> Conflict.
 #[test]
 fn plan_invalid_and_sidecar_conflict() {
     let dir = scratch_dir();
@@ -184,9 +175,9 @@ fn plan_invalid_and_sidecar_conflict() {
     fs::write(&src, b"x").unwrap();
     let t = Template::parse("{title}").unwrap();
     let out = plan(&[(src.to_string_lossy().into_owned(), HashMap::new())], &t);
-    assert_eq!(out[0].status, Status::Invalid("文件名为空".to_owned()));
+    assert_eq!(out[0].status, Status::Invalid(RenameError::EmptyFilename));
 
-    // a.lrc 跟着改成 b.lrc，但 b.lrc 已存在。
+    // a.lrc would be renamed to b.lrc, but b.lrc already exists.
     fs::write(dir.join("a.lrc"), b"[00:00]x").unwrap();
     fs::write(dir.join("b.lrc"), b"occupied").unwrap();
     let out = plan(
@@ -196,13 +187,10 @@ fn plan_invalid_and_sidecar_conflict() {
         )],
         &t,
     );
-    assert_eq!(
-        out[0].status,
-        Status::Conflict("同名歌词 / 封面文件已存在".to_owned())
-    );
+    assert_eq!(out[0].status, Status::Conflict(RenameError::SidecarExists));
 }
 
-/// apply：音频 + `.lrc` + `.jpg` 侧车一起换主干，全部留在原目录。
+/// apply: audio + `.lrc` + `.jpg` sidecars rename to the new stem together, all staying in the same dir.
 #[test]
 fn apply_renames_audio_and_sidecars() {
     let dir = scratch_dir();
@@ -239,7 +227,7 @@ fn apply_renames_audio_and_sidecars() {
             ),
         ]
     );
-    // 目录里只有改完的三个文件，没有新建目录、没有残件。
+    // Directory contains only the three renamed files; no new directories or leftovers.
     let names: Vec<String> = fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -255,7 +243,7 @@ fn apply_renames_audio_and_sidecars() {
     assert_eq!(fs::read(dir.join("07 - 新歌.flac")).unwrap(), b"audio");
 }
 
-/// apply 只跑 Ok：Unchanged 空移动，Conflict / Invalid 带错返回。
+/// apply only runs Ok: Unchanged is a no-op, Conflict / Invalid return with their error.
 #[test]
 fn apply_gates_on_status() {
     let unchanged = Planned {
@@ -267,13 +255,12 @@ fn apply_gates_on_status() {
     let conflict = Planned {
         src: "a.mp3".to_owned(),
         dest: "b.mp3".to_owned(),
-        status: Status::Conflict("撞名".to_owned()),
+        status: Status::Conflict(RenameError::Other("conflict".to_owned())),
     };
-    assert_eq!(apply(&conflict), (Vec::new(), Some("撞名".to_owned())));
+    assert_eq!(apply(&conflict), (Vec::new(), Some("conflict".to_owned())));
 }
 
-/// `plan_name`：目录分隔符一律 Invalid（硬规则，先查），dest 保持
-/// 源路径不变。
+/// `plan_name`: path separators always Invalid (hard rule, checked first); `dest` keeps `src` unchanged.
 #[test]
 fn plan_name_rejects_separators() {
     let dir = scratch_dir();
@@ -282,17 +269,13 @@ fn plan_name_rejects_separators() {
     let src = src.to_string_lossy().into_owned();
     for bad in ["a/b", "a\\b", "x / y"] {
         let p = plan_name(&src, bad);
-        assert_eq!(
-            p.status,
-            Status::Invalid(SEPARATOR_ERROR.to_owned()),
-            "{bad}"
-        );
+        assert_eq!(p.status, Status::Invalid(RenameError::Separator), "{bad}");
         assert_eq!(p.dest, src, "{bad}");
     }
 }
 
-/// `plan_name`：顺手带上的「.原扩展名」剥掉（不分大小写），剥完
-/// 才清洗；剥的不是原扩展名就当普通字符留下。
+/// `plan_name`: strips trailing `.original_ext` if typed (case-insensitive) before sanitizing;
+/// non-matching extensions are kept as regular characters.
 #[test]
 fn plan_name_strips_original_ext() {
     let dir = scratch_dir();
@@ -304,18 +287,18 @@ fn plan_name_strips_original_ext() {
         assert_eq!(p.status, Status::Ok, "{typed}: {p:?}");
         assert!(p.dest.ends_with("new name.flac"), "{typed}: {}", p.dest);
     }
-    // `.mp3` 不是原扩展名：留在主干里，扩展名仍是 `.flac`。
+    // `.mp3` is not the original extension: stays in stem, extension remains `.flac`.
     let p = plan_name(&src, "new.mp3");
     assert_eq!(p.status, Status::Ok);
     assert!(p.dest.ends_with("new.mp3.flac"), "{}", p.dest);
-    // 只敲了扩展名：剥完剩空名 → Invalid。
+    // Only typed the extension: stripping leaves empty name -> Invalid.
     assert_eq!(
         plan_name(&src, ".flac").status,
-        Status::Invalid("文件名为空".to_owned())
+        Status::Invalid(RenameError::EmptyFilename)
     );
 }
 
-/// `plan_name`：非法字符 / Windows 保留名走 `sanitize` 同款清洗。
+/// `plan_name`: illegal chars / Windows reserved names go through the same `sanitize`.
 #[test]
 fn plan_name_sanitizes() {
     let dir = scratch_dir();
@@ -328,14 +311,14 @@ fn plan_name_sanitizes() {
     let p = plan_name(&src, "con");
     assert_eq!(p.status, Status::Ok);
     assert!(p.dest.ends_with("_con.flac"), "{}", p.dest);
-    // 首尾空白与结尾的点去掉。
+    // Trim leading/trailing whitespace and trailing dots.
     let p = plan_name(&src, "  done.  ");
     assert_eq!(p.status, Status::Ok);
     assert!(p.dest.ends_with("done.flac"), "{}", p.dest);
 }
 
-/// `plan_name`：原名 → Unchanged；磁盘撞名 → Conflict；空名 →
-/// Invalid。批次内撞名不参与（单条计划）。
+/// `plan_name`: original name -> Unchanged; disk collision -> Conflict; empty -> Invalid.
+/// In-batch collision does not apply (single plan).
 #[test]
 fn plan_name_statuses() {
     let dir = scratch_dir();
@@ -343,21 +326,21 @@ fn plan_name_statuses() {
     fs::write(&src, b"x").unwrap();
     let src = src.to_string_lossy().into_owned();
     assert_eq!(plan_name(&src, "song").status, Status::Unchanged);
-    // 大小写差异的原地改名 → Ok。
+    // Case-only in-place rename -> Ok.
     let p = plan_name(&src, "SONG");
     assert_eq!(p.status, Status::Ok);
     assert!(p.dest.ends_with("SONG.flac"), "{}", p.dest);
-    // 磁盘已有同名文件 → Conflict。
+    // Same-name file already on disk -> Conflict.
     fs::write(dir.join("taken.flac"), b"x").unwrap();
     assert_eq!(
         plan_name(&src, "taken").status,
-        Status::Conflict("目录里已有同名文件".to_owned())
+        Status::Conflict(RenameError::FileExists)
     );
-    // 同名 `.lrc` 侧车目标被占 → Conflict（与模板计划同规）。
+    // Same-name `.lrc` sidecar target occupied -> Conflict (same rule as template plan).
     fs::write(dir.join("song.lrc"), b"[00:00]x").unwrap();
     fs::write(dir.join("b.lrc"), b"occupied").unwrap();
     assert_eq!(
         plan_name(&src, "b").status,
-        Status::Conflict("同名歌词 / 封面文件已存在".to_owned())
+        Status::Conflict(RenameError::SidecarExists)
     );
 }

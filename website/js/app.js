@@ -1,7 +1,8 @@
 /**
- * Zeo Player 交互式界面装配器：
- * 组织侧栏、主内容区（首页 / 音乐库 / 元数据）、底部浮动播放条、
- * 全屏播放浮层与轻量提示气泡，响应状态更新并做局部 patch。
+ * Zeo Player interactive UI assembler:
+ * coordinates the sidebar, main content area (Home / Library / Metadata),
+ * bottom floating player bar, full-screen Now Playing overlay, and toast
+ * notifications; responds to state updates with targeted DOM patches.
  */
 
 import {
@@ -80,13 +81,13 @@ export function mountZeoApp(container, quickTabsEl) {
     });
   };
 
-  // 初始渲染
+  // Initial render
   renderSidebarSlot();
   renderPageSlot();
   renderBarSlot();
   syncQuickTabs();
 
-  // 事件委托（只绑定一次）
+  // Event delegation (bound once)
   bindSidebarEvents(sidebarSlot);
   bindPlayerBarEvents(barSlot);
   bindNowPlayingEvents(npOverlay);
@@ -94,7 +95,7 @@ export function mountZeoApp(container, quickTabsEl) {
   bindLibraryEvents(pageSlot);
   bindMetadataEvents(pageSlot);
 
-  // 快捷切换栏事件
+  // Quick-switch bar events
   if (quickTabsEl) {
     quickTabsEl.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-quick-view]");
@@ -110,17 +111,17 @@ export function mountZeoApp(container, quickTabsEl) {
     });
   }
 
-  // Esc 收起全屏播放或队列弹层
+  // Esc closes full-screen Now Playing or the queue popover
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.fullOpen && !state.fullClosing) {
       closeFullPlayer();
     }
   });
 
-  // 语言切换时整页局部重绘
+  // Re-render page on locale switch
   onLangChange(() => emit("all"));
 
-  // 订阅状态变更，按事件粒度做最小化刷新
+  // Subscribe to state changes and perform minimal per-event updates
   subscribe((reason) => {
     if (reason === "time") {
       patchPlayerBarTime(barSlot);

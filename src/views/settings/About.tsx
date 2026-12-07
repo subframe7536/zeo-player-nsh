@@ -1,6 +1,6 @@
-// 设置 →「关于」各节（原 ui-view-settings 的 about.rs）：应用信息、应用更新（检查 /
-// 下载 / 安装 / 重启，`nsh/updater`）、更新地址镜像、代理服务器、欢迎指南；以及启动
-// 自动检查到新版本时弹的「发现新版本」。
+// Settings -> About sections (formerly ui-view-settings's about.rs): app info, app updates
+// (check / download / install / restart via `nsh/updater`), update mirror, proxy server, welcome guide;
+// and the "New Version Available" dialog shown when auto-check finds an update on startup.
 import { appInfo, computed, effect, openUrl, Scroll, signal, Text, untracked, View } from "nsh";
 import { Progress } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -24,10 +24,10 @@ import {
 } from "../../store";
 import { PrefRow, SettingSection } from "./widgets";
 
-/** 项目主页（`nsh.json` 的 `updater.github` 同源）。 */
+/** Project homepage (same source as `updater.github` in `nsh.json`). */
 const REPO = "https://github.com/subframe7536/zeo-player-nsh";
 
-/** 字节数的人读写法。 */
+/** Human-readable byte count. */
 function bytes(n: number): string {
   return n >= 1 << 20 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1024).toFixed(0)} KB`;
 }
@@ -56,7 +56,7 @@ function statusText(u: UpdateState): string {
   }
 }
 
-/** 「应用信息」：名称、版本、bundle id、项目地址。 */
+/** "App Info": name, version, bundle id, homepage. */
 export function AppSection() {
   const info = appInfo();
   return (
@@ -77,7 +77,7 @@ export function AppSection() {
   );
 }
 
-/** 「应用更新」的操作按钮（随状态变）。 */
+/** "App Update" action button (varies with update state). */
 function UpdateAction() {
   return (
     <Each of={[update().kind]}>
@@ -118,7 +118,7 @@ function UpdateAction() {
   );
 }
 
-/** 「应用更新」：状态、版本说明、自动检查开关、更新地址。 */
+/** "App Update": status, release notes, auto-check toggle, update URL. */
 export function UpdateSection() {
   const supported = updatesSupported();
   return (
@@ -152,7 +152,7 @@ export function UpdateSection() {
   );
 }
 
-/** 自定义更新地址（完整 GitHub 镜像前缀）；下方实时预览拼出的完整地址。 */
+/** Custom update URL (full GitHub mirror prefix); live preview of the resolved URL below. */
 function MirrorBlock() {
   const current = () => (config().update_mirror as string | null | undefined) ?? "";
   const draft = signal(untracked(current));
@@ -227,14 +227,14 @@ const PROXY_MODES: [string, () => string][] = [
   ["direct", () => t("settings.about.proxyDirect")],
 ];
 
-/** 代理服务器：仅用于应用更新——系统代理 / 自定义 / 直连。 */
+/** Proxy server: used only for app updates — system proxy / custom / direct. */
 export function ProxySection() {
   const proxy = () => config().proxy;
   const draft = signal(untracked(proxy).url ?? "");
   const savedUrl = computed(() => proxy().url ?? "");
   effect(() => draft.set(savedUrl()));
   const error = signal<string | null>(null);
-  // 系统代理探测：undefined = 检测中。
+  // System proxy probe: undefined = detecting.
   const detected = signal<string | null | undefined>(undefined);
   const detect = () => {
     detected.set(undefined);
@@ -334,7 +334,7 @@ export function ProxySection() {
   );
 }
 
-/** 「欢迎指南」：关掉设置，重新打开首次启动的引导页。 */
+/** "Welcome Guide": closes Settings and reopens the first-launch onboarding page. */
 export function WelcomeSection() {
   return (
     <SettingSection
@@ -355,7 +355,7 @@ export function WelcomeSection() {
   );
 }
 
-/** 下载进度：百分比 + 进度条。 */
+/** Download progress: percentage + progress bar. */
 function ProgressBar(props: { received: number; total: number | null }) {
   const fraction = () => (props.total != null && props.total > 0 ? props.received / props.total : 0);
   return (
@@ -382,7 +382,7 @@ function ProgressBar(props: { received: number; total: number | null }) {
   );
 }
 
-/** 「发现新版本」弹窗：启动自动检查到更新时弹出；关掉只是不再打扰，「关于」页能继续。 */
+/** "New Version Available" dialog: shown when startup auto-check finds an update; dismissing stops prompting, while About can continue. */
 export function UpdateDialog() {
   const close = () => updatePrompt.set(false);
   const btn = (label: string, primaryBtn: boolean, onPress: () => void) => (

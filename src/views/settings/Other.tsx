@@ -1,5 +1,5 @@
-// 设置 →「其他」各节（原 ui-view-settings 的 other.rs）：艺术家 / 标签分隔符、在线匹配、
-// FFmpeg。
+// Settings -> Other sections (formerly ui-view-settings's other.rs): artist / tag separators,
+// online matching, and FFmpeg.
 import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Combobox } from "nsh/base";
@@ -13,7 +13,7 @@ import { config, setConfig } from "../../store";
 import { MatchSources, MatchStrategy, MatchWriteFields } from "../base/MatchPrefs";
 import { SettingSection } from "./widgets";
 
-/** 常用分隔符。 */
+/** Common separator presets. */
 const PRESETS: [string, "sepSemicolon" | "sepSlash" | "sepComma" | "sepIdeographicComma" | "sepPipe" | "sepAmp"][] = [
   [";", "sepSemicolon"],
   ["/", "sepSlash"],
@@ -34,8 +34,8 @@ const presetName = (sep: string) => {
   return key ? t(`settings.other.${key}`) : null;
 };
 
-/** 分隔符多选：已选的以 chips 排在框内，下拉列出预设 + 已选的自定义符号，打勾即选；
- * 查询不是已有符号时最上面多一项「添加“…”」。 */
+/** Multi-select separators: selected items shown as chips inside the box; dropdown lists presets + selected custom
+ * separators; adds an "Add '...'" item at top when query isn't already known. */
 function SeparatorsSection(props: {
   title: string;
   desc: string;
@@ -209,7 +209,7 @@ export const GenreSeparatorsSection = () => (
   />
 );
 
-/** 在线匹配：元数据页「批量自动匹配」的数据源、策略与写入字段（与弹窗同一份配置）。 */
+/** Online matching: sources, strategy, and write fields for Metadata "Batch Auto-Match" (shares config with the dialog). */
 export function MatchPrefsSection() {
   const row = (label: string, control: unknown) => (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
@@ -229,19 +229,29 @@ export function MatchPrefsSection() {
   );
 }
 
-/** FFmpeg：留空自动检测，也可手动指定可执行文件；下面一行是检测结果。 */
+/** FFmpeg: leave empty for auto-detect, or specify executable path manually; detection result shown below. */
 export function FfmpegSection() {
   const current = () => config().ffmpeg_path ?? "";
   const draft = signal(untracked(current));
   const saved = computed(current);
   effect(() => draft.set(saved()));
-  // 检测结果：null = 检测中。
+  // Detection result: null = checking.
   const status = signal<string | null>(null);
   const detect = (path: string) => {
     status.set(null);
     MetaTools.locateFfmpeg(path).then(
-      (msg) => status.set(msg),
-      (e) => status.set(t("settings.other.ffmpegUnavailable", { msg: String(e instanceof Error ? e.message : e) })),
+      (info) =>
+        status.set(
+          t(info.overridden ? "settings.other.ffmpegUsing" : "settings.other.ffmpegFound", {
+            version: info.version,
+            path: info.path,
+          }),
+        ),
+      (e) => {
+        const raw = String(e instanceof Error ? e.message : e);
+        const msg = raw === "detect_failed" ? t("settings.other.ffmpegDetectFailed") : raw;
+        status.set(t("settings.other.ffmpegUnavailable", { msg }));
+      },
     );
   };
   detect(untracked(current));

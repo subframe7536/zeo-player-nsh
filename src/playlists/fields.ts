@@ -1,40 +1,41 @@
-// 智能歌单条件的字段、比较方式与排序（原 `zeo-playlists` 的 fields.rs）。
-// 各类型的取值就是 serde 落盘的写法（`rename_all = "snake_case"`），与 Rust
-// 写出的 JSON 逐字相同，不用转换。
+// Smart playlist condition fields, operators, and sort orders (formerly fields.rs
+// in `zeo-playlists`). Enum values match serde's `rename_all = "snake_case"`
+// representation verbatim with Rust JSON output, requiring no conversion.
 import { t } from "nsh/i18n";
 
-/** 条件可用的字段（值即 JSON 写法）。元数据：`title` `artist` `album`
- * `album_artist` `genre` `year`；音频：`format` `duration` `sample_rate`
- * `bit_rate` `channels`；文件：`folder` `file_name` `size` `modified`。
+/** Available condition fields (values match JSON representation).
+ * Metadata: `title`, `artist`, `album`, `album_artist`, `genre`, `year`;
+ * Audio: `format`, `duration`, `sample_rate`, `bit_rate`, `channels`;
+ * File: `folder`, `file_name`, `size`, `modified`.
  *
- * `"genre"` 是「标签」（Rust `Field::Tag`）：genre 按设置的分隔符拆开的
- * 值。文件里沿用旧名 `genre`。 */
+ * `"genre"` represents "Tag" (Rust `Field::Tag`): genre values split by the
+ * configured delimiter. The legacy name `genre` is kept on disk. */
 export type Field =
-  // 元数据
+  // Metadata
   | "title"
   | "artist"
   | "album"
   | "album_artist"
   | "genre"
   | "year"
-  // 音频
+  // Audio
   | "format"
   | "duration"
   | "sample_rate"
   | "bit_rate"
   | "channels"
-  // 文件
+  // File
   | "folder"
   | "file_name"
   | "size"
   | "modified";
 
-/** 字段的取值类型（决定可用的比较方式与值的解析）。`date`：修改时间，
- * 按「天前」比较。Rust 里不落盘。 */
+/** Field value type (determines available operators and value parsing). `date`:
+ * modification time, compared as "days ago". Not persisted in Rust. */
 export type FieldType = "text" | "number" | "date";
 
-/** 比较方式（值即 JSON 写法）。`in_last`：最近 N 天内；`not_in_last`：
- * N 天之前。 */
+/** Comparison operator (values match JSON representation). `in_last`: within the
+ * last N days; `not_in_last`: older than N days. */
 export type Op =
   | "contains"
   | "not_contains"
@@ -47,10 +48,10 @@ export type Op =
   | "in_last"
   | "not_in_last";
 
-/** 智能歌单的排序（值即 JSON 写法，缺省 `library`）。`library`：曲库顺序
- * （艺术家、专辑、碟号、音轨号）；`year_desc`：年份，新的在前；
- * `modified_desc`：最近修改的在前；`duration_desc`：最长的在前；
- * `bit_rate_desc`：比特率高的在前。 */
+/** Smart playlist sort order (values match JSON representation; defaults to `library`).
+ * `library`: library order (artist, album, disc, track); `year_desc`: newest year first;
+ * `modified_desc`: most recently modified first; `duration_desc`: longest first;
+ * `bit_rate_desc`: highest bit rate first. */
 export type Sort =
   | "library"
   | "title"
@@ -61,7 +62,7 @@ export type Sort =
   | "duration_desc"
   | "bit_rate_desc";
 
-/** 选择器里的字段顺序，按组：元数据、音频、文件。 */
+/** Field order in the picker, grouped by metadata, audio, file. */
 export const ALL_FIELDS: readonly Field[] = [
   "title",
   "artist",
@@ -80,7 +81,7 @@ export const ALL_FIELDS: readonly Field[] = [
   "modified",
 ];
 
-/** 全部比较方式（声明顺序）。 */
+/** All comparison operators (declaration order). */
 export const ALL_OPS: readonly Op[] = [
   "contains",
   "not_contains",
@@ -94,7 +95,7 @@ export const ALL_OPS: readonly Op[] = [
   "not_in_last",
 ];
 
-/** 全部排序（选择器顺序）。 */
+/** All sort orders (picker order). */
 export const ALL_SORTS: readonly Sort[] = [
   "library",
   "title",
@@ -106,12 +107,12 @@ export const ALL_SORTS: readonly Sort[] = [
   "bit_rate_desc",
 ];
 
-/** 字段名。 */
+/** Field display name. */
 export function fieldLabel(field: Field): string {
   return t(`playlists.fields.${field}`);
 }
 
-/** 分组名（选择器里的小标题）。 */
+/** Group name (section heading in the picker). */
 export function fieldGroup(field: Field): string {
   switch (field) {
     case "title":
@@ -135,7 +136,7 @@ export function fieldGroup(field: Field): string {
   }
 }
 
-/** 字段的取值类型。 */
+/** Field value type. */
 export function fieldKind(field: Field): FieldType {
   switch (field) {
     case "year":
@@ -152,7 +153,7 @@ export function fieldKind(field: Field): FieldType {
   }
 }
 
-/** 值的单位（输入框旁的提示）。 */
+/** Value unit (hint next to the input box). */
 export function fieldUnit(field: Field): string {
   switch (field) {
     case "duration":
@@ -175,10 +176,10 @@ const PICK_OPS: readonly Op[] = ["is", "is_not"];
 const NUMBER_OPS: readonly Op[] = ["is", "is_not", "greater", "less"];
 const DATE_OPS: readonly Op[] = ["in_last", "not_in_last"];
 
-/** 可用的比较方式（第一个为默认）。 */
+/** Available operators (first is the default). */
 export function fieldOps(field: Field): readonly Op[] {
   switch (fieldKind(field)) {
-    // 格式与标签的值都从列表里选，只有「是 / 不是」有意义。
+    // Format and tag values are picked from a list, so only "is / is not" make sense.
     case "text":
       return field === "format" || field === "genre" ? PICK_OPS : TEXT_OPS;
     case "number":
@@ -188,23 +189,23 @@ export function fieldOps(field: Field): readonly Op[] {
   }
 }
 
-/** 比较方式的名字。 */
+/** Operator display name. */
 export function opLabel(op: Op): string {
   return t(`playlists.ops.${op}`);
 }
 
-/** 排序的名字。 */
+/** Sort order display name. */
 export function sortLabel(sort: Sort): string {
   return t(`playlists.sorts.${sort}`);
 }
 
-/** Rust `str::trim`：去掉两端的 Unicode 空白（`White_Space`）。 */
+/** Rust `str::trim`: strips leading and trailing Unicode whitespace (`White_Space`). */
 export function rustTrim(s: string): string {
   return s.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 }
 
-/** Rust `str::parse::<f64>`：可带符号的十进制（`1`、`.5`、`5.`、`1e3`），
- * 或 `inf` / `infinity` / `nan`（不分大小写）；不接受空白、空串、十六进制。 */
+/** Rust `str::parse::<f64>`: optional-sign decimal (`1`, `.5`, `5.`, `1e3`),
+ * or `inf` / `infinity` / `nan` (case-insensitive); rejects whitespace, empty strings, hex. */
 function parseF64(s: string): number | undefined {
   const m = /^([+-]?)(?:(inf|infinity|nan)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?))$/i.exec(s);
   if (!m) return undefined;
@@ -217,8 +218,8 @@ function parseF64(s: string): number | undefined {
   return neg ? -n : n;
 }
 
-/** 解析数值条件的值：时长接受 `m:ss` / `h:mm:ss` 或秒数，其余为十进制数。
- * 解析不了为 `null`。 */
+/** Parse numeric condition value: duration accepts `m:ss` / `h:mm:ss` or seconds;
+ * others accept decimal numbers. Returns `null` if unparseable. */
 export function parseNumber(field: Field, value: string): number | null {
   const v = rustTrim(value);
   if (field === "duration" && v.includes(":")) {

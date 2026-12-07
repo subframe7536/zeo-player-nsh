@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# 解码（`codec`：symphonia + APE）、格式转换（`convert`：ffmpeg CLI）、
-# 输出、重采样、系统媒体会话。
+# Decoding (`codec`: symphonia + APE), format conversion (`convert`: ffmpeg CLI),
+# output, resampling, and system media session.
 symphonia = { version = "0.6", features = ["mp3", "flac", "wav", "aac", "alac", "isomp4", "ogg", "vorbis", "aiff"] }
 symphonia-opus = "0.1"
 symphonia-codec-wavpack = "0.1"
@@ -20,13 +20,13 @@ zeo-db.workspace = true
 zeo-metadata.workspace = true
 zeo-library.workspace = true
 
-# Windows：音频线程优先级（Threading）；SMTC 缩略图用 StorageFile 直投
-# （playwire 只认 CreateFromUri，file: 不在 WinRT 的 scheme 白名单里）。
+# Windows: audio thread priority (`Threading`); SMTC thumbnail uses `StorageFile` directly
+# (playwire only uses `CreateFromUri`, and `file:` is not in WinRT's allowed scheme list).
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 windows = { version = "0.62", features = ["Foundation", "Media", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_System_WinRT"] }
 
 [dev-dependencies]
-# 真实曲库波形测试（`#[ignore]`）遍历 ~/Music。
+# Real-library waveform test (`#[ignore]`) walks ~/Music.
 walkdir = "2"
 dirs.workspace = true

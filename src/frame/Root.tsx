@@ -1,7 +1,8 @@
-// 主窗口的内容（原 zeo-ui-frame 的 `app_content`）：侧栏 + 内容区 +
-// 浮动播放条，标题栏透明地浮在上面，全屏播放盖住整个窗口；弹窗按叠放顺序在最上。
-// 窗口隐藏到托盘时整个界面拆掉（视图、图片、列表都释放），只留播放与状态轮询；
-// 再次显示时重建，导航位置在状态里，不丢。
+// Main window content (formerly zeo-ui-frame's `app_content`): sidebar + content area +
+// floating player bar, with a transparent title bar on top and full-screen player covering
+// the window; dialogs stack above. When hidden to tray, the entire UI is torn down (views,
+// images, lists freed), keeping only playback and status polling; rebuilt on show while
+// preserving navigation state.
 import { signal, untracked, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { Boot, ShellHook } from "zeo-native";
@@ -45,7 +46,7 @@ import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 
 export function Root() {
-  // 启动：监视器、播放器配置、恢复上次的曲目（暂停态）、外壳、启动扫描。
+  // Startup: watcher, player config, restore last track (paused), shell, initial scan.
   const win = currentWindow();
   const startup = Boot.startup();
   void startup.then((path) => {
@@ -57,15 +58,15 @@ export function Root() {
   const queueOpen = signal(false);
   return (
     <View
-      // 文字色与字体由里面的文字继承：整个界面跟着设置里的字体走。
+      // Text color and font family are inherited by descendants so the whole UI follows settings.
       class={`text-foreground transition-colors duration-300 ${fontClass(fontFamily())}`}
       style={{ flex: 1, backgroundColor: bg() }}
     >
       <ShellHook />
       <If when={!hidden()}>
         <View style={{ flex: 1 }}>
-          {/* 全屏播放完全盖住窗口（淡入结束）时不再绘制底下的主界面：Windows 按脏区
-              重画、没有遮挡剔除，歌词滚动的每一帧都会把被盖住的界面再画一遍。 */}
+          {/* Hide the underlying main UI once full-screen player fade-in completes: Windows repaints
+              dirty regions without occlusion culling, so every lyrics scroll frame would redraw it. */}
           <View style={{ flex: 1, flexDirection: "row", visibility: fullCovered() ? "hidden" : "visible" }}>
             <Sidebar />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -110,7 +111,7 @@ export function Root() {
   );
 }
 
-/** 主内容区：按导航换页（换页整页重建）。 */
+/** Main content area: switches pages by navigation (rebuilds the page on switch). */
 function Pages() {
   const key = () => `${nav().page}:${nav().playlistId ?? ""}`;
   return (

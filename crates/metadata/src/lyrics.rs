@@ -1,36 +1,37 @@
-//! LRC 歌词解析，按「audio-playground 实现规格」移植：
-//! 时间戳、卡拉 OK 碎片清理、排序、元数据头合并、翻译行、空行策略、
-//! 无时间戳回退。解析算法只在此处实现一份（Rust），TSX 直接消费结果。
+//! LRC lyrics parser, ported from the audio-playground spec:
+//! timestamps, karaoke fragment stripping, sorting, leading metadata merging,
+//! translation lines, empty-line policy, and untimed fallback. Implemented once
+//! here in Rust; TSX consumes the parsed result directly.
 
-/// 一行歌词（LrcObj）。
+/// A single lyric line (`LrcObj`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LrcLine {
-    /// 行序号；无时间戳回退（多行）时为 -1。
+    /// Line index; `-1` for multi-line untimed fallback.
     pub index: i64,
-    /// 秒；无时间信息时为 -1。
+    /// Seconds; `-1` when untimed.
     pub time: f64,
-    /// 原文。
+    /// Original text.
     pub raw_content: String,
-    /// 翻译（相邻同时间行合并而来）。
+    /// Translation (merged from adjacent line with identical timestamp).
     pub trans_content: Option<String>,
-    /// 开头元数据头合并行（不参与跟唱高亮的特殊样式标记）。
+    /// Leading merged metadata lines (style marker excluded from active-line highlight).
     pub metadata: bool,
 }
 
-/// 解析结果。
+/// Parse result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LyricsOutput {
     pub lines: Vec<LrcLine>,
-    /// 是否存在带时间戳的行（跟唱模式）。
+    /// Whether any timestamped lines exist (synced karaoke mode).
     pub timed: bool,
 }
 
-/// 解析选项；默认与参考站加载一致。
+/// Parse options; defaults match the reference player.
 #[derive(Debug, Clone, Copy)]
 pub struct LyricOptions {
-    /// 跳过短空行。
+    /// Skip short empty lines.
     pub ignore_short_empty_lines: bool,
-    /// 空行至少要持续的秒数才保留。
+    /// Minimum duration (seconds) for an empty line to be kept.
     pub min_empty_line_duration: f64,
 }
 
@@ -43,8 +44,8 @@ impl Default for LyricOptions {
     }
 }
 
-/// `[offset:+500]` / `[offset:-250]` / `[offset: 300 ]` → 毫秒；不是
-/// offset 行或解析失败为 `None`。
+/// `[offset:+500]` / `[offset:-250]` / `[offset: 300 ]` -> milliseconds; `None` if not an
+/// offset line or if parsing fails.
 fn parse_offset_tag(line: &str) -> Option<i64> {
     let rest = line.strip_prefix('[')?;
     let (key, value) = rest.split_once(':')?;
@@ -54,19 +55,19 @@ fn parse_offset_tag(line: &str) -> Option<i64> {
     value.strip_suffix(']')?.trim().parse::<i64>().ok()
 }
 
-/// 解析 LRC 文本。
+/// Parse LRC text.
 pub fn parse_lyric(text: &str, options: LyricOptions) -> LyricsOutput {
     let mut timed_entries: Vec<(f64, String)> = Vec::new();
     let mut untimed: Vec<String> = Vec::new();
-    // `[offset:±毫秒]`：正值 = 歌词提前显示（每行时间减）。
+    // `[offset:±ms]`: positive = lyrics shown earlier (subtracted from each line's time).
     let mut offset_ms = 0_i64;
 
     for line in text.lines() {
         let line = line.trim_end_matches(['\r', '\n']);
         let (times, content) = split_timestamps(line);
         if times.is_empty() {
-            // 纯元数据标签行（[ti:…] 等）整体丢弃，其余作为无时间文本保留；
-            // offset 标签本身也是元数据行，但要把值留下来应用到行时间上。
+            // Pure metadata tag lines (`[ti:…]`, etc.) are discarded; others kept as untimed text.
+            // `[offset:]` is also a metadata line, but its value is retained to shift line times.
             if !is_meta_tag_line(line) {
                 untimed.push(clean_content(line).trim().to_owned());
             } else if let Some(v) = parse_offset_tag(line) {
@@ -81,7 +82,7 @@ pub fn parse_lyric(text: &str, options: LyricOptions) -> LyricsOutput {
     }
 
     if timed_entries.is_empty() {
-        // 无时间戳回退：单行 → time=0；多行 → time=-1、index=-1（仅展示）。
+        // Untimed fallback: single line -> time=0; multiple lines -> time=-1, index=-1 (display only).
         let texts: Vec<String> = untimed.into_iter().filter(|c| !c.is_empty()).collect();
         return match texts.len() {
             0 => LyricsOutput {
@@ -114,14 +115,14 @@ pub fn parse_lyric(text: &str, options: LyricOptions) -> LyricsOutput {
         };
     }
 
-    // 按时间升序（稳定：同时间保持原文顺序）。
+    // Sort ascending by time (stable: preserves original order for equal timestamps).
     timed_entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    // 中间夹带的无时间行属于噪声，丢弃（有带时间行的文件里）。
+    // Untimed lines mixed into a timed file are noise and discarded.
     let mut entries: Vec<Entry> = timed_entries
         .into_iter()
         .map(|(time, content)| Entry {
-            // LRC offset：正值让每行提前（时间前移），负的时间钳到 0。
+            // LRC offset: positive shifts each line earlier; negative times clamp to 0.
             time: (time - offset_ms as f64 / 1000.0).max(0.0),
             content,
             trans: None,
@@ -155,16 +156,16 @@ struct Entry {
     metadata: bool,
 }
 
-/// 提取行首全部 `[mm:ss.xx]` / `[mm:ss.xxx]` 时间戳；返回（时间列表，剩余正文）。
+/// Extract all leading `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps; returns `(times, remaining_body)`.
 pub(crate) fn split_timestamps(line: &str) -> (Vec<f64>, String) {
     let mut times = Vec::new();
     let mut rest = line;
     while rest.starts_with('[') {
         let Some(tag_end) = rest.find(']') else { break };
         if tag_end < 2 {
-            break; // "[]" 空标签
+            break; // empty "[]" tag
         }
-        // '[' 与 ']' 均为 ASCII，边界安全。
+        // '[' and ']' are ASCII, so byte slicing is safe.
         let inner = &rest[1..tag_end];
         let Some(seconds) = parse_time_tag(inner) else {
             break;
@@ -175,7 +176,7 @@ pub(crate) fn split_timestamps(line: &str) -> (Vec<f64>, String) {
     (times, rest.to_owned())
 }
 
-/// `[mm:ss.xx]` 内部 → 秒。mm 一到三位，ss 两位，小数一到三位（宽容）。
+/// Inside `[mm:ss.xx]` -> seconds. `mm` is 1-3 digits, `ss` is 2 digits, fraction is 1-3 digits (lenient).
 fn parse_time_tag(inner: &str) -> Option<f64> {
     let (mins, secs) = inner.split_once(':')?;
     if mins.is_empty() || mins.len() > 3 || !mins.bytes().all(|b| b.is_ascii_digit()) {
@@ -205,7 +206,7 @@ fn parse_time_tag(inner: &str) -> Option<f64> {
     Some(minutes * 60.0 + seconds + fraction)
 }
 
-/// 去掉正文中残留的尖括号/方括号卡拉 OK 碎片时间标签（`<00:12.30>`、`[00:12.30]`）。
+/// Strip inline karaoke fragment timestamps (`<00:12.30>`, `[00:12.30]`) from lyric body.
 pub(crate) fn clean_content(content: &str) -> String {
     let chars: Vec<char> = content.chars().collect();
     let mut out = String::with_capacity(content.len());
@@ -217,7 +218,7 @@ pub(crate) fn clean_content(content: &str) -> String {
             if let Some(end) = chars[i + 1..].iter().position(|&c| c == close) {
                 let inner: String = chars[i + 1..i + 1 + end].iter().collect();
                 if parse_time_tag(&inner).is_some() {
-                    i += 1 + end + 1; // 整段丢弃
+                    i += 1 + end + 1; // discard entire tag
                     continue;
                 }
             }
@@ -228,7 +229,7 @@ pub(crate) fn clean_content(content: &str) -> String {
     out
 }
 
-/// `[ti:…]` `[ar:…]` 等 LRC 元数据头标签行。
+/// LRC metadata header tag lines such as `[ti:…]`, `[ar:…]`.
 pub(crate) fn is_meta_tag_line(line: &str) -> bool {
     let Some(rest) = line.strip_prefix('[') else {
         return false;
@@ -245,7 +246,7 @@ pub(crate) fn is_meta_tag_line(line: &str) -> bool {
     )
 }
 
-/// 前 ≥3 条同一 time：合并为一条 rawContent（换行拼接），视为 leading metadata。
+/// >= 3 leading entries with the same time: merge into one `rawContent` (newline-joined), marked as leading metadata.
 fn merge_leading_metadata(entries: &mut Vec<Entry>) {
     if entries.len() < 3 {
         return;
@@ -272,7 +273,7 @@ fn merge_leading_metadata(entries: &mut Vec<Entry>) {
     );
 }
 
-/// 相邻两条 time 完全相同且都有 content：前者 rawContent、后者 transContent。
+/// Two adjacent entries with identical time and non-empty content: first is `rawContent`, second is `transContent`.
 fn merge_translations(entries: &mut Vec<Entry>) {
     let mut i = 0;
     while i + 1 < entries.len() {
@@ -288,7 +289,7 @@ fn merge_translations(entries: &mut Vec<Entry>) {
     }
 }
 
-/// 空行策略：短空行跳过，连续空行合并（以第一条的时长到下一个非空行为准）。
+/// Empty-line policy: skip short empty lines; merge consecutive empty lines (measured from first to next non-empty line).
 fn apply_empty_line_policy(entries: &mut Vec<Entry>, options: LyricOptions) {
     if !options.ignore_short_empty_lines {
         return;
@@ -301,7 +302,7 @@ fn apply_empty_line_policy(entries: &mut Vec<Entry>, options: LyricOptions) {
             i += 1;
             continue;
         }
-        // 一段连续空行：时长从第一条量到下一个非空行。
+        // A run of consecutive empty lines: measure duration from the first one to the next non-empty line.
         let start = i;
         let run_end = entries[i..]
             .iter()
@@ -310,7 +311,7 @@ fn apply_empty_line_policy(entries: &mut Vec<Entry>, options: LyricOptions) {
         let next_time = entries.get(run_end).map(|e| e.time);
         let keep = match next_time {
             Some(next) => next - entries[start].time >= options.min_empty_line_duration,
-            None => false, // 结尾的空行丢弃
+            None => false, // drop trailing empty lines
         };
         if keep {
             kept.push(entries[start].clone());
@@ -358,7 +359,7 @@ mod tests {
 
     #[test]
     fn lyric_offset_tag_shifts_times() {
-        // 正值提前：每行时间减 offset，负向钳到 0。
+        // Positive shifts earlier: subtract offset from each line, clamped at 0.
         let out = parse_lyric(
             "[offset:+500]\n[00:02.00]a\n[00:05.00]b",
             LyricOptions::default(),
@@ -368,7 +369,7 @@ mod tests {
         assert_eq!(times(&out), vec![2.0]);
         let out = parse_lyric("[offset:+3000]\n[00:01.00]a", LyricOptions::default());
         assert_eq!(times(&out), vec![0.0]);
-        // 非法值忽略，按没有 offset 处理。
+        // Invalid value ignored, treated as no offset.
         let out = parse_lyric("[offset:abc]\n[00:01.00]a", LyricOptions::default());
         assert_eq!(times(&out), vec![1.0]);
     }
@@ -412,7 +413,7 @@ mod tests {
 
     #[test]
     fn long_empty_kept_and_consecutive_merged() {
-        // 第一条空行到下一个非空行 5 秒 → 保留一条；第二条并入。
+        // First empty line to next non-empty line is 5s -> keep one; second is merged.
         let text = "[00:01.00]a\n[00:02.00]\n[00:04.00]\n[00:07.00]b";
         let out = parse_lyric(text, LyricOptions::default());
         assert_eq!(out.lines.len(), 3);

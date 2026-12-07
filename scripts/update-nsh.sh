@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# 更新 NSH 并把 Cargo.toml 的 nsh-* 依赖对齐到 CLI 所在频道。
+# Update NSH and align `nsh-*` dependencies in `Cargo.toml` to the CLI channel.
 #
 #   sh scripts/update-nsh.sh
 #
-# 只跟 stable：`nsh update stable` 装最新正式版 CLI，依赖写 crates.io
-# 版本号。未安装 nsh 时用官方脚本装 stable。
+# Tracks stable only: `nsh update stable` installs the latest stable CLI, and
+# dependencies use crates.io version numbers. Installs stable via the official
+# script if `nsh` is not yet installed.
 #
-# 最后同步 Cargo.toml 依赖版本号、AGENTS.md 的 nsh-pin 段、Cargo.lock，并 `nsh check`。
+# Syncs `Cargo.toml` dependency versions, the `nsh-pin` section in `AGENTS.md`,
+# `Cargo.lock`, and runs `nsh check`.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cli_build() {
-  # 括号里的提交号：`nsh 0.7.0 (3f8ecd8)` → 3f8ecd8
+  # Commit hash inside parentheses: `nsh 0.7.0 (3f8ecd8)` -> 3f8ecd8
   nsh --version | sed -nE 's/.*\(([0-9a-f]+)[^)]*\).*/\1/p'
 }
 
@@ -22,9 +24,9 @@ cli_version() {
 }
 
 if ! command -v nsh >/dev/null 2>&1; then
-  echo "==> nsh 未安装，用官方脚本安装"
+  echo "==> nsh not installed; installing via official script"
   curl -fsSL https://nsh.dev/install.sh | sh
-  # 装进 ~/.local/bin，当前 shell 的 PATH 未必有。
+  # Installs into `~/.local/bin`, which may not be in the current shell's PATH.
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
@@ -38,20 +40,20 @@ spec="version = \"$version\""
 pin_note="currently \`$version ($(cli_build) stable)\`, version \`$version\`"
 
 if grep -E "^nsh-" Cargo.toml | grep -qvF "$spec"; then
-  echo "==> 依赖说明符改为: $spec"
+  echo "==> Updating dependency spec to: $spec"
   sed -i '' -E "/^nsh-/s@version = \"[^\"]*\"@$spec@" Cargo.toml
 else
-  echo "==> 依赖已是 $spec，跳过重写"
+  echo "==> Dependencies already at $spec, skipping rewrite"
 fi
 
-# AGENTS.md 规则里的 nsh-pin 段与版本同步。
+# Sync the `nsh-pin` section in `AGENTS.md` with the version.
 if grep -q '<!-- nsh-pin -->' AGENTS.md; then
   sed -i '' -E "s@<!-- nsh-pin -->[^<]*<!-- /nsh-pin -->@<!-- nsh-pin -->$pin_note<!-- /nsh-pin -->@" AGENTS.md
 else
-  echo "nsh: AGENTS.md 缺 <!-- nsh-pin --> 标记，跳过规则同步" >&2
+  echo "nsh: AGENTS.md missing <!-- nsh-pin --> marker, skipping rule sync" >&2
 fi
 
-echo "==> cargo update（版本变化要重写 lock；别的 pin 太旧时按需级联）"
+echo "==> cargo update (version change rewrites lock; cascades when other pins are too old)"
 if ! cargo update -p nsh-core -p nsh-base -p nsh-macros; then
   cargo update
 fi

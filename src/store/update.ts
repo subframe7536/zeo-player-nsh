@@ -1,10 +1,12 @@
-// 应用更新（原 ui-store 的 update.rs）：检查 / 下载 / 安装走 NSH 的 `nsh/updater`，
-// 请求经 Rust 的 `set_updater_transport` 按「更新地址」镜像与「代理服务器」发出。
-// 打包运行才有更新渠道（开发运行 `shellInfo().version` 为空）。
+// App updates (formerly ui-store update.rs): check / download / install via NSH
+// `nsh/updater`; requests go through Rust `set_updater_transport` using the
+// configured update mirror and proxy. Update channel is only active in packaged
+// builds (`shellInfo().version` is null in dev).
 //
-// 先查 OTA 代码包（`checkForPackage`，`nsh.json` 的 `updater.packages.roots` 信任的签名
-// 包，只含界面 TSX，下载几百 KB、重启即生效）；没有代码包更新、或这个壳不收代码包时，
-// 再查整包更新（原生壳 / 运行时也变了：`checkForUpdate`）。
+// Checks OTA code packages first (`checkForPackage`, signed packages trusted by
+// `nsh.json` `updater.packages.roots`, TSX-only, ~hundreds of KB, applied on restart);
+// falls back to full app updates (`checkForUpdate`) when no package update exists
+// or the shell does not support packages.
 import { signal, untracked } from "nsh";
 import {
   checkForPackage,
@@ -26,19 +28,19 @@ export type UpdateState =
   | { kind: "ready"; version: string; ota: boolean }
   | { kind: "error"; message: string };
 
-/** 更新状态。 */
+/** Update status. */
 export const update = signal<UpdateState>({ kind: "idle" });
-/** 「发现新版本」弹窗开着（只有启动的自动检查会弹）。 */
+/** "New version available" prompt dialog is open (only triggered by startup auto-check). */
 export const updatePrompt = signal(false);
 
-/** 打包运行才有更新渠道。 */
+/** Whether updates are supported (packaged builds only). */
 export function updatesSupported(): boolean {
   return shellInfo().version != null;
 }
 
 const errText = (e: unknown) => String(e instanceof Error ? e.message : e);
 
-/** 检查更新；`prompt`：发现新版本时弹「发现新版本」。检查 / 下载中、已就绪都不再查。 */
+/** Check for updates; `prompt`: show the update dialog if available. No-op while checking, downloading, or ready. */
 export function checkUpdate(prompt = false): void {
   const st = untracked(update).kind;
   if (!updatesSupported() || st === "checking" || st === "downloading" || st === "ready") return;
@@ -66,7 +68,7 @@ export function checkUpdate(prompt = false): void {
     .catch((e) => update.set({ kind: "error", message: errText(e) }));
 }
 
-/** 下载并安装检查到的更新（代码包或整包），完成后状态是「已就绪」。 */
+/** Download and install the available update (OTA package or full app), transitioning to `ready`. */
 export function downloadAndInstall(): void {
   const st = untracked(update);
   if (st.kind !== "available") return;
@@ -80,14 +82,14 @@ export function downloadAndInstall(): void {
   );
 }
 
-/** 安装好的版本重启生效：代码包只重启加载新代码，整包替换应用后重启。 */
+/** Restart to apply the ready update: package restart reloads JS, full update replaces the app. */
 export function restartToUpdate(): void {
   const st = untracked(update);
   const restart = st.kind === "ready" && st.ota ? restartToPackage : installAndRestart;
   restart().catch((e) => update.set({ kind: "error", message: errText(e) }));
 }
 
-/** 启动时的自动检查（「自动检查更新」开着才跑；发现新版本时弹窗）。 */
+/** Auto-check on startup (runs only if `auto_check_updates` is enabled; prompts if available). */
 export function autoCheckUpdates(): void {
   if (untracked(config).auto_check_updates) checkUpdate(true);
 }

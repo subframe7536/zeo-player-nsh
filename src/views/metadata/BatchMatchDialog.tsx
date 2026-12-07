@@ -1,6 +1,7 @@
-// 批量自动匹配弹窗（原 ui-view-metadata 的 panel/batch_match.rs）：单弹窗内完成配置
-// （数据源 / 智能聚合 / 严格匹配）、后台匹配与候选展开微调、写入字段与覆盖策略，
-// 经 `Matcher.apply` 原子写回并记录标签历史。
+// Batch auto-match dialog (formerly panel/batch_match.rs in ui-view-metadata):
+// configures sources / smart aggregation / strict match, runs background matching with
+// expandable candidate tweaks, configures write fields and overwrite policy, and writes
+// atomically via `Matcher.apply` while recording tag history.
 import { cleanup, computed, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Collapsible, Tab } from "nsh/base";
@@ -24,7 +25,7 @@ interface PreviewRow {
   selected: number | null;
 }
 
-/** 候选缩略图（会话临时目录，弹窗卸载时清理）。 */
+/** Candidate thumbnails (session temp dir, cleaned up when dialog unmounts). */
 function useThumbs() {
   const thumbs = signal<Record<string, string>>({});
   const requested = new Set<string>();
@@ -41,7 +42,7 @@ function useThumbs() {
   return { thumbs, load };
 }
 
-/** 候选列表项：缩略图 + 标题 / 平台 / 最佳 / 时长一致徽章 + 副标题 + 时长差。 */
+/** Candidate row: thumbnail + title / source / best / duration-match badges + subtitle + duration delta. */
 export function CandidateRow(props: {
   c: CandidateJs;
   selected?: boolean;
@@ -87,7 +88,7 @@ export function CandidateRow(props: {
   );
 }
 
-/** 批量自动匹配弹窗。`paths` 为显示序的所选路径。 */
+/** Batch auto-match dialog. `paths` are the selected paths in display order. */
 export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }) {
   const total = props.paths.length;
   const stage = signal<Stage>("idle");
@@ -157,10 +158,14 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
         progressText.set(t("meta.matchDialog.preparingWrite", { done: e.done, total: e.total }));
         return;
       }
-      if (e.note == null) props.onClose();
+      if (e.failures.length === 0) props.onClose();
       else {
+        const detail = e.failures
+          .slice(0, 3)
+          .map((f) => `${f.name}: ${f.error}`)
+          .join(t("common.listSep"));
         stage.set("preview");
-        note.set(e.note);
+        note.set(t("meta.matchDialog.applyFailed", { written: e.written, failed: e.failures.length, detail }));
       }
     });
   };
@@ -391,7 +396,17 @@ export function BatchMatchDialog(props: { paths: string[]; onClose: () => void }
                               </Text>
                               <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 14, color: mutedFg() }}>{summary ?? ""}</Text>
                             </View>
-                            <Text style={{ fontSize: 11, lineHeight: 13, color: mutedFg() }}>{row.item.statusLabel}</Text>
+                            <Text style={{ fontSize: 11, lineHeight: 13, color: mutedFg() }}>
+                              {t(
+                                (row.item.statusKey === "matched"
+                                  ? "meta.matchDialog.statusMatched"
+                                  : row.item.statusKey === "review"
+                                    ? "meta.matchDialog.statusReview"
+                                    : row.item.statusKey === "failed"
+                                      ? "meta.matchDialog.statusFailed"
+                                      : "meta.matchDialog.statusNotFound") as Parameters<typeof t>[0],
+                              )}
+                            </Text>
                             {has ? (
                               <IconButton
                                 name={isOpen() ? "chevronUp" : "chevronDown"}

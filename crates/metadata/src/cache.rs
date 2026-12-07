@@ -5,23 +5,23 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::{CacheEntry, MetaInfo, file_stamp, read_meta};
 
-/// 新读出、还没写进数据库的条目超过这个数就写一次（扫描中）。
+/// Flush newly read entries to DB once pending count exceeds this threshold (during scan).
 const FLUSH_AT: usize = 256;
 
 pub struct MetaCache {
     entries: Mutex<HashMap<String, CacheEntry>>,
-    /// 新读出、还没写进数据库的条目。
+    /// Newly read entries not yet written to DB.
     pending: Mutex<Vec<(String, CacheEntry)>>,
-    /// 扫描中：攒一批再写（见 [`Self::begin_batch`]）。
+    /// Currently scanning: batch writes together (see [`Self::begin_batch`]).
     batching: AtomicBool,
-    /// 隐藏到托盘时丢过内存条目（[`Self::drop_in_memory`]）：置位期间
-    /// `entries` 全量需求从数据库整体回填，`entry` / `art_hue` /
-    /// `set_art_hue` 按需走数据库单行读写。
+    /// In-memory entries were dropped when hiding to tray ([`Self::drop_in_memory`]): while set,
+    /// full `entries` requests backfill from DB, and `entry` / `art_hue` / `set_art_hue` read/write
+    /// single rows in DB on demand.
     dropped: AtomicBool,
 }
 
 impl MetaCache {
-    /// 进程内唯一的缓存；第一次用时从数据库读出上次保存的全部元数据。
+    /// Process-wide singleton cache; loads all previously saved metadata from DB on first use.
     pub fn global() -> &'static MetaCache {
         static CACHE: OnceLock<MetaCache> = OnceLock::new();
         CACHE.get_or_init(|| MetaCache {
@@ -32,12 +32,12 @@ impl MetaCache {
         })
     }
 
-    /// 全部条目（启动时据此先显示上次的曲库）。
+    /// All entries (used at startup to display the previous library immediately).
     pub fn entries(&self) -> Vec<(String, CacheEntry)> {
         let mut entries = self.entries.lock().unwrap();
         if self.dropped.swap(false, Ordering::Relaxed) {
-            // 隐藏期间丢过内存条目：曲库索引重建这类全量需求本就需要
-            // 全部条目，从数据库整体回填（单行按需回填见 `entry`）。
+            // In-memory entries were dropped while hidden: full callers like library index rebuild
+            // need all entries, so backfill from DB (single-row on-demand backfill is in `entry`).
             *entries = zeo_db::load_meta().into_iter().collect();
         }
         entries
@@ -46,34 +46,34 @@ impl MetaCache {
             .collect()
     }
 
-    /// 丢掉全部缓存，数据库里的也删掉（重建曲库）。
+    /// Drop all cached entries and clear DB as well (library rebuild).
     pub fn clear(&self) {
         self.entries.lock().unwrap().clear();
         self.pending.lock().unwrap().clear();
         zeo_db::clear_meta();
     }
 
-    /// 只丢内存条目（隐藏到托盘时调）：数据库行保留，`entry` /
-    /// `art_hue` / `set_art_hue` 按需单行回填与直写——引擎后台换曲、
-    /// 封面工作线程照常工作，但只有被碰到的条目重新占内存。
+    /// Drop only in-memory entries (called when hiding to tray): DB rows remain, and `entry` /
+    /// `art_hue` / `set_art_hue` backfill/write single rows on demand — background track switching
+    /// and cover workers keep working, while only touched entries occupy memory again.
     pub fn drop_in_memory(&self) {
         self.flush();
         let mut entries = self.entries.lock().unwrap();
-        // 标志在持锁状态下先置位再清表：否则「清空」与「置位」之间的
-        // `entries` 读方会拿到空表且错过回填。
+        // Set flag while holding lock before clearing: otherwise readers of `entries` between
+        // clear and store would get an empty map and miss the backfill.
         self.dropped.store(true, Ordering::Relaxed);
         entries.clear();
     }
 
-    /// 移除单条缓存（界面「删除记录」）：连待写队列里同一路径的条目
-    /// 一起丢，否则下次 flush 的 `INSERT OR REPLACE` 会把它写回。
+    /// Remove a single cached entry (UI "Delete Record"): also drop matching path from pending
+    /// so the next flush's `INSERT OR REPLACE` doesn't write it back.
     pub fn remove(&self, path: &Path) {
         let key = path.to_string_lossy().into_owned();
         self.entries.lock().unwrap().remove(&key);
         self.pending.lock().unwrap().retain(|(p, _)| *p != key);
     }
 
-    /// 批量移除多条缓存（批量删除记录）。
+    /// Batch-remove multiple cached entries (batch delete records).
     pub fn remove_batch(&self, paths: &[String]) {
         if paths.is_empty() {
             return;
@@ -89,10 +89,10 @@ impl MetaCache {
             .retain(|(p, _)| !drop_set.contains(p.as_str()));
     }
 
-    /// 移除 `path` 下（含自身）的全部条目（文件夹删除 / 根摘除）：连
-    /// 待写队列与数据库行一起清，文件还在时下次扫描会重新入库。
+    /// Remove all entries under `path` (inclusive; folder delete / root removal): clears pending
+    /// and DB rows together; if files still exist, next scan will re-index them.
     pub fn remove_under(&self, path: &str) {
-        // 先把待写的旧键落库：否则删完它们还会以旧路径写回一条死行。
+        // Flush pending old keys first so they don't get written back as stale rows after deletion.
         self.flush();
         let sep = std::path::MAIN_SEPARATOR;
         let trimmed = path.trim_end_matches(sep);
@@ -108,15 +108,15 @@ impl MetaCache {
         zeo_db::remove_meta_under(trimmed);
     }
 
-    /// `rows = (旧路径, 新路径, 新指纹, 新修改时间)`：文件 / 文件夹移
-    /// 动或改名后把缓存键换到新路径并带上新指纹（改名改了 ctime，不换
-    /// 指纹下次扫描会误判内容变了重读标签）。数据库更新由调用方排。
+    /// `rows = (old_path, new_path, new_stamp, new_modified)`: update cache keys and stamps
+    /// after file/folder move or rename (renaming changes ctime; without updating stamp, next scan
+    /// would think content changed and re-read tags). DB update is scheduled by the caller.
     pub fn move_path(&self, rows: &[(String, String, u64, u64)]) {
         if rows.is_empty() {
             return;
         }
-        // 先把待写的旧键落库：数据库随后整体 UPDATE 到新键；不然
-        // pending 里的旧键会在换键之后被 flush 写回一条死行。
+        // Flush pending old keys first: DB will UPDATE to new keys afterwards; otherwise pending
+        // old keys would be flushed later as dead rows.
         self.flush();
         {
             let mut entries = self.entries.lock().unwrap();
@@ -128,7 +128,7 @@ impl MetaCache {
                 }
             }
         }
-        // 待写队列同一路径的也换：不然下次 flush 会按旧路径写回一条死行。
+        // Also update matching paths in pending so the next flush doesn't write dead rows at old paths.
         let mut pending = self.pending.lock().unwrap();
         for (old, new, stamp, modified) in rows {
             for (p, e) in pending.iter_mut() {
@@ -141,7 +141,7 @@ impl MetaCache {
         }
     }
 
-    /// 只留下 `keep` 里的路径（扫描后去掉已不存在的文件）。
+    /// Keep only paths in `keep` (prune deleted files after scan).
     pub fn retain(&self, keep: &HashSet<String>) {
         self.flush();
         self.entries
@@ -151,12 +151,12 @@ impl MetaCache {
         zeo_db::retain_meta(keep);
     }
 
-    /// 开始批量读取：新条目攒够 [`FLUSH_AT`] 条才写一次数据库。
+    /// Begin batch reading: flush to DB only after [`FLUSH_AT`] new entries accumulate.
     pub fn begin_batch(&self) {
         self.batching.store(true, Ordering::Relaxed);
     }
 
-    /// 结束批量读取，写入剩下的条目。
+    /// End batch reading and flush remaining entries.
     pub fn end_batch(&self) {
         self.batching.store(false, Ordering::Relaxed);
         self.flush();
@@ -167,13 +167,14 @@ impl MetaCache {
         zeo_db::save_meta(&rows);
     }
 
-    /// 读取（带缓存）：文件未变时直接返回缓存。
+    /// Read (cached): returns cached entry directly if the file is unchanged.
     pub fn get(&self, path: &Path) -> Result<Arc<MetaInfo>, String> {
         self.entry(path).map(|e| e.value)
     }
 
-    /// `path` 已存的封面主色调（同步读，界面用）。内存条目被隐藏丢
-    /// 掉后回退到数据库单行查——色调本来就在库里，不该因丢缓存重算。
+    /// Stored dominant cover color for `path` (synchronous read for UI). Falls back to single-row
+    /// DB query if the in-memory entry was dropped on hide — hue is already in DB and shouldn't be
+    /// recomputed just because cache was dropped.
     pub fn art_hue(&self, path: &Path) -> Option<(f32, f32)> {
         let key = path.to_string_lossy().into_owned();
         if let Some(hue) = self
@@ -191,9 +192,10 @@ impl MetaCache {
         None
     }
 
-    /// 写封面主色调（covers 工作线程）：条目在且文件指纹未变才写
-    /// （指纹变了说明算的是旧封面，等下次读取重建）。写入走 `pending`
-    /// 与元数据同一批落库；条目被隐藏丢掉时按同指纹直写库。
+    /// Write dominant cover color (covers worker thread): writes only if entry exists and file
+    /// fingerprint is unchanged (if fingerprint changed, hue was for the old cover and will be
+    /// rebuilt on next read). Writes through `pending` in the same batch as metadata; if entry
+    /// was dropped on hide, writes directly to DB with the same stamp check.
     pub fn set_art_hue(&self, path: &Path, hue: Option<(f32, f32)>) {
         let stamp = crate::cue::stamp(path).map_or(0, |(s, _)| s);
         let key = path.to_string_lossy().into_owned();
@@ -201,9 +203,9 @@ impl MetaCache {
             let mut entries = self.entries.lock().unwrap();
             let Some(entry) = entries.get_mut(&key) else {
                 drop(entries);
-                // 内存条目被隐藏丢掉：不重建条目，同指纹直写库（`WHERE
-                // stamp` 与上面的指纹检查同一语义）。未丢弃时条目缺失
-                // = 库里也没有（表随启动装载且只增），保持原静默返回。
+                // In-memory entry was dropped on hide: don't rebuild entry, write directly to DB
+                // with `WHERE stamp` (same fingerprint semantics as above). When not dropped, missing
+                // entry means not in DB either (loaded at startup, append-only), so return silently.
                 if self.dropped.load(Ordering::Relaxed) {
                     zeo_db::set_meta_hue(&key, stamp, hue);
                 }
@@ -227,20 +229,20 @@ impl MetaCache {
                 self.flush();
             }
         } else if let Some((h, sat)) = hue {
-            // 非扫描批处理期仅异步更新两列，避免 37 列整行 INSERT OR REPLACE。
+            // Outside scan batching, asynchronously update only two columns instead of 37-column INSERT OR REPLACE.
             zeo_db::later(move || zeo_db::update_art_hue_batch(&[(key, stamp, h, sat)]));
         } else {
             zeo_db::later(move || zeo_db::set_meta_hue(&key, stamp, None));
         }
     }
 
-    /// 同 [`Self::get`]，连同文件指纹、大小与修改时间。
+    /// Same as [`Self::get`], returning file fingerprint, size, and modified time as well.
     pub fn entry(&self, path: &Path) -> Result<CacheEntry, String> {
         let file = std::fs::metadata(path).ok();
         self.entry_with_meta(path, file)
     }
 
-    /// 复用调用方已取得的 `Metadata`（如 `WalkDir` 遍历结果），省去一次重复 `stat`。
+    /// Reuse `Metadata` already obtained by caller (e.g. `WalkDir`), avoiding a duplicate `stat`.
     pub fn entry_with_meta(
         &self,
         path: &Path,
@@ -267,8 +269,8 @@ impl MetaCache {
         Ok(self.insert(key, entry))
     }
 
-    /// 查缓存命中（内存 → 隐藏丢弃后回查数据库）。仅当内存条目曾被
-    /// 隐藏丢弃时才回查 SQLite，避免冷扫描每首新文件做无效单行查库。
+    /// Look up cache hit (memory -> DB after hide-drop). Only falls back to SQLite when in-memory
+    /// entries were dropped on hide, avoiding useless single-row DB queries for every new file during cold scan.
     fn cached(&self, key: &str, stamp: u64) -> Option<CacheEntry> {
         if let Some(entry) = self.entries.lock().unwrap().get(key)
             && entry.stamp == stamp
@@ -288,11 +290,11 @@ impl MetaCache {
         None
     }
 
-    /// CUE 虚拟曲目：指纹混合 CUE 与音频文件，大小按本轨时长占比估算。
+    /// CUE virtual track: fingerprint mixes CUE and audio file; size is estimated by track duration ratio.
     fn virtual_entry(&self, path: &Path) -> Result<CacheEntry, String> {
         let key = path.to_string_lossy().into_owned();
-        let (stamp, modified) =
-            crate::cue::stamp(path).ok_or_else(|| "CUE: 找不到音轨或音频文件".to_owned())?;
+        let (stamp, modified) = crate::cue::stamp(path)
+            .ok_or_else(|| "CUE: track or audio file not found".to_owned())?;
         if let Some(entry) = self.cached(&key, stamp) {
             return Ok(entry);
         }
@@ -309,7 +311,7 @@ impl MetaCache {
         Ok(self.insert(key, entry))
     }
 
-    /// 新读出的条目进内存并排队落库。
+    /// Insert newly read entry into memory and queue for DB flush.
     fn insert(&self, key: String, entry: CacheEntry) -> CacheEntry {
         self.entries
             .lock()

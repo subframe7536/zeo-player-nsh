@@ -1,32 +1,33 @@
-//! 曲目提供方：每个子模块是一个数据来源，同步时产出一组
-//! `crate::config::TrackEntry` 写进全局库，它自己的设置项挂在
-//! `crate::config::LibraryConfig` 上。
+//! Track providers: each submodule is a data source that produces a set of
+//! `crate::config::TrackEntry` items on sync for the global library, with its
+//! own settings on `crate::config::LibraryConfig`.
 //!
-//! 目前只有 [`local`]（本地文件夹，含根目录监视）；jellyfin、
-//! YouTube Music 等按同样的形状加在旁边，并在 [`initial_index`] /
-//! [`sync`] / [`rebuild`] 里各加一段。
+//! Currently only [`local`] (local folders + root watching); Jellyfin,
+//! YouTube Music, etc. can be added alongside it in the same shape, with
+//! corresponding hooks in [`initial_index`], [`sync`], and [`rebuild`].
 
 pub mod local;
 
 use crate::config::{LibraryConfig, LibraryStore, TrackEntry};
 
-/// 各源的初始索引（用已缓存的元数据预热，界面马上有曲库）。
-/// 多源时在这里合并每个源的产出。
+/// Initial index across all sources (warmed from cached metadata so the UI
+/// has a library immediately). Merge each source's output here when multiple exist.
 pub(crate) fn initial_index(config: &LibraryConfig) -> Vec<TrackEntry> {
     local::initial_index(config)
 }
 
-/// 收集初始根目录下所有子目录。
+/// Collect all subdirectories under initial roots.
 pub(crate) fn initial_dirs(roots: &[String]) -> Vec<String> {
     local::initial_dirs(roots)
 }
 
-/// 同步所有源并重建全局索引。多源时逐个同步、合并写回。
+/// Sync all sources and rebuild the global index. With multiple sources, sync
+/// sequentially and merge back.
 pub(crate) fn sync(store: &LibraryStore) -> usize {
     local::scan(store)
 }
 
-/// 重建所有源：丢掉缓存，重新产出全部曲目。
+/// Rebuild all sources: discard cache and regenerate all tracks.
 pub(crate) fn rebuild(store: &LibraryStore) -> usize {
     local::rebuild(store)
 }

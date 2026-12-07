@@ -1,13 +1,15 @@
 /**
- * 通用滑条：播放条进度、播放条音量与全屏音量共用同一套标记、原地 patch 与拖拽逻辑。
- * 拖动期间只 patch 填充与拇指位置、不重建 DOM，配合指针捕获保证拖出滑条范围后仍连续。
+ * Shared slider: player-bar progress, player-bar volume, and full-screen volume
+ * share the same markup, in-place patching, and pointer drag logic.
+ * Only fill and thumb position are patched during drag (no DOM rebuild), using
+ * pointer capture so dragging outside the track stays continuous.
  */
 
 function pct(frac) {
   return `${(Math.max(0, Math.min(1, frac)) * 100).toFixed(2)}%`;
 }
 
-/** attrs：附加在根节点上的 data 属性等原样字符串 */
+/** `attrs`: raw attribute string (such as `data-*`) attached to the root element */
 export function renderSlider({ frac, label, attrs = "", className = "" }) {
   const p = pct(frac);
   return `

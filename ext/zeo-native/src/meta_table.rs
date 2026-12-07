@@ -1,6 +1,7 @@
-//! 「元数据」表格的数据（原 ui-view-metadata 的 table/cells.rs、sort.rs）：筛选、
-//! 按列排序（空值恒在最后，数值列按数字）、可见窗口的单元格文本。值直接取曲库
-//! 索引条目（写回后 `refresh_paths` 换新），不读磁盘。
+//! Data for the Metadata table: filtering, column sorting (empty values always
+//! last; numeric columns compared as numbers), and visible-window cell text.
+//! Values read directly from the library index (updated via `refresh_paths`
+//! after writes) without touching disk.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -13,7 +14,7 @@ use zeo_types::config::TrackEntry;
 use crate::ids;
 use crate::library::index;
 
-/// 数值比较的列（增益剥 ` dB` 尾解析，解析不出回落文本序；评分比星数）。
+/// Columns compared numerically (gains strip trailing ` dB` and fall back to text order if unparseable; rating compares star count).
 const NUMERIC: &[&str] = &[
     "year",
     "track_number",
@@ -27,7 +28,7 @@ const NUMERIC: &[&str] = &[
     "album_replay_peak",
 ];
 
-/// 歌词预览：第一条非空行，剥掉行首 `[..]`，截 40 字。
+/// Lyrics preview: first non-empty line, stripping leading `[..]` tags, truncated to 40 chars.
 pub(crate) fn lyrics_preview(raw: &str) -> String {
     for line in raw.lines() {
         let mut s = line.trim();
@@ -41,7 +42,7 @@ pub(crate) fn lyrics_preview(raw: &str) -> String {
     String::new()
 }
 
-/// 大小写无关的子串匹配。
+/// Case-insensitive substring match.
 fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return true;
@@ -58,7 +59,7 @@ fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
     }
 }
 
-/// 按 `(path, stamp)` 缓存侧车封面存在性，避免滚动与排序重复 stat。
+/// Caches sidecar cover existence by `(path, stamp)` to avoid repeated stats during scroll/sort.
 fn has_sidecar_cached(path: &str, stamp: u64) -> bool {
     thread_local! {
         static CACHE: RefCell<HashMap<String, (u64, bool)>> = RefCell::new(HashMap::new());
@@ -79,7 +80,7 @@ fn has_sidecar_cached(path: &str, stamp: u64) -> bool {
     })
 }
 
-/// 曲库索引条目对应列的文本。
+/// Cell text for a library index entry column.
 pub(crate) fn cell<'a>(key: &str, t: &'a TrackEntry) -> Cow<'a, str> {
     let num = |v: Option<u32>| v.map_or(Cow::Borrowed(""), |n| Cow::Owned(n.to_string()));
     let gain = |v: Option<f32>| v.map_or(Cow::Borrowed(""), |v| Cow::Owned(format!("{v:.2} dB")));
@@ -123,11 +124,11 @@ pub(crate) fn cell<'a>(key: &str, t: &'a TrackEntry) -> Cow<'a, str> {
         },
         "pictures" => {
             if has_sidecar_cached(&t.path, t.stamp) {
-                Cow::Borrowed(zeo_types::prefs::tr("文件", "File"))
+                Cow::Borrowed("file")
             } else if t.has_art {
-                Cow::Borrowed(zeo_types::prefs::tr("内嵌", "Embedded"))
+                Cow::Borrowed("embedded")
             } else {
-                Cow::Borrowed(zeo_types::prefs::tr("无", "None"))
+                Cow::Borrowed("none")
             }
         }
         "track_replay_gain" => gain(t.replaygain.track_gain),
@@ -156,8 +157,8 @@ fn compare_keys(a: &SortKey, b: &SortKey, asc: bool) -> Ordering {
     if asc { ord } else { ord.reverse() }
 }
 
-/// 单元格文本 → 排序键：空值单列（恒在最后），数值列解析数字（增益剥 ` dB`），
-/// 其余不分大小写的文本。
+/// Converts cell text to a sort key: empty is always last, numeric columns
+/// parse numbers (stripping ` dB` for gains), others compare case-insensitively.
 fn key_of(key: &str, val: Cow<'_, str>) -> SortKey {
     if val.is_empty() {
         SortKey::Empty
@@ -171,14 +172,14 @@ fn key_of(key: &str, val: Cow<'_, str>) -> SortKey {
     }
 }
 
-/// 「元数据」表格的数据。
+/// Metadata table data.
 #[module]
 pub struct MetaTable;
 
 #[module]
 impl MetaTable {
-    /// 当前显示序：筛选（文件名 / 标题 / 艺术家 / 专辑 / 专辑艺术家 / 标签，不分大小写）+
-    /// 排序（`sort_key` 为空 = 曲库序）。
+    /// Current display order: filters by file name / title / artist / album /
+    /// album artist / genre (case-insensitive) and sorts (`sort_key` empty = library order).
     pub fn query(filter: String, sort_key: Option<String>, ascending: bool) -> Vec<u32> {
         let ix = index();
         let q = filter.trim().to_lowercase();
@@ -209,7 +210,7 @@ impl MetaTable {
         ids::ids_of(list.iter().map(|t| t.path.as_str()))
     }
 
-    /// 一批行的单元格文本：外层按 `ids`，内层按 `keys`（不在曲库的行全空）。
+    /// Cell text for a batch of rows: outer by `ids`, inner by `keys` (all empty if not in library).
     pub fn cells(ids: Vec<u32>, keys: Vec<String>) -> Vec<Vec<String>> {
         let ix = index();
         ids.iter()
@@ -226,7 +227,8 @@ impl MetaTable {
             .collect()
     }
 
-    /// 一首在曲库索引里的字段值（字段 id → 值），单选面板首帧与批量面板的现有值。
+    /// Library index field values for a track (field id order), used for initial
+    /// single-selection panel render and existing values in batch panel.
     pub fn entry_fields(path: String) -> Vec<String> {
         let ix = index();
         let Some(t) = ix.get(&path) else {
@@ -239,7 +241,7 @@ impl MetaTable {
     }
 }
 
-/// 索引条目在某字段上的值（与写回读出的格式一致）。
+/// Field value from an index entry (matching the format read back on write).
 pub(crate) fn entry_field_of(t: &TrackEntry, field: zeo_metadata::write::TagField) -> String {
     use zeo_metadata::write::TagField;
     match field {
@@ -292,7 +294,7 @@ mod tests {
         compare_keys(&key_of(key, a.into()), &key_of(key, b.into()), asc)
     }
 
-    /// 歌词预览：剥 LRC 时间戳与标记段，取第一条非空行，截 40 字。
+    /// Lyrics preview: strips LRC timestamps and tags, takes first non-empty line, truncates to 40 chars.
     #[test]
     fn lyrics_preview_strips_lrc_marks() {
         assert_eq!(
@@ -317,7 +319,8 @@ mod tests {
         assert!(contains_ignore_case("Hello World", ""));
     }
 
-    /// 排序：数值列按数字（增益剥 ` dB`），文本列不分大小写，空值恒排最后。
+    /// Sort order: numeric columns compare as numbers (stripping ` dB` on gains),
+    /// text columns are case-insensitive, and empty values always sort last.
     #[test]
     fn sort_orders_values() {
         assert_eq!(cmp("track_number", "9", "12", true), Ordering::Less);

@@ -1,5 +1,6 @@
-// 「设置」弹窗（原 ui-view-settings 的 lib.rs / nav.rs / catalog.rs）：左栏是搜索框与
-// 分类，右栏是所选分类的各节；有搜索词时左栏列出命中的节，右栏只显示命中的节。
+// Settings dialog (formerly ui-view-settings's lib.rs / nav.rs / catalog.rs): left column has search box
+// and categories, right column shows sections for the selected category; when searching, left lists matching
+// sections and right shows only matching sections.
 import { signal, Scroll, Text, untracked, View, windowSize, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
@@ -51,7 +52,7 @@ const GROUPS: ["general" | "metadata" | "about", Pane[]][] = [
 ];
 const ALL_PANES = GROUPS.flatMap(([, p]) => p);
 
-/** 一节设置与它的搜索词。 */
+/** A settings section and its search keywords. */
 interface Section {
   pane: Pane;
   title: () => string;
@@ -94,13 +95,13 @@ const SECTIONS: Section[] = [
 ];
 
 const matches = (q: string, s: string) => s.toLowerCase().includes(q);
-/** 分类命中：名字匹配，或它任一节的标题 / 关键词匹配。 */
+/** Category hit: matches category name, or any of its sections' title/keywords. */
 const paneHits = (q: string, p: Pane) =>
   matches(q, paneTitle(p)) || SECTIONS.some((s) => s.pane === p && (matches(q, s.title()) || matches(q, s.keys)));
-/** 一节在右栏显示：分类名命中时整节显示，否则按自身标题 / 关键词。 */
+/** Section visibility in right column: show all sections if category name matched, otherwise filter by title/keywords. */
 const sectionHits = (q: string, s: Section) => matches(q, paneTitle(s.pane)) || matches(q, s.title()) || matches(q, s.keys);
 
-/** 左栏分类行（外观同主侧栏的导航行）。 */
+/** Left-column category row (matches main sidebar NavRow style). */
 function PaneRow(props: { pane: Pane }) {
   const active = () => settingsPane() === props.pane;
   return (
@@ -129,7 +130,7 @@ function PaneRow(props: { pane: Pane }) {
   );
 }
 
-/** 搜索结果行：节标题 + 所属分类，按下选中该分类。 */
+/** Search result row: section title + parent category; selects that category on press. */
 function ResultRow(props: { section: Section }) {
   const s = props.section;
   return (
@@ -187,8 +188,8 @@ function NavColumn(props: { query: () => string; setQuery: (q: string) => void }
   );
 }
 
-/** 右栏：当前分类的标题与关闭钮，下面是它的各节；有搜索词时只显示命中的节，所选分类没
- * 命中时落到第一个有命中的分类。 */
+/** Right column: current category header and close button, followed by its sections;
+ * when searching, shows only matching sections and falls back to the first category with hits. */
 function ContentColumn(props: { query: () => string }) {
   const shown = () => {
     const q = props.query().trim().toLowerCase();
@@ -209,7 +210,7 @@ function ContentColumn(props: { query: () => string }) {
           </View>
         }
       >
-        {/* 换分类或改搜索词整栏重建；节内读配置不会让整栏重建（拖动中的推子不被换掉）。 */}
+        {/* Rebuild right column when category or query changes; reading config inside a section won't rebuild it (keeps dragged faders intact). */}
         <Each of={[shown() ?? ""]}>
           {(key) => {
             const [p, q] = untracked(key).split("\n") as [Pane, string];
@@ -244,7 +245,7 @@ function ContentColumn(props: { query: () => string }) {
   );
 }
 
-/** 设置弹窗（Esc / 点遮罩关闭）。 */
+/** Settings dialog (dismisses on Esc or backdrop press). */
 export function SettingsDialog() {
   const query = signal("");
   const close = () => setSettingsOpen(false);

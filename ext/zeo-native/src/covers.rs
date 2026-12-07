@@ -1,6 +1,8 @@
-//! 列表封面面向 TSX 的接口：请求（按显示尺寸升档）、完成事件、主色调。
-//! 每个曲目的封面信号在 TS 侧（`src/store/covers.ts`）；这里记下已请求过的
-//! 路径与最大尺寸（升档去重、重建 / 换来源时按原尺寸重发）。
+//! TSX bindings for list covers: requests (upscaling by display size), completion
+//! events, and dominant hues. Per-track cover signals live in TS
+//! (`src/store/covers.ts`); this module tracks requested paths and max sizes
+//! (deduplicating upscales and re-requesting at original size on rebuild / source
+//! change).
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -13,7 +15,7 @@ use nsh_core::element::{Callback, Stop};
 use nsh_core::prelude::*;
 use zeo_metadata::covers;
 
-/// 已请求过的路径 → (最大尺寸, 请求时的文件指纹)。
+/// Requested path -> (max size, file stamp at request time).
 fn known() -> &'static Mutex<HashMap<String, (u32, Option<u64>)>> {
     static KNOWN: OnceLock<Mutex<HashMap<String, (u32, Option<u64>)>>> = OnceLock::new();
     KNOWN.get_or_init(Mutex::default)
@@ -23,7 +25,7 @@ fn stamp_of(path: &str) -> Option<u64> {
     crate::library::index().get(path).map(|t| t.stamp)
 }
 
-/// 按已请求过的尺寸重发全部封面（重建曲库、换封面来源、写回标签后）。
+/// Re-requests all previously requested covers at their recorded sizes (after library rebuild, cover source change, or tag write).
 pub(crate) fn rerequest_known() {
     let list: Vec<(String, u32)> = known()
         .lock()
@@ -36,7 +38,7 @@ pub(crate) fn rerequest_known() {
     }
 }
 
-/// 只重发 `paths` 里请求过的封面。
+/// Re-requests only those paths in `paths` that were previously requested.
 pub(crate) fn rerequest(paths: &[String]) {
     let map = known().lock().unwrap();
     for p in paths {
@@ -46,51 +48,52 @@ pub(crate) fn rerequest(paths: &[String]) {
     }
 }
 
-/// 清掉已请求表（隐藏到托盘时；缩略图在磁盘缓存，显示时重新请求）。
+/// Clears the requested-covers map (on hide to tray; thumbnails stay cached on disk and are re-requested on show).
 pub(crate) fn forget() {
     known().lock().unwrap().clear();
 }
 
-/// 一张封面生成完成。
+/// Completion event for a generated cover.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct CoverDone {
-    /// 曲目路径。
+    /// Track path.
     pub path: String,
-    /// 生成的边长（像素）。
+    /// Generated side length in pixels.
     pub side: u32,
-    /// 缓存的封面文件路径；`null` 是没有封面（或来源换掉了，旧图要清）。
+    /// Cached cover file path; `null` if no cover exists (or source changed so old art should be cleared).
     pub url: Option<String>,
 }
 
-/// 一首曲目封面的主色调。
+/// Dominant hue result for a track's cover.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct HueDone {
-    /// 曲目路径。
+    /// Track path.
     pub path: String,
-    /// 色相（0..1）；没有可用主色调时为 `null`。
+    /// Hue (0..1); `null` if no dominant hue is available.
     pub hue: Option<f64>,
-    /// 饱和度（0..1）。
+    /// Saturation (0..1).
     pub saturation: Option<f64>,
 }
 
-/// 封面主色调（色相、饱和度）。
+/// Cover dominant color (hue, saturation).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct Hue {
-    /// 色相（0..1）。
+    /// Hue (0..1).
     pub hue: f64,
-    /// 饱和度（0..1）。
+    /// Saturation (0..1).
     pub saturation: f64,
 }
 
-/// 列表封面。
+/// List covers.
 #[module]
 pub struct Covers;
 
 #[module]
 impl Covers {
-    /// 请求 `path` 在 `pt` 点插槽里的封面：≤ 48pt（曲目行、队列、chips）给小图，
-    /// 更大的（网格、详情页）升档到大图；同一路径重复请求同一尺寸不再排队。
-    /// 结果经 `on` 回报。
+    /// Requests a cover for `path` in a `pt`-point slot: <= 48pt (track rows,
+    /// queue, chips) gets tiny, larger slots (grids, detail pages) upscale to
+    /// thumb; duplicate requests at the same or smaller size are ignored. Results
+    /// arrive via `on`.
     pub fn request(path: String, pt: f64) {
         if cfg!(any(debug_assertions, test))
             && std::env::var_os("ZEO_PLAYER_BENCH_NO_COVERS").is_some()
@@ -119,7 +122,7 @@ impl Covers {
         }
     }
 
-    /// 封面生成完成的事件（本界面实例独立订阅，100 ms 排空一次）。返回停止监听的函数。
+    /// Subscribes to cover completion events (per-UI instance, drained every 100 ms). Returns a stop function.
     pub fn on(#[args(done)] listener: Callback<CoverDone>, _cx: &mut ModuleCx) -> Stop {
         let rx = covers::subscribe_done();
         let stopped = Rc::new(Cell::new(false));
@@ -139,7 +142,7 @@ impl Covers {
         Stop::new(move || stopped.set(true))
     }
 
-    /// 封面主色调计算完成的事件（跟随封面的强调色用）。返回停止监听的函数。
+    /// Subscribes to dominant hue completion events (for cover-following accent color). Returns a stop function.
     pub fn on_hue(#[args(done)] listener: Callback<HueDone>, _cx: &mut ModuleCx) -> Stop {
         let rx = covers::subscribe_dominant();
         let stopped = Rc::new(Cell::new(false));
@@ -159,7 +162,7 @@ impl Covers {
         Stop::new(move || stopped.set(true))
     }
 
-    /// 封面的主色调（扫描时已写进数据库，同步读）；库里没有时为 `null`。
+    /// Returns the cover's dominant hue (stored in DB during scan, synchronous read); `null` if absent.
     pub fn art_hue(path: String) -> Option<Hue> {
         covers::art_hue(Path::new(&path)).map(|(h, s)| Hue {
             hue: h as f64,
@@ -167,18 +170,18 @@ impl Covers {
         })
     }
 
-    /// 让封面工作线程补算主色调（结果经 `onHue` 回来）。
+    /// Queues dominant hue computation on the cover worker (result arrives via `onHue`).
     pub fn request_hue(path: String) {
         covers::request(&path, covers::TINY);
     }
 
-    /// 按已请求过的尺寸重发全部封面。
+    /// Re-requests all previously requested covers at their recorded sizes.
     pub fn rerequest_known() {
         rerequest_known();
     }
 
-    /// 文件内容变了（监视或手动扫描后指纹不同）的已请求封面重新生成；曲库版本
-    /// 变化时调。
+    /// Regenerates requested covers whose file stamp changed after watch or manual
+    /// scan; called when the library version changes.
     pub fn refresh_changed() {
         let ix = crate::library::index();
         let mut map = known().lock().unwrap();
@@ -202,7 +205,7 @@ impl Covers {
         }
     }
 
-    /// 清掉已请求表（隐藏到托盘时）。
+    /// Clears the requested-covers map (on hide to tray).
     pub fn forget() {
         forget();
     }

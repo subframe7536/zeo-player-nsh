@@ -1,5 +1,5 @@
-// `src/store/i18n` 与 `locales/*.json` 的单元测试：校验语言解析逻辑以及
-// `en.json` / `zh-CN.json` 的键与占位符完全一致。
+// Unit tests for `src/store/i18n` and `locales/*.json`: verify locale resolution
+// and that `en.json` / `zh-CN.json` have identical keys and placeholders.
 import { expect, test } from "nsh/test";
 import en from "../../locales/en.json";
 import zhCn from "../../locales/zh-CN.json";
@@ -24,7 +24,7 @@ function placeholders(s: string): string[] {
   return [...s.matchAll(/%\{([^}]+)\}/g)].map((m) => m[1]).sort();
 }
 
-test("en.json 与 zh-CN.json 键和占位符完全一致", () => {
+test("en.json and zh-CN.json have identical keys and placeholders", () => {
   const enFlat = flatten(en as unknown as Record<string, unknown>);
   const zhFlat = flatten(zhCn as unknown as Record<string, unknown>);
 
@@ -39,7 +39,7 @@ test("en.json 与 zh-CN.json 键和占位符完全一致", () => {
   }
 });
 
-test("resolveLocale 按配置与系统语言解析", () => {
+test("resolveLocale resolves from config and system languages", () => {
   expect(resolveLocale("en", ["zh-Hans-CN"])).toBe("en");
   expect(resolveLocale("zh-cn", ["en-US"])).toBe("zh-CN");
   expect(resolveLocale("system", ["zh-Hans-CN", "en-US"])).toBe("zh-CN");

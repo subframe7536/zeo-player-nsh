@@ -1,16 +1,17 @@
-// 欢迎指南（原 tests/ui/welcome.rs）。
+// Welcome guide (formerly tests/ui/welcome.rs).
 //
-// 测试配置里 `welcome_done` 写成真（见 support 的 `PARAMS`）；用例临时改成假
-// 来验证落盘，收尾（含失败）一律还原——配置是进程全局的，别的用例在没语料时
-// （空曲库）一起来就会被欢迎页盖住。
+// `welcome_done` is set to true in test config (see `PARAMS` in support.ts); tests
+// temporarily set it to false to verify persistence and always restore it in cleanup
+// (even on failure) — config is process-global, so other tests without corpus
+// (empty library) would otherwise be covered by the welcome page on startup.
 //
-// 测试进程没有 `capabilities.fs.read`：落盘的 library.json 经
-// `TestKit.readDataFile` 读。
+// The test process lacks `capabilities.fs.read`: persisted library.json is read via
+// `TestKit.readDataFile`.
 import { expect, test, type App } from "nsh/test";
 import { TestKit } from "zeo-native";
 import { has, hasCorpus, selected, start, withPlayLock } from "./support";
 
-/** 临时把 `welcome_done` 改成假跑 `body`，结束（含失败）还原成真。 */
+/** Temporarily set `welcome_done` to false while running `body`, restoring to true on exit. */
 async function withWelcomeReset<T>(body: () => Promise<T>): Promise<T> {
   try {
     return await body();
@@ -19,8 +20,8 @@ async function withWelcomeReset<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-/** 主题色是进程全局配置，别的用例会改它：欢迎页断言出厂选中项前钉成「封面」，
- * 结束时还原。 */
+/** Theme color is process-global and modified by other tests: pin to "cover" before
+ * asserting the factory default on the welcome page, and restore on exit. */
 async function withThemeColorCover<T>(body: () => Promise<T>): Promise<T> {
   const prev = TestKit.themeColor();
   TestKit.setThemeColor("cover");
@@ -31,17 +32,17 @@ async function withThemeColorCover<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-/** 数据目录里 library.json 的 `welcome_done`（保存在后台线程，调用方轮询）。 */
+/** `welcome_done` in data dir's library.json (saved on a background thread; callers poll). */
 function savedWelcomeDone(): boolean | undefined {
   return JSON.parse(TestKit.readDataFile("library.json") ?? "{}").welcome_done;
 }
 
-/** 等 library.json 里的 `welcome_done` 落成真（后台线程写盘）。 */
+/** Wait for `welcome_done` in library.json to persist as true (background disk write). */
 async function waitSavedWelcomeDone(app: App): Promise<void> {
   await app.waitUntil(() => savedWelcomeDone() === true, { timeout: 2000 });
 }
 
-/** 设置 →「关于」→「欢迎指南」→「重新查看」：设置关掉，欢迎页盖上来。 */
+/** Settings -> "About" -> "Welcome Guide" -> "View Again": closes settings, opens welcome page. */
 async function reopenWelcome(app: App): Promise<void> {
   await app.press("设置");
   await app.press("id:settings-nav >> role:button[关于]");
@@ -51,23 +52,23 @@ async function reopenWelcome(app: App): Promise<void> {
   await app.waitFor("id:settings-content", { state: "gone", timeout: 2000 });
 }
 
-// 逐步走完：欢迎 → 添加音乐文件夹 → 主题色（默认「封面」）→ 功能一览，
-// 「开始使用」关掉并把 `welcome_done` 落盘。持锁跑全程：期间 `welcome_done`
-// 是假，别的用例的 `start` 要等到还原。
-test("欢迎指南逐步走完并记住", () =>
+// Step through: Welcome -> Add Music Folders -> Theme Color (default "Cover") -> Features,
+// then "Get Started" closes it and persists `welcome_done`. Hold lock throughout: while
+// `welcome_done` is false, other tests' `start()` must wait for it to be restored.
+test("Welcome guide steps through and persists", () =>
   withPlayLock(async () => {
     const corpus = hasCorpus();
     const app = await start();
     await withWelcomeReset(() =>
       withThemeColorCover(async () => {
         TestKit.setWelcomeDone(false);
-        // 启动时配置里 `welcome_done` 为真：不自动弹。
+        // On launch `welcome_done` is true in config: should not auto-open.
         expect(has(app, "欢迎使用 Zeo Player")).toBe(false);
         await reopenWelcome(app);
 
-        // 1 欢迎
+        // 1 Welcome
         await app.press("id:welcome >> role:button[开始]");
-        // 2 添加音乐文件夹：没有文件夹时下一步叫「稍后添加」，有语料就是「下一步」。
+        // 2 Add music folders: "稍后添加" when empty, "下一步" when corpus is present.
         await app.waitFor("id:welcome >> text:添加音乐文件夹");
         await app.waitFor("id:welcome >> role:button[添加文件夹…]");
         await app.waitFor(
@@ -76,18 +77,19 @@ test("欢迎指南逐步走完并记住", () =>
         const next = `id:welcome >> role:button[${corpus ? "下一步" : "稍后添加"}]`;
         await app.waitFor(next);
         await app.press(next);
-        // 3 主题色：默认跟随封面。别的用例会短暂改全局主题色再还原，多等一会儿。
+        // 3 Theme color: defaults to follow cover. Wait a bit longer in case another test
+        // briefly changed the global theme color before restoring it.
         await app.waitFor("id:welcome >> role:radio[封面]");
         await app.waitUntil(() => selected(app, "id:welcome >> role:radio[封面]"), {
           timeout: 5000,
         });
-        // 上一步回得去，再前进。
+        // Can go back to previous step, then forward again.
         await app.press("id:welcome >> role:button[上一步]");
         await app.waitFor("id:welcome >> text:添加音乐文件夹");
         await app.press(next);
         await app.waitFor("id:welcome >> role:radio[封面]");
         await app.press("id:welcome >> role:button[下一步]");
-        // 4 功能一览。
+        // 4 Features overview.
         for (const title of ["命令面板", "智能歌单", "托盘与全局快捷键"]) {
           await app.waitFor(`id:welcome >> text:${title}`);
         }
@@ -98,8 +100,8 @@ test("欢迎指南逐步走完并记住", () =>
     );
   }));
 
-// 右上角「跳过」：同样关掉并记下。
-test("欢迎指南「跳过」按钮", () =>
+// Top-right "Skip" button: also closes and persists.
+test("Welcome guide Skip button", () =>
   withPlayLock(async () => {
     const app = await start();
     await withWelcomeReset(async () => {
@@ -111,8 +113,8 @@ test("欢迎指南「跳过」按钮", () =>
     });
   }));
 
-// Esc 同样算跳过。
-test("欢迎指南 Esc 跳过", () =>
+// Esc also skips.
+test("Welcome guide Esc to skip", () =>
   withPlayLock(async () => {
     const app = await start();
     await withWelcomeReset(async () => {
@@ -124,9 +126,10 @@ test("欢迎指南 Esc 跳过", () =>
     });
   }));
 
-// 欢迎页盖着整个窗口：期间窗口内快捷键（如 ⌘K 命令面板）停用，跳过后恢复。
-// 命令面板的页脚有「导航」提示，以它判断面板开没开。
-test("欢迎页打开时停用窗口快捷键", () =>
+// Welcome page covers the whole window: window shortcuts (e.g. Cmd+K command palette)
+// are disabled while open and restored after skipping.
+// Command palette footer has a "导航" hint, used to detect whether it's open.
+test("Window shortcuts are disabled while welcome page is open", () =>
   withPlayLock(async () => {
     const app = await start();
     await withWelcomeReset(async () => {
@@ -134,11 +137,11 @@ test("欢迎页打开时停用窗口快捷键", () =>
       await reopenWelcome(app);
       await app.keyboard.press("mod+k");
       await app.wait(400);
-      // 欢迎页打开时不该弹命令面板
+      // Command palette should not open while welcome page is visible
       expect(has(app, "导航")).toBe(false);
       await app.keyboard.press("escape");
       await app.waitFor("id:welcome", { state: "gone", timeout: 2000 });
-      // 快捷键在欢迎页关掉后重绑（dynamic 换 owner），给它一点时间。
+      // Shortcuts rebind after the welcome page closes (dynamic owner change); give it a moment.
       await app.wait(300);
       await app.keyboard.press("mod+k");
       await app.waitFor("导航");
@@ -147,8 +150,9 @@ test("欢迎页打开时停用窗口快捷键", () =>
     });
   }));
 
-// 已经添加过文件夹的用户（即使 `welcome_done` 缺省为假）启动时不弹。
-test("曲库已有文件夹时不弹欢迎页", () =>
+// Users who already have folders added do not see the welcome page on launch
+// (even if `welcome_done` defaults to false).
+test("Welcome page does not open when library already has folders", () =>
   withPlayLock(async () => {
     if (!hasCorpus()) return;
     await withWelcomeReset(async () => {

@@ -95,7 +95,7 @@ fn text_conditions_ignore_case_and_cover_every_tag() {
         names(&rule(cond(Field::Folder, Op::EndsWith, "/rock")).select(&lib, 0)),
         ["a", "c"]
     );
-    // 值为空的条件不参与：匹配整个曲库。
+    // Empty condition is ignored: matches the whole library.
     assert_eq!(
         rule(cond(Field::Title, Op::Contains, "  "))
             .select(&lib, 0)
@@ -122,7 +122,7 @@ fn number_and_date_conditions_use_field_units() {
     assert_eq!(
         names(&rule(cond(Field::Year, Op::Less, "2000")).select(&lib, 0)),
         ["a"],
-        "没有年份的不算"
+        "tracks without year are excluded"
     );
     assert_eq!(
         rule(cond(Field::SampleRate, Op::Is, "44.1"))
@@ -181,7 +181,7 @@ fn all_or_any_then_sort_and_limit() {
 
 #[test]
 fn genre_field_reads_as_tag() {
-    // 旧版文件里字段叫 "genre"，读进来是标签；写回去仍是 "genre"。
+    // Legacy files name the field "genre"; deserializes as Tag and re-serializes as "genre".
     let c: Condition =
         serde_json::from_str(r#"{"field":"genre","op":"is","value":"rock"}"#).unwrap();
     assert_eq!(c.field, Field::Tag);

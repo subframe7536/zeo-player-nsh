@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-/// 当前表结构版本（`PRAGMA user_version`）。改表时加一，并在 [`migrate`] 里迁移。
+/// Current schema version (`PRAGMA user_version`). Increment when changing tables and migrate in [`migrate`].
 pub(crate) const SCHEMA_VERSION: i32 = 12;
 
 pub(crate) const SCHEMA_V1: &str = "
@@ -49,7 +49,7 @@ pub(crate) const COLUMNS: &str = "path, stamp, size, modified, title, artist, al
 pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
     static DB: OnceLock<Option<Mutex<Connection>>> = OnceLock::new();
     DB.get_or_init(|| {
-        // 单元测试不碰真实数据目录（自己设了 ZEO_PLAYER_DATA_DIR 的测试除外）。
+        // Unit tests must not touch the real data directory (except tests that explicitly set ZEO_PLAYER_DATA_DIR).
         if cfg!(test) && std::env::var_os("ZEO_PLAYER_DATA_DIR").is_none() {
             return None;
         }
@@ -61,7 +61,7 @@ pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
                 Some(Mutex::new(conn))
             }
             Err(err) => {
-                eprintln!("zeo-player: 数据库打开失败: {err}");
+                eprintln!("zeo-player: failed to open database: {err}");
                 None
             }
         }
@@ -72,7 +72,7 @@ pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(Duration::from_secs(2))?;
-    // WAL + NORMAL：写入不逐条 fsync，崩溃最多丢最后几次提交，库不会坏。
+    // WAL + NORMAL: avoids per-transaction fsync; a crash may lose at most the last few commits without corrupting the DB.
     conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     migrate(&conn)?;
@@ -85,20 +85,20 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(SCHEMA_V1)?;
     }
     if version < 2 {
-        // 封面主色调（扫描时 covers 工作线程算好写入；老行 NULL = 未算）。
+        // Cover dominant color (computed by covers worker during scan; NULL on older rows = not computed).
         conn.execute_batch(
             "ALTER TABLE tracks ADD COLUMN art_hue REAL;
              ALTER TABLE tracks ADD COLUMN art_sat REAL;",
         )?;
     }
     if version < 3 {
-        // 歌词不再入全局缓存 / 数据库（内嵌歌词按需读，只缓存播放位置
-        // 附近的几首）：清掉老行里存的歌词文本。列保留，新行写 NULL。
+        // Lyrics are no longer stored in the global cache / DB (embedded lyrics are read on demand
+        // and only cached near the playback position): clear old lyrics text; keep column, write NULL for new rows.
         conn.execute_batch("UPDATE tracks SET lyrics = NULL")?;
     }
     if version < 4 {
-        // ReplayGain 标签随扫描入库；迁移前的老行为 NULL，装载时由
-        // 引擎回退到现场读标签（metadata::read_replaygain）。
+        // ReplayGain tags stored on scan; NULL on pre-migration rows so the engine falls back
+        // to reading tags live (`metadata::read_replaygain`).
         conn.execute_batch(
             "ALTER TABLE tracks ADD COLUMN rg_track_gain REAL;
              ALTER TABLE tracks ADD COLUMN rg_track_peak REAL;
@@ -107,8 +107,8 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 5 {
-        // 每首曲目的手动歌词偏移（毫秒，正值 = 提前）。跟随文件移动；
-        // 重建曲库不清。
+        // Per-track manual lyrics offset (ms; positive = earlier). Follows file moves;
+        // preserved across library rebuilds.
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS lyrics_offsets (
                 path TEXT PRIMARY KEY,
@@ -117,8 +117,8 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 6 {
-        // 播放记录：越过统计阈值时写一行。跟随文件移动；删除文件、
-        // 重建曲库都不清（历史保留）。
+        // Play records: one row written when crossing the stats threshold. Follows file moves;
+        // preserved on file deletion and library rebuilds.
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS plays (
                 id INTEGER PRIMARY KEY,
@@ -131,10 +131,10 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 7 {
-        // 收藏时间（首页「新增收藏」要它）：与「我喜欢」歌单内容对应，
-        // 升级前的老收藏由启动回填补 `liked_at = 0`——不计新增。
-        // 入库时间（首页「新添加」要它）：路径第一次见到时记 `added_at`，
-        // 升级前的老曲目由启动回填补文件修改时间。
+        // Like timestamps (needed by home "Newly Liked"): mirrors the "Favorites" playlist;
+        // pre-upgrade likes are backfilled with `liked_at = 0` at startup (not counted as new).
+        // Added timestamps (needed by home "Recently Added"): records `added_at` when a path is first seen;
+        // pre-upgrade tracks are backfilled with file mtime at startup.
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS likes (
                 path TEXT PRIMARY KEY,
@@ -147,8 +147,8 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 8 {
-        // 指挥、作词、发行商、版权、注释、评分入库，
-        // 元数据视图可直读 SQLite；老行 NULL = 缺失。
+        // Persist conductor, lyricist, publisher, copyright, comment, and rating
+        // so the metadata view can read SQLite directly; NULL on older rows = absent.
         conn.execute_batch(
             "ALTER TABLE tracks ADD COLUMN conductor TEXT;
              ALTER TABLE tracks ADD COLUMN lyricist TEXT;
@@ -159,8 +159,8 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 9 {
-        // 波形竖条缓存：按路径 + 文件指纹存，指纹变了自动失效；
-        // 跟随文件移动 / 改名，删除文件清掉；重建曲库不清（同歌词偏移）。
+        // Waveform bar cache: keyed by path + file fingerprint, invalidated automatically when fingerprint changes;
+        // follows file moves/renames, cleared on delete; preserved across library rebuilds (like lyrics offsets).
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS waveforms (
                 path TEXT PRIMARY KEY,
@@ -170,9 +170,9 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 10 {
-        // 标签写回历史：每次写回一个批次，每个文件存写前的旧值快照（只含
-        // 动过的字段；动过封面才带旧封面字节），供「还原」。跟随文件移动，
-        // 文件删除时清掉；只留最近若干批次（`history::KEEP_BATCHES`）。
+        // Tag write-back history: one batch per write-back, storing a pre-write snapshot per file
+        // (only touched fields; cover bytes included only if cover was touched) for "Revert".
+        // Follows file moves, cleared on file deletion; keeps only recent batches (`history::KEEP_BATCHES`).
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS tag_batches (
                 id INTEGER PRIMARY KEY,
@@ -199,9 +199,9 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     if version < 12 {
-        // 歌单（原 playlists.json）：歌单表按侧栏顺序，手动歌单的曲目按加入
-        // 顺序；智能歌单的规则存 JSON 原文（上层的 `Rule` serde 形态）。
-        // 第一次打开时由 `playlists::import_json_once` 把老文件导进来。
+        // Playlists (replacing playlists.json): ordered by sidebar position; manual playlist tracks
+        // ordered by insertion; smart playlist rules stored as raw JSON (upper-layer `Rule` serde form).
+        // Imported once from the legacy file on first open by `playlists::import_json_once`.
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS playlists (
                 id INTEGER PRIMARY KEY,
@@ -226,7 +226,7 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// 在连接上做 `f`；没有数据库或出错时返回 `None`（错误打到 stderr）。
+/// Run `f` on the connection; returns `None` if no DB is available or on error (logged to stderr).
 pub(crate) fn with<T>(
     what: &str,
     f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
@@ -235,13 +235,13 @@ pub(crate) fn with<T>(
     match f(&mut conn) {
         Ok(value) => Some(value),
         Err(err) => {
-            eprintln!("zeo-player: 数据库{what}失败: {err}");
+            eprintln!("zeo-player: database {what} failed: {err}");
             None
         }
     }
 }
 
-/// 在数据库写线程上做 `f`（按提交顺序，不阻塞调用方）。
+/// Run `f` on the database writer thread (in submission order, without blocking the caller).
 pub fn later(f: impl FnOnce() + Send + 'static) {
     type Job = Box<dyn FnOnce() + Send>;
     static WRITER: OnceLock<Mutex<std::sync::mpsc::Sender<Job>>> = OnceLock::new();
@@ -262,8 +262,8 @@ pub fn later(f: impl FnOnce() + Send + 'static) {
         .send(Box::new(f));
 }
 
-/// 等写线程把此前排进 [`later`] 的任务都做完（退出前调；最多等 `timeout`）。
-/// 不能在写线程自己的任务里调（会等满超时）。返回是否按时做完。
+/// Wait for the writer thread to finish all tasks previously queued via [`later`] (called before exit; waits up to `timeout`).
+/// Must not be called from within a writer-thread task (would wait for the full timeout). Returns whether it finished in time.
 pub fn flush(timeout: Duration) -> bool {
     let (tx, rx) = std::sync::mpsc::channel();
     later(move || {
@@ -272,11 +272,11 @@ pub fn flush(timeout: Duration) -> bool {
     rx.recv_timeout(timeout).is_ok()
 }
 
-/// 收缩 SQLite 的页缓存与预分配（隐藏到托盘时调）：还掉连接持有的
-/// 空闲页，真降提交内存。在写线程上做，不阻塞界面。
+/// Shrink SQLite's page cache and preallocation (called when hiding to tray): frees idle pages
+/// held by the connection, actually reducing committed memory. Runs on the writer thread without blocking UI.
 pub fn shrink_memory() {
     later(|| {
-        with("收缩内存", |conn| {
+        with("shrink memory", |conn| {
             conn.execute_batch("PRAGMA shrink_memory")
         });
     });

@@ -1,7 +1,7 @@
 /**
- * 「首页」视图：参照 crates/ui-view-home/src/{lib,widgets,grid,sections}.rs。
- * 包含时段问候 + 三项统计指标、随机推荐卡（含右侧 5 首编号列表）、
- * 最近播放卡片网格、热门艺术家头像网格与新添加曲目表。
+ * "Home" view: greeting + three summary stats, random recommendation card (with
+ * 5 numbered tracks on the right), recently played card grid, top artists
+ * avatar grid, and newly added tracks table.
  */
 
 import { HOME_STATS, formatTime } from "../data.js";

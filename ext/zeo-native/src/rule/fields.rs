@@ -4,38 +4,38 @@ use std::path::Path;
 
 use zeo_types::config::TrackEntry;
 
-/// 条件可用的字段。
+/// Fields available for filter conditions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
-    // 元数据
+    // Metadata
     Title,
     Artist,
     Album,
     AlbumArtist,
-    /// 标签：genre 按设置的分隔符拆开的值。文件里沿用旧名 `genre`。
+    /// Tag: genre split by configured separators. Serialized as `genre` for compatibility.
     #[serde(rename = "genre")]
     Tag,
     Year,
-    // 音频
+    // Audio
     Format,
     Duration,
     SampleRate,
     BitRate,
     Channels,
-    // 文件
+    // File
     Folder,
     FileName,
     Size,
     Modified,
 }
 
-/// 字段的取值类型（决定可用的比较方式与值的解析）。
+/// Value type of a field (determines available operators and value parsing).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldType {
     Text,
     Number,
-    /// 修改时间：按「天前」比较。
+    /// Modified time: compared in "days ago".
     Date,
 }
 
@@ -53,7 +53,7 @@ impl Field {
         }
     }
 
-    /// 文本字段的取值（标签可能有多个）。
+    /// Text values for a field (tags may have multiple).
     pub(crate) fn texts(self, t: &TrackEntry) -> Vec<String> {
         match self {
             Field::Title => vec![t.title.clone()],
@@ -73,7 +73,8 @@ impl Field {
         }
     }
 
-    /// 数值字段的取值，单位：时长秒、采样率 kHz、比特率 kbps、大小 MB（没有这项数据时为 `None`）。
+    /// Numeric value for a field, in units of: duration s, sample rate kHz, bit
+    /// rate kbps, size MB (`None` if missing).
     pub(crate) fn number(self, t: &TrackEntry) -> Option<f64> {
         match self {
             Field::Year => t.year.map(f64::from),
@@ -87,7 +88,7 @@ impl Field {
     }
 }
 
-/// 比较方式。
+/// Comparison operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Op {
@@ -99,33 +100,33 @@ pub enum Op {
     EndsWith,
     Greater,
     Less,
-    /// 最近 N 天内。
+    /// Within the last N days.
     InLast,
-    /// N 天之前。
+    /// More than N days ago.
     NotInLast,
 }
 
-/// 智能歌单的排序。
+/// Sort order for smart playlists.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
-    /// 曲库顺序（艺术家、专辑、碟号、音轨号）。
+    /// Library order (artist, album, disc number, track number).
     #[default]
     Library,
     Title,
     Artist,
     Album,
-    /// 年份，新的在前。
+    /// Year, newest first.
     YearDesc,
-    /// 最近修改的在前。
+    /// Most recently modified first.
     ModifiedDesc,
-    /// 最长的在前。
+    /// Longest first.
     DurationDesc,
-    /// 比特率高的在前。
+    /// Highest bit rate first.
     BitRateDesc,
 }
 
-/// 小写扩展名；CUE 分轨曲目（`专辑.cue#3`）为 `cue`。
+/// Lowercase extension; CUE virtual tracks (`album.cue#3`) return `"cue"`.
 fn extension(path: &str) -> String {
     Path::new(path)
         .extension()
@@ -137,7 +138,7 @@ fn extension(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// 解析数值条件的值：时长接受 `m:ss` / `h:mm:ss` 或秒数，其余为十进制数。
+/// Parses a numeric condition value: duration accepts `m:ss` / `h:mm:ss` or seconds; others are decimal numbers.
 pub fn parse_number(field: Field, value: &str) -> Option<f64> {
     let value = value.trim();
     if field == Field::Duration && value.contains(':') {

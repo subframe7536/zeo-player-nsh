@@ -1,8 +1,8 @@
-//! 曲库共享的模型：[`TrackEntry`] 索引行、[`ScanProgress`] 同步进度、
-//! 持久化设置 [`LibraryConfig`]（`library.json`），外加流派拆分与时间工具。
+//! Shared library models: [`TrackEntry`] index row, [`ScanProgress`] sync progress,
+//! persisted settings [`LibraryConfig`] (`library.json`), plus genre splitting and time helpers.
 //!
-//! 全局库 [`zeo_library::LibraryStore`]（各源的曲目合成一份索引）与提供方
-//! 实现在 `zeo-library` crate；这里只放数据。
+//! The global library [`zeo_library::LibraryStore`] (combining tracks from all sources into
+//! one index) and provider implementations live in the `zeo-library` crate; only data lives here.
 
 mod matcher;
 mod model;

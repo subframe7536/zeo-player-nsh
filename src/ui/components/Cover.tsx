@@ -1,18 +1,18 @@
-// 封面：图片或占位（图标 / 首字 + 柔和底色）。
+// Cover: image or placeholder (icon / initial letter + muted background).
 import { computed, Image, platform, split, Text, View, type JSX, type ViewProps, type ViewStyle } from "nsh";
 import { Icon } from "../icons/Icon";
 import { faint, muted, mutedFg } from "../theme";
 
 export interface CoverProps extends Omit<ViewProps, "children"> {
-  /** 封面图地址（父级查好传入：`cover_for` 等；`null` 为无图，显示占位）。 */
+  /** Cover image URL (passed by parent from `coverFor`, etc.; `null` shows placeholder). */
   src: string | null | undefined;
-  /** 边长；不给（`null`）时铺满宽度、正方形。 */
+  /** Side length; omits to fill width as a square when `null`/undefined. */
   size?: number | null;
-  /** 圆角。 */
+  /** Border radius. */
   radius: number;
 }
 
-/** 封面：图片或占位（音符 + 柔和底色）。`size` 为空时铺满宽度、正方形。 */
+/** Cover: image or placeholder (music note + muted background). Fills width as a square when `size` is omitted. */
 export function Cover(props: CoverProps) {
   const [own, rest] = split(props, ["src", "size", "radius", "style"] as const);
   return (
@@ -23,12 +23,12 @@ export function Cover(props: CoverProps) {
 }
 
 export interface CoverInitialProps extends CoverProps {
-  /** 占位的首字（`initialLetter(title, path)`）。 */
+  /** Initial letter for placeholder (`initialLetter(title, path)`). */
   letter: string;
 }
 
-/** 封面：图片或首字占位（`letter` 给标题 / 文件名的首字符）。
- * `size` 为空时铺满宽度、正方形。 */
+/** Cover: image or initial-letter placeholder (`letter` from title/filename first char).
+ * Fills width as a square when `size` is omitted. */
 export function CoverInitial(props: CoverInitialProps) {
   const [own, rest] = split(props, ["src", "size", "radius", "style", "letter"] as const);
   return (
@@ -40,7 +40,7 @@ export function CoverInitial(props: CoverInitialProps) {
   );
 }
 
-/** 首字占位取哪个字符：标题首字符；标题为空退回文件名（去扩展名末段）首字符。 */
+/** Pick initial character for placeholder: first char of title, falling back to filename stem. */
 export function initialLetter(title: string, path: string): string {
   const first = (s: string) => {
     for (const ch of s) return ch;
@@ -49,8 +49,8 @@ export function initialLetter(title: string, path: string): string {
   return first(title) || first(fileStem(path) ?? "");
 }
 
-/** 同 Rust `Path::file_stem`：末段文件名去掉最后一个扩展名（`.bashrc` 这类
- * 只有前导点的整段保留）；Windows 上 `\` 也是分隔符。 */
+/** Matches Rust `Path::file_stem`: strips the last extension from the final segment
+ * (preserves dotfile stems like `.bashrc`); handles `\` on Windows. */
 function fileStem(path: string): string | null {
   const parts = path.split(platform.os === "windows" ? /[\\/]/ : "/").filter((p) => p !== "" && p !== ".");
   const name = parts[parts.length - 1];
@@ -64,7 +64,7 @@ interface FrameProps extends Omit<ViewProps, "children"> {
   src: string | null | undefined;
   size?: number | null;
   radius: number;
-  /** 占位：按字形 / 图标边长画。 */
+  /** Placeholder renderer taking glyph/icon side length. */
   children: (glyph: number) => JSX.Element;
 }
 
@@ -73,7 +73,7 @@ function CoverFrame(props: FrameProps) {
   const box = (): ViewStyle =>
     own.size != null ? { width: own.size, height: own.size } : { width: "100%", aspectRatio: 1 };
   const glyph = () => (own.size != null ? Math.min(96, Math.max(14, own.size * 0.38)) : 40);
-  // 收敛 src 为单一派生值，避免条件 / 拖尾 / 图片三处重复读。
+  // Consolidate `src` into one derived value to avoid redundant reads across condition, trail, and Image.
   const resolved = computed(() => own.src ?? null);
   return (
     <View
@@ -99,7 +99,7 @@ function CoverFrame(props: FrameProps) {
   );
 }
 
-/** 盖在占位上的图片：换图时以上一张作 placeholder，新图加载完前不闪回占位。 */
+/** Image layered over placeholder: uses previous image as placeholder during swap to avoid flashing. */
 function CoverImage(props: { src: () => string | null }) {
   let last: string | null = null;
   const trail = computed(() => {

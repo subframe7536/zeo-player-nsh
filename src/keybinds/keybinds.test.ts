@@ -1,5 +1,5 @@
-// `src/keybinds` 的单元测试：移植自 `crates/keybinds` 的 Rust 测试，另补键位
-// 标签、候选表与冲突计算。
+// Unit tests for `src/keybinds`: ported from Rust tests in `crates/keybinds`, plus
+// key labels, candidate tables, and conflict detection.
 import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
 
@@ -49,7 +49,7 @@ function parsed(text: string, apple: boolean): Keystroke {
 }
 
 test("physical codes win over the typed character", () => {
-  // Option+A 在 macOS 打出 å：按物理键认成 a。
+  // Option+A types å on macOS: recognized by physical code as `a`.
   expect(strokeOfKeyEvent(event("å", "KeyA", { alt: true, platform: true }))).toEqual(
     parsed("mod+alt+a", true),
   );
@@ -142,7 +142,7 @@ test("action table matches the Rust enum", () => {
   expect(actionGroup("loop_mode")).toBe("播放");
   expect(actionOfId("seek_back")).toBe("seek_back");
   expect(actionOfId("toString")).toBe(undefined);
-  // 默认键位在两个桌面平台上都合法（生效表不丢弃）。
+  // Default keybinds are valid on both desktop platforms (not dropped by effective map).
   for (const os of ["macos", "windows"] as const) {
     const map = effectiveKeybinds({}, os);
     expect([...map.keys()]).toEqual([...ALL_ACTIONS]);
@@ -152,11 +152,11 @@ test("action table matches the Rust enum", () => {
 
 test("invalid and reserved overrides fall back", () => {
   const overrides = {
-    toggle: "", // 明确解绑
-    prev: "mod+q", // 平台保留键：退出
-    next: "mod+nope", // 语法错
-    mute: "alt+f4", // Windows 保留，macOS 可绑
-    like: "shift+?", // Shift 打出的字符要写成 shift+/
+    toggle: "", // Explicitly unbound
+    prev: "mod+q", // Platform-reserved: quit
+    next: "mod+nope", // Invalid syntax
+    mute: "alt+f4", // Reserved on Windows, bindable on macOS
+    like: "shift+?", // Shifted char must be written as shift+/
   };
   const mac = effectiveKeybinds(overrides, "macos");
   expect(mac.get("toggle")).toBe("");
@@ -167,7 +167,7 @@ test("invalid and reserved overrides fall back", () => {
   const win = effectiveKeybinds(overrides, "windows");
   expect(win.get("prev")).toBe("mod+left");
   expect(win.get("mute")).toBe("");
-  // 全局表：空串与非法键位都是未绑定；全屏页动作不在表里。
+  // Global map: empty string and invalid keys are unbound; full-player actions are excluded.
   const global = effectiveGlobalKeybinds({ toggle: "", prev: "mod+q", full_close: "f9" }, "macos");
   expect(global.get("toggle")).toBe("");
   expect(global.get("prev")).toBe("");
@@ -188,8 +188,8 @@ test("key labels follow the platform", () => {
   expect(keyLabel("mod+,", "macos")).toBe("⌘,");
   expect(keyLabel("pagedown", "macos")).toBe("⇟");
   expect(() => keyLabel("mod+nope", "macos")).toThrow("key_label");
-  expect(keyTip("上一首", keyLabel("mod+left", "macos"))).toBe("上一首 ⌘←");
-  expect(keyTip("静音 / 取消静音", "")).toBe("静音 / 取消静音");
+  expect(keyTip("Previous", keyLabel("mod+left", "macos"))).toBe("Previous ⌘←");
+  expect(keyTip("Mute / Unmute", "")).toBe("Mute / Unmute");
 });
 
 test("parser follows nsh/keymap", () => {
@@ -203,7 +203,7 @@ test("parser follows nsh/keymap", () => {
   for (const text of [...bad, "hyper+a", "é", "mod-k", "shift+?"]) {
     expect(parseKeystroke(text, true)).toBe(null);
   }
-  // macOS 上 ctrl 与 mod 是两个键；其余平台 mod 就是 ctrl，写两次不合法。
+  // On macOS ctrl and mod are distinct; elsewhere mod is ctrl, so specifying both is invalid.
   expect(parseKeystroke("ctrl+mod+a", true)).not.toBe(null);
   expect(parseKeystroke("ctrl+mod+a", false)).toBe(null);
 });
@@ -225,7 +225,7 @@ test("capture candidates skip reserved keys and round-trip", () => {
   expect(win).not.toContain("alt+f4");
   expect(win).not.toContain("f11");
   expect(win).toContain("mod+h");
-  // Windows 上 ctrl+mod 是重复修饰键，整组不出现。
+  // On Windows ctrl+mod duplicates the modifier, so the entire group is omitted.
   expect(win.some((k) => k.startsWith("ctrl+mod"))).toBe(false);
   expect(win.length).toBeLessThan(mac.length);
 
@@ -235,7 +235,7 @@ test("capture candidates skip reserved keys and round-trip", () => {
   expect(stroke && lookupCapture(table, stroke)).toBe("mod+alt+a");
   const tab = strokeOfKeyEvent(event("Tab", "Tab"));
   expect(tab && lookupCapture(table, tab)).toBe(undefined);
-  // AltGr 打出的字符不是快捷键：查不到。
+  // Characters typed with AltGr are not keybinds: not found.
   const altGr = strokeOfKeyEvent(event("@", "KeyQ", { control: true, alt: true, altGraph: true }));
   expect(altGr && lookupCapture(captureTable("windows"), altGr)).toBe(undefined);
   const winTable = captureTable("windows");
@@ -266,7 +266,7 @@ test("conflicts count non-empty duplicate keys", () => {
     ["mute", "ctrl+alt+m"],
     ["like", "ctrl+alt+m"],
   ]);
-  // 全局表内同键，或与窗口内键位撞键；只报全局表里的动作。
+  // Duplicates within global map or collisions with local map; only reports global actions.
   expect([...globalConflictedActions(global, local)]).toEqual(["prev", "mute", "like"]);
   expect(conflictedActions(effectiveKeybinds({}, "macos")).size).toBe(0);
 });

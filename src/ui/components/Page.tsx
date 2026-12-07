@@ -1,4 +1,5 @@
-// 页面脚手架：页头（可选返回、大标题、副标题、右侧操作）与空状态。
+// Page scaffold: page header (optional back button, large title, subtitle,
+// right actions) and empty state.
 import { split, Text, View, type JSX, type ViewProps } from "nsh";
 import { t } from "nsh/i18n";
 import { ButtonShell } from "./Button";
@@ -8,16 +9,16 @@ import { BAR_SPACE, fg, muted, mutedFg, PAGE_HEADER_PB, PAGE_TITLE, PAGE_X } fro
 export interface PageHeaderProps extends Omit<ViewProps, "children"> {
   title: string;
   subtitle: string;
-  /** 返回（不给则没有返回按钮）。 */
+  /** Back callback (no back button if omitted). */
   onBack?: (() => void) | null;
-  /** 右侧操作。 */
+  /** Right-side actions. */
   actions?: JSX.Element;
 }
 
-/** 页头：可选返回、大标题、副标题、右侧操作；整条可拖动窗口。 */
+/** Page header: optional back button, large title, subtitle, right actions; entire bar drags the window. */
 export function PageHeader(props: PageHeaderProps) {
   const [own, rest] = split(props, ["title", "subtitle", "onBack", "actions", "style", "desktop"] as const);
-  // 不留顶部内边距、标题 leading-none：标题顶边与侧栏搜索框顶边对齐。
+  // No top padding and leading-none title: top of title aligns with top of sidebar search box.
   return (
     <View
       {...rest}
@@ -51,7 +52,7 @@ export function PageHeader(props: PageHeaderProps) {
   );
 }
 
-/** shadcn ghost / sm，左侧留给图标的内边距收窄，文字与标题左对齐。 */
+/** shadcn ghost / sm with tighter left padding for the icon so text aligns left with the title. */
 function BackButton(props: { onBack: () => void }) {
   return (
     <View desktop={{ windowDrag: false }} style={{ alignSelf: "flex-start", marginLeft: -8 }}>
@@ -75,7 +76,7 @@ export interface EmptyStateProps extends ViewProps {
   body: string;
 }
 
-/** 空状态（居中图标 + 标题 + 说明）。 */
+/** Empty state (centered icon + title + description). */
 export function EmptyState(props: EmptyStateProps) {
   const [own, rest] = split(props, ["icon", "title", "body", "style", "children"] as const);
   return (

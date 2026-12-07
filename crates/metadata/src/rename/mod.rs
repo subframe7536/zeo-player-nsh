@@ -1,9 +1,11 @@
-//! 纯文件模板重命名（元数据视图）：只允许改文件名本身——模板里出现
-//! 目录分隔符直接拒掉，标签值里的 `/` `\` 清洗成 `_`，目标路径始终
-//! 留在原父目录下，绝不新建目录。音频改名时同名 `.lrc` 与同名图片
-//! 侧车跟着换到新主干（保留各自扩展名）。
+//! Filename-only template renaming (Metadata view): only the filename itself may change —
+//! templates containing path separators are rejected immediately, `/` and `\` in tag values
+//! are sanitized to `_`, and target paths always stay in the original parent directory without
+//! ever creating new directories. Same-name `.lrc` and image sidecars follow audio renames
+//! to the new stem (keeping their extensions).
 
 use std::collections::HashMap;
+use std::fmt;
 
 use super::write::TagField;
 
@@ -15,30 +17,91 @@ mod tests;
 pub use apply::*;
 pub use plan::*;
 
-/// 模板里含目录分隔符时的报错（纯文件重命名的硬规则，先查它）。
-pub const SEPARATOR_ERROR: &str = "仅支持重命名文件名，不能包含目录分隔符（/ 或 \\）";
+/// Structured error/status reason for template parsing and rename planning.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenameError {
+    Separator,
+    EmptyTemplate,
+    UnclosedBrace,
+    UnmatchedBrace,
+    UnknownPlaceholder(String),
+    InvalidPlaceholderFormat(String),
+    CueReadOnly,
+    EmptyFilename,
+    BatchConflict,
+    FileExists,
+    SidecarExists,
+    Other(String),
+}
 
-/// 文件名（stem + `.` + ext）的字节上限（ext4 / NTFS / APFS 一致）。
+impl RenameError {
+    /// Machine-readable error key and optional argument for UI localization.
+    pub fn code(&self) -> (&'static str, Option<&str>) {
+        match self {
+            RenameError::Separator => ("separator", None),
+            RenameError::EmptyTemplate => ("emptyTemplate", None),
+            RenameError::UnclosedBrace => ("unclosedBrace", None),
+            RenameError::UnmatchedBrace => ("unmatchedBrace", None),
+            RenameError::UnknownPlaceholder(s) => ("unknownPlaceholder", Some(s)),
+            RenameError::InvalidPlaceholderFormat(s) => ("invalidPlaceholderFormat", Some(s)),
+            RenameError::CueReadOnly => ("cueReadOnly", None),
+            RenameError::EmptyFilename => ("emptyFilename", None),
+            RenameError::BatchConflict => ("batchConflict", None),
+            RenameError::FileExists => ("fileExists", None),
+            RenameError::SidecarExists => ("sidecarExists", None),
+            RenameError::Other(s) => ("other", Some(s)),
+        }
+    }
+}
+
+impl fmt::Display for RenameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenameError::Separator => f.write_str(
+                "Only filename renaming is supported; cannot contain path separators (/ or \\)",
+            ),
+            RenameError::EmptyTemplate => f.write_str("Template cannot be empty"),
+            RenameError::UnclosedBrace => f.write_str("Unclosed { in template"),
+            RenameError::UnmatchedBrace => f.write_str("Unmatched } in template"),
+            RenameError::UnknownPlaceholder(s) => write!(f, "Unknown placeholder {{{s}}}"),
+            RenameError::InvalidPlaceholderFormat(s) => {
+                write!(f, "Invalid placeholder format {{{s}}}")
+            }
+            RenameError::CueReadOnly => f.write_str("CUE virtual tracks cannot be renamed"),
+            RenameError::EmptyFilename => f.write_str("Filename is empty"),
+            RenameError::BatchConflict => f.write_str("Conflicts with another file in batch"),
+            RenameError::FileExists => {
+                f.write_str("A file with that name already exists in the folder")
+            }
+            RenameError::SidecarExists => {
+                f.write_str("A matching lyrics or cover file already exists")
+            }
+            RenameError::Other(s) => f.write_str(s),
+        }
+    }
+}
+
+/// Max filename length in bytes (`stem + "." + ext`, consistent across ext4 / NTFS / APFS).
 pub(crate) const MAX_NAME_BYTES: usize = 255;
 
-/// 解析好的重命名模板（字面文本与占位符按序排列）。
+/// Parsed rename template (literal text and placeholders in order).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Template(Vec<Part>);
 
-/// 模板的一段：字面文本或一个占位符。
+/// One segment of a template: literal text or a placeholder.
 #[derive(Debug, Clone, PartialEq)]
 enum Part {
     Text(String),
     Field {
         field: FieldKind,
-        /// `{name:N}` 的宽度（0 = 不补位）。
+        /// Width for `{name:N}` (0 = no padding).
         width: usize,
-        /// 前导 0 补位（`{name:0N}` / `{name:0Nd}`，仅数字值生效）。
+        /// Zero-padding (`{name:0N}` / `{name:0Nd}`, numeric values only).
         zero: bool,
     },
 }
 
-/// 占位符的取值来源：标签字段或原文件名主干。
+/// Source of a placeholder's value: a tag field or the original filename stem.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum FieldKind {
     Tag(TagField),
@@ -46,20 +109,14 @@ enum FieldKind {
 }
 
 impl Template {
-    /// 解析模板：先拦目录分隔符，再逐段解析 `{name}` / `{name:N}` /
-    /// `{name:0N}` / `{name:0Nd}` 占位符与 `{{` `}}` 字面大括号。
-    pub fn parse(src: &str) -> Result<Template, String> {
+    /// Parse template: reject path separators first, then parse `{name}` / `{name:N}` /
+    /// `{name:0N}` / `{name:0Nd}` placeholders and `{{` `}}` literal braces.
+    pub fn parse(src: &str) -> Result<Template, RenameError> {
         if src.contains('/') || src.contains('\\') {
-            return Err(zeo_types::prefs::tr(
-                SEPARATOR_ERROR,
-                "Only filename renaming is supported; cannot contain path separators (/ or \\)",
-            )
-            .to_owned());
+            return Err(RenameError::Separator);
         }
         if src.trim().is_empty() {
-            return Err(
-                zeo_types::prefs::tr("模板不能为空", "Template cannot be empty").to_owned(),
-            );
+            return Err(RenameError::EmptyTemplate);
         }
         let mut parts = Vec::new();
         let mut text = String::new();
@@ -81,11 +138,7 @@ impl Template {
                         inside.push(c);
                     }
                     if !closed {
-                        return Err(zeo_types::prefs::tr(
-                            "模板里有未闭合的 {",
-                            "Unclosed { in template",
-                        )
-                        .to_owned());
+                        return Err(RenameError::UnclosedBrace);
                     }
                     if !text.is_empty() {
                         parts.push(Part::Text(std::mem::take(&mut text)));
@@ -96,11 +149,7 @@ impl Template {
                     if chars.next_if_eq(&'}').is_some() {
                         text.push('}');
                     } else {
-                        return Err(zeo_types::prefs::tr(
-                            "模板里有未配对的 }",
-                            "Unmatched } in template",
-                        )
-                        .to_owned());
+                        return Err(RenameError::UnmatchedBrace);
                     }
                 }
                 _ => text.push(c),
@@ -112,9 +161,9 @@ impl Template {
         Ok(Template(parts))
     }
 
-    /// 用标签值渲染出文件名主干：占位符的值先过 [`sanitize_value`]
-    /// （值里的 `/` `\` 换 `_`、不衍生目录），整串再过 [`sanitize`]
-    /// 兜底其余非法字符。
+    /// Render filename stem from tag values: placeholder values go through [`sanitize_value`]
+    /// (`/` and `\` -> `_`, never creating directories), then the whole string goes through [`sanitize`]
+    /// for remaining illegal characters.
     pub fn render(&self, fields: &HashMap<TagField, String>, stem: &str) -> String {
         let mut out = String::new();
         for part in &self.0 {
@@ -133,38 +182,28 @@ impl Template {
     }
 }
 
-/// `{name}` / `{name:spec}`：spec 是 `[0]N[d]`（前导 0 = 零补位，
-/// 结尾 `d` 是显式的数字标记，两者可组合）。
-fn parse_placeholder(inside: &str) -> Result<Part, String> {
+/// `{name}` / `{name:spec}`: spec is `[0]N[d]` (leading 0 = zero-pad,
+/// trailing `d` = explicit numeric marker; combinable).
+fn parse_placeholder(inside: &str) -> Result<Part, RenameError> {
     let (name, spec) = inside
         .split_once(':')
         .map_or((inside, None), |(n, s)| (n, Some(s)));
     let name = name.trim();
-    let field = field_kind(name).ok_or_else(|| {
-        if zeo_types::prefs::is_zh() {
-            format!("未知占位符 {{{name}}}")
-        } else {
-            format!("Unknown placeholder {{{name}}}")
-        }
-    })?;
+    let field = field_kind(name).ok_or_else(|| RenameError::UnknownPlaceholder(name.to_owned()))?;
     let (width, zero) = match spec {
         None => (0, false),
         Some(spec) => {
             let digits = spec.strip_suffix('d').unwrap_or(spec);
-            let width: usize = digits.parse().map_err(|_| {
-                if zeo_types::prefs::is_zh() {
-                    format!("占位符格式无效 {{{inside}}}")
-                } else {
-                    format!("Invalid placeholder format {{{inside}}}")
-                }
-            })?;
+            let width: usize = digits
+                .parse()
+                .map_err(|_| RenameError::InvalidPlaceholderFormat(inside.to_owned()))?;
             (width, digits.starts_with('0'))
         }
     };
     Ok(Part::Field { field, width, zero })
 }
 
-/// 占位符名 → 取值来源。
+/// Placeholder name -> value source.
 fn field_kind(name: &str) -> Option<FieldKind> {
     use TagField::*;
     Some(match name {
@@ -187,8 +226,8 @@ fn field_kind(name: &str) -> Option<FieldKind> {
     })
 }
 
-/// 宽度补位：零补位仅数字值前导 0 补齐（非数字与空串原样返回）；
-/// 空格补位左填空格右对齐。
+/// Width padding: zero-pad only prepends `0` for numeric values (non-numeric and empty strings
+/// are returned as-is); space padding left-pads spaces for right alignment.
 fn pad(value: &str, width: usize, zero: bool) -> String {
     if width == 0 || value.chars().count() >= width {
         return value.to_owned();
@@ -202,15 +241,15 @@ fn pad(value: &str, width: usize, zero: bool) -> String {
     format!("{}{value}", " ".repeat(width - value.chars().count()))
 }
 
-/// 占位符值的清洗：只把 `/` `\` 换成 `_`（值里不允许衍生出目录）；
-/// 其余非法字符由整串的 [`sanitize`] 兜底。
+/// Sanitize placeholder value: only replace `/` and `\` with `_` (values must not create directories);
+/// other illegal characters are handled by [`sanitize`] on the whole string.
 fn sanitize_value(value: &str) -> String {
     value.replace(['/', '\\'], "_")
 }
 
-/// 文件名的通用清洗：`< > : " / \ | ? *` 与 ASCII 控制字符换 `_`，
-/// 去首尾空白与结尾的点；Windows 保留名（CON、PRN、AUX、NUL、
-/// COM1-9、LPT1-9，不分大小写）加 `_` 前缀。
+/// General filename sanitization: `< > : " / \ | ? *` and ASCII control chars -> `_`,
+/// trim leading/trailing whitespace and trailing dots; Windows reserved names (CON, PRN, AUX, NUL,
+/// COM1-9, LPT1-9, case-insensitive) get a `_` prefix.
 pub fn sanitize(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -237,7 +276,7 @@ pub fn sanitize(name: &str) -> String {
     trimmed.to_owned()
 }
 
-/// 按字节上限截断（停在字符边界上）。
+/// Truncate to byte limit (stopping on a char boundary).
 pub(crate) fn truncate_bytes(name: &str, max: usize) -> &str {
     if name.len() <= max {
         return name;

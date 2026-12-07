@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# 发版：版本写进 nsh.json（version = 入参，build 自增 1），提交
-# 「Release v<ver>」、打 v<ver> tag 并推送（默认推当前分支与该 tag；
-# --no-push 只留在本地）。
+# Release: writes version into `nsh.json` (`version = <arg>`, `build` += 1),
+# commits "Release v<ver>", creates tag `v<ver>`, and pushes (pushes current
+# branch and tag by default; `--no-push` keeps changes local).
 #
-#   sh scripts/release.sh 0.3.0            # 改版本 + 提交 + 打 tag + 推送
-#   sh scripts/release.sh 0.3.0 --no-push  # 同上但不推送
+#   sh scripts/release.sh 0.3.0            # bump + commit + tag + push
+#   sh scripts/release.sh 0.3.0 --no-push  # same, without pushing
 #
-# 推送 tag 即触发 release.yml：两端打包、生成 latest.json、发布 GitHub
-# Release。
+# Pushing the tag triggers `release.yml`: builds both platforms, generates
+# `latest.json`, and publishes the GitHub Release.
 #
-# Cargo.toml 的版本常驻 0.0.0（pre-alpha 不维护）：应用版本以 nsh.json
-# 为准——产物文件名 / 更新清单 / 关于页（nsh/updater 与 appInfo() 的版本 /
-# app_build）都读它。
+# `Cargo.toml` stays at `0.0.0` (not maintained pre-alpha): app version comes
+# from `nsh.json` — artifact filenames, update manifest, and About page
+# (`nsh/updater` and `appInfo()` `version` / `app_build`) all read it.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,17 +31,17 @@ done
 VERSION="${VERSION#v}"
 
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-    echo "用法: sh scripts/release.sh <semver> [--no-push]（如 0.3.0）" >&2
+    echo "Usage: sh scripts/release.sh <semver> [--no-push] (e.g. 0.3.0)" >&2
     exit 1
 fi
 
-# 发版提交只含 nsh.json：工作区不干净就没法保证 tag 钉在想要的提交上。
+# Release commit must contain only `nsh.json`: a dirty working tree cannot guarantee the tag sits on the intended commit.
 if [ -n "$(git status --porcelain)" ]; then
-    echo "工作区不干净：先把改动提交或 stash，再发版" >&2
+    echo "Working tree is dirty: commit or stash changes before releasing" >&2
     exit 1
 fi
 if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-    echo "tag v$VERSION 已存在" >&2
+    echo "tag v$VERSION already exists" >&2
     exit 1
 fi
 
@@ -61,8 +61,8 @@ git commit -m "Release v$VERSION"
 git tag "v$VERSION"
 
 if [ "$PUSH" -eq 1 ]; then
-    echo "==> git push 当前分支与 v${VERSION}（触发 release.yml）"
+    echo "==> git push current branch and v${VERSION} (triggers release.yml)"
     git push origin HEAD "v$VERSION"
 else
-    echo "完成（未推送）。发版：git push origin HEAD v$VERSION"
+    echo "Done (not pushed). To release: git push origin HEAD v$VERSION"
 fi

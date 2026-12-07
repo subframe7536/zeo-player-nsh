@@ -3,42 +3,43 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// 曲目来自哪个提供方。新源实现时加一个变体，并各自产出带自己 id 的
-/// `TrackEntry`。
+/// Which provider a track comes from. Add a variant when implementing a new source
+/// and emit `TrackEntry` with its id.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderId {
-    /// 本地文件夹。
+    /// Local folder.
     #[default]
     Local,
 }
 
-/// 一条曲目各处共享的数据：`Arc` 一份，克隆只加引用计数——分组 /
-/// 搜索 / 歌单 / 队列持有的都是同一份。`meta` 与元数据缓存共享同一个
-/// `Arc<MetaInfo>`，标签字符串不再复制两遍；标签字段（`title`、
-/// `artist`、`duration`、`has_art`…）经 `Deref` 直读。
+/// Shared track data: a single `Arc` whose clones only increment the refcount —
+/// groups, search, playlists, and queue all hold the same instance. `meta` shares
+/// the same `Arc<MetaInfo>` with the metadata cache so tag strings are not
+/// duplicated; tag fields (`title`, `artist`, `duration`, `has_art`, ...) are
+/// accessed directly via `Deref`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackShared {
-    /// 来源提供方。
+    /// Source provider.
     pub provider: ProviderId,
     pub path: String,
     pub file_name: String,
-    /// 专辑艺术家（标签缺省回退曲目艺术家；拆组与排序用）。
+    /// Album artist (falls back to track artist when absent; used for grouping and sorting).
     pub album_artist: String,
-    /// 按流派分隔符拆好的流派列表（`split_genres`，设置改了会重算）。
+    /// Genre list split by genre separators (`split_genres`; recomputed when settings change).
     pub genres: Vec<String>,
-    /// 按艺术家分隔符拆好的艺术家列表（`split_artists`，设置改了会重算）。
+    /// Artist list split by artist separators (`split_artists`; recomputed when settings change).
     pub artists: Vec<String>,
     pub size_bytes: u64,
     pub modified: u64,
-    /// 文件指纹（[`crate::meta::file_stamp`]），内容一变就变。
+    /// File fingerprint ([`crate::meta::file_stamp`]); changes whenever content changes.
     pub stamp: u64,
-    /// 完整标签，与元数据缓存共享。
+    /// Full tags, shared with the metadata cache.
     pub meta: Arc<crate::meta::MetaInfo>,
 }
 
 impl TrackShared {
-    /// 显示用标题：若标签无标题，回落文件名主干。
+    /// Display title: falls back to the filename stem if the title tag is empty.
     pub fn display_title(&self) -> &str {
         if !self.meta.title.is_empty() {
             &self.meta.title
@@ -50,7 +51,7 @@ impl TrackShared {
         }
     }
 
-    /// 显示用艺术家：若标签无艺术家，回落 "Unknown Artist"。
+    /// Display artist: falls back to `"Unknown Artist"` if the artist tag is empty.
     pub fn display_artist(&self) -> &str {
         if !self.meta.artist.is_empty() {
             &self.meta.artist
@@ -59,7 +60,7 @@ impl TrackShared {
         }
     }
 
-    /// 显示用专辑：若标签无专辑，回落 "Unknown Album"。
+    /// Display album: falls back to `"Unknown Album"` if the album tag is empty.
     pub fn display_album(&self) -> &str {
         if !self.meta.album.is_empty() {
             &self.meta.album
@@ -77,7 +78,7 @@ impl std::ops::Deref for TrackShared {
     }
 }
 
-/// 库索引里的一条曲目（TSX TrackInfo 的 Rust 侧形态）。
+/// A track in the library index (Rust-side representation of TSX `TrackInfo`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackEntry(pub Arc<TrackShared>);
 
@@ -89,20 +90,20 @@ impl std::ops::Deref for TrackEntry {
     }
 }
 
-/// 点窗口的关闭按钮时做什么。
+/// Action to take when clicking the window close button.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CloseAction {
-    /// 第一次关闭时询问（之后记住选择）。
+    /// Ask on first close (remember the choice afterwards).
     #[default]
     Ask,
-    /// 隐藏到托盘，继续播放。
+    /// Hide to system tray and keep playing.
     Tray,
-    /// 退出。
+    /// Quit the application.
     Quit,
 }
 
-/// 全屏歌词的对齐方式。
+/// Alignment for fullscreen lyrics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LyricsAlign {
@@ -112,65 +113,66 @@ pub enum LyricsAlign {
     Right,
 }
 
-/// 界面外观（浅色 / 深色）。
+/// UI appearance (light / dark).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
-    /// 跟随系统。
+    /// Follow system.
     #[default]
     System,
-    /// 固定浅色。
+    /// Always light.
     Light,
-    /// 固定深色。
+    /// Always dark.
     Dark,
 }
 
-/// 界面语言。
+/// UI language.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Language {
-    /// 跟随系统。
+    /// Follow system.
     #[default]
     System,
-    /// English。
+    /// English.
     En,
-    /// 简体中文。
+    /// Simplified Chinese.
     ZhCn,
 }
 
-/// 侧栏下半部当前显示的视图（歌单 / 标签 / 文件夹）。
+/// Active view in the lower half of the sidebar (Playlists / Tags / Folders).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SidebarSection {
-    /// 歌单列表。
+    /// Playlist list.
     #[default]
     Playlists,
-    /// 标签（流派）列表。
+    /// Tag (genre) list.
     Tags,
-    /// 文件夹树。
+    /// Folder tree.
     Folders,
 }
 
-/// 出厂流派分隔符。
+/// Default genre separators.
 pub const DEFAULT_SEPARATORS: &[&str] = &[";"];
 
-/// 出厂艺术家分隔符。
+/// Default artist separators.
 pub const DEFAULT_ARTIST_SEPARATORS: &[&str] = &[";"];
 
-/// 出厂过滤：短于 10 秒的音频不进曲库。
+/// Default filter: audio shorter than 10 seconds is excluded from the library.
 pub const DEFAULT_MIN_DURATION_SECS: u32 = 10;
-/// 出厂过滤：小于 100 KB 的音频不进曲库。
+/// Default filter: audio smaller than 100 KB is excluded from the library.
 pub const DEFAULT_MIN_SIZE_KB: u32 = 100;
 
-/// 主题色（强调色）：默认跟随当前曲目封面的主色调（没有封面或封面
-/// 不饱和时回黑白），也可钉住黑白或自定义强调色（0xRRGGBB）。
+/// Theme accent color: defaults to the current track cover's dominant color
+/// (falling back to monochrome when absent or desaturated), or pinned to
+/// monochrome or a custom color (`0xRRGGBB`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeColor {
-    /// 黑白（主题默认）。
+    /// Monochrome (theme default).
     Neutral,
-    /// 当前曲目封面的主色调。
+    /// Dominant color of the current track's cover.
     Cover,
-    /// 自定义颜色（24-bit RGB，如 0x16a34a）。
+    /// Custom color (24-bit RGB, e.g. `0x16a34a`).
     Custom(u32),
 }
 

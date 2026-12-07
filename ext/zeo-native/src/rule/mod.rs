@@ -1,6 +1,7 @@
-//! 智能歌单与文件夹筛选的条件（原 zeo-playlists 的 fields / rule）：按元数据、标签、
-//! 音频参数、文件属性从曲库里选曲目。TS 侧有同一套字段定义（`src/playlists`）做界面，
-//! 匹配在这里对整库跑。
+//! Smart playlist and folder filter conditions: selects tracks from the
+//! library by metadata, tags, audio parameters, and file properties. TS has
+//! matching field definitions (`src/playlists`) for the UI, while matching
+//! against the whole library runs here.
 
 mod fields;
 mod rule;

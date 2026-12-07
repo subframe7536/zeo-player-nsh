@@ -1,6 +1,7 @@
-// 「元数据」表格（原 ui-view-metadata 的 columns.rs / table/）：nsh/base `DataTable`
-// 的列配置（固定文件名 + 23 个标签列）、可见窗口的单元格文本、行选择交互、
-// 表头排序与 app 侧的列宽拖动（`resizableColumns` 关掉，见 upstream.md）。
+// "Metadata" table (formerly columns.rs / table/ in ui-view-metadata): column config for
+// nsh/base `DataTable` (fixed filename + 23 tag columns), visible-window cell text,
+// row selection interactions, header sorting, and app-side column width dragging
+// (`resizableColumns` is disabled; see upstream.md).
 import { computed, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { DataTable, type DataTableAlign, type DataTableColumn, type DataTablePress, Popover } from "nsh/base";
@@ -11,7 +12,7 @@ import { Icon } from "../../ui/icons/Icon";
 import { border, card, fg, hover, input, mutedFg, PAGE_X, popover, primary, SIDEBAR } from "../../ui/theme";
 import { libraryVersion, metaAnchor, metaColWidths, metaSelected, metaSort } from "../../store";
 
-/** 标签列：key、标题、宽（pt）、对齐。 */
+/** Tag columns: key, title, width (pt), alignment. */
 export const COLUMNS: [string, string, number, DataTableAlign][] = [
   ["file_name", "meta.fields.file_name", 200, "start"],
   ["title", "meta.fields.title", 180, "start"],
@@ -61,7 +62,7 @@ export const COLUMN_GROUPS: [string, string[]][] = [
   ["ReplayGain", ["track_replay_gain", "track_replay_peak", "album_replay_gain", "album_replay_peak"]],
 ];
 
-/** 默认列：「基本信息」与「封面与歌词」（共 15 列）。 */
+/** Default columns: "Basic Info" and "Cover & Lyrics" (15 columns total). */
 export function defaultColumns(): string[] {
   return COLUMN_GROUPS.filter(([g]) => g === "meta.table.groupBasic" || g === "meta.table.groupCoverLyrics").flatMap(([, keys]) => keys);
 }
@@ -72,8 +73,8 @@ const titleOf = (key: string) => {
 };
 const widthOf = (key: string) => COLUMNS.find(([k]) => k === key)?.[2] ?? 120;
 
-/** 表格行点击选择：shift 连续范围（替换）；⌘ / Ctrl 切换；无修饰点唯一已选行取消；
- * 其余改为只选该行。 */
+/** Table row click selection: Shift selects a contiguous range (replacing); Cmd/Ctrl toggles;
+ * clicking the sole selected row without modifiers clears selection; otherwise selects only that row. */
 export function applyRowPress(list: string[], row: number, shift: boolean, toggle: boolean): void {
   const path = list[row];
   if (path == null) return;
@@ -102,15 +103,15 @@ export function applyRowPress(list: string[], row: number, shift: boolean, toggl
 }
 
 export interface TableProps {
-  /** 当前显示序的路径。 */
+  /** Paths in current display order. */
   paths: () => string[];
-  /** 与 `paths` 对齐的 id。 */
+  /** IDs aligned with `paths`. */
   ids: () => number[];
-  /** 显示的列（按 `COLUMNS` 顺序）。 */
+  /** Visible columns (in `COLUMNS` order). */
   visible: () => string[];
 }
 
-/** 标签表格：选中态由 `metaSelected` 驱动行底色；表格自身的 `selection` 恒空。 */
+/** Tag table: selection highlight is driven by `metaSelected`; the table's own `selection` is always empty. */
 export function MetaDataTable(props: TableProps) {
   const visibleWindow = signal<[number, number]>([0, 120]);
   const guideX = signal<number | null>(null);
@@ -125,7 +126,7 @@ export function MetaDataTable(props: TableProps) {
       sortable: false,
       resizable: false,
       fixed: key === "file_name",
-      // 固定文件名列：全表唯一的竖线，横向滚动时标出固定区边界。
+      // Fixed filename column: the only vertical divider in the table, marking the pinned boundary on horizontal scroll.
       headerClass: key === "file_name" ? "bg-card border-r border-border" : null,
       cellClass: key === "file_name" ? "border-r border-border" : null,
     }));
@@ -139,7 +140,18 @@ export function MetaDataTable(props: TableProps) {
   const data = computed(() => {
     libraryVersion();
     const [start, end] = range();
-    return MetaTable.cells(props.ids().slice(start, end), keys());
+    const colKeys = keys();
+    const rows = MetaTable.cells(props.ids().slice(start, end), colKeys);
+    const pic = colKeys.indexOf("pictures");
+    if (pic >= 0) {
+      for (const row of rows) {
+        const v = row[pic];
+        if (v === "file" || v === "embedded" || v === "none") {
+          row[pic] = t(`meta.pictures.${v}`);
+        }
+      }
+    }
+    return rows;
   });
   const rowClasses = computed(() => {
     const [start, end] = range();
@@ -177,7 +189,7 @@ export function MetaDataTable(props: TableProps) {
         rowClasses={rowClasses()}
         sort={metaSort()}
         renderHeaderCell={(cell) => (
-          // 按位置从显示列推出当前列（上游自定义表头只在渲染器变化时重跑）。
+          // Derive the current column by index from visible columns (upstream custom header only reruns when the renderer changes).
           <HeadCell column={cell.column} keys={keys} guideX={guideX} />
         )}
         onVisibleRowsChange={(e) => {
@@ -213,7 +225,7 @@ export function MetaDataTable(props: TableProps) {
   );
 }
 
-/** 表头格：标题（点击排序：升 → 降 → 取消）+ 排序箭头 + 右缘的列宽把手。 */
+/** Header cell: title (click to sort: asc -> desc -> none) + sort arrow + right-edge resize handle. */
 function HeadCell(props: { column: number; keys: () => string[]; guideX: { set: (v: number | null) => void } }) {
   const key = () => props.keys()[props.column] ?? null;
   return (
@@ -267,7 +279,7 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
         onResponderGrant={(e) => {
           dragging.set(true);
           const cur = untracked(metaColWidths)[key] ?? widthOf(key);
-          // 把手 14pt 宽、贴列线：列线页面 x = 落点 + 落点到把手右缘的距离。
+          // 14pt-wide handle flush with the column divider: divider pageX = hit x + distance to handle's right edge.
           const toRight = Math.min(14, Math.max(0, 14 - e.locationX));
           const tableLeft = SIDEBAR + PAGE_X + 1;
           const guide = e.pageX + toRight - tableLeft - 2;
@@ -309,7 +321,7 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
     const delta = pageX - x0;
     if (Math.abs(delta) < 2) {
       const now = Date.now();
-      // 双击把手：还原默认列宽。
+      // Double-click handle: restore default column width.
       if (now - lastTap < 350) {
         metaColWidths.update((m) => ({ ...m, [key]: widthOf(key) }));
         lastTap = 0;
@@ -321,7 +333,7 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
   }
 }
 
-/** 「显示列」下拉：列显隐多选，按分组罗列全部列。 */
+/** "Columns" dropdown: multi-select column visibility grouped by category. */
 export function ColumnSelector(props: { visible: () => string[]; setVisible: (cols: string[]) => void }) {
   const open = signal(false);
   const close = () => open.set(false);

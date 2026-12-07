@@ -1,8 +1,8 @@
-//! 曲目派生数据：lofty 元数据读取（时长、标签、封面、技术参数，本文件）、
-//! 封面缩略图缓存（`covers`）、LRC 歌词解析（`lyrics`）、CUE 分轨（`cue`）。
-//! 音频解码 / 编码（`codec`、`waveform`、`convert`）在 `zeo-engine`。
-//! 对齐 ap-spec 的 AudioMetadata 字段（title 缺省用文件名去扩展名、artist 缺省
-//! Unknown Artist、album 缺省 Unknown Album；多 artist 用 `; ` 拼接）。
+//! Derived track data: lofty metadata reading (duration, tags, cover, technical specs, this crate),
+//! cover thumbnail cache (`covers`), LRC lyrics parsing (`lyrics`), and CUE splitting (`cue`).
+//! Audio decoding / encoding (`codec`, `waveform`, `convert`) lives in `zeo-engine`.
+//! Aligned with ap-spec AudioMetadata fields (`title` falls back to filename stem, `artist` falls
+//! back to Unknown Artist, `album` falls back to Unknown Album; multiple artists joined with `; `).
 
 pub mod covers;
 pub mod cue;

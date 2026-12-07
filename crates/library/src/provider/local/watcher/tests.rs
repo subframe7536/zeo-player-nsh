@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::ProviderId;
 
-/// 造一条只带路径 / 大小 / 修改时间的曲目（配对只用这三个字段）。
+/// Create a track entry with only path, size, and mtime (all pairing uses).
 fn track(path: &str, size: u64, modified: u64) -> TrackEntry {
     TrackEntry(std::sync::Arc::new(crate::config::TrackShared {
         provider: ProviderId::Local,
@@ -21,7 +21,7 @@ fn track(path: &str, size: u64, modified: u64) -> TrackEntry {
     }))
 }
 
-/// 落一个已知大小 + 修改时间（秒）的文件，返回其路径字符串。
+/// Write a file with known size and mtime (seconds), returning its path string.
 fn write_file(dir: &Path, rel: &str, size: u64, modified: u64) -> String {
     let path = dir.join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -70,7 +70,7 @@ fn file_move_pairs_by_size_and_mtime() {
         find_dest("/m/a.flac", std::slice::from_ref(&to), &[], &tracks).as_deref(),
         Some(to.as_str())
     );
-    // 大小或修改时间对不上 = 不是同一个文件。
+    // Size or mtime mismatch = not the same file.
     let tracks = vec![track("/m/a.flac", 1234, 1)];
     assert_eq!(
         find_dest("/m/a.flac", std::slice::from_ref(&to), &[], &tracks),
@@ -82,7 +82,7 @@ fn file_move_pairs_by_size_and_mtime() {
 #[test]
 fn ambiguous_candidates_do_not_pair() {
     let dir = temp(&line!().to_string());
-    // 两个目标指纹一致时分不出哪个是源，留给重扫。
+    // Ambiguous when two destinations have identical stamps; leave to rescan.
     let a = write_file(&dir, "b.flac", 99, 1700000000);
     let b = write_file(&dir, "c.flac", 99, 1700000000);
     let tracks = vec![track("/m/a.flac", 99, 1700000000)];
@@ -116,7 +116,7 @@ fn folder_move_pairs_when_children_match() {
         .as_deref(),
         Some(to_str.as_str())
     );
-    // 少一个子项就配不上。
+    // Missing one child fails the folder pair.
     let tracks = vec![
         track(&format!("{sep}m{sep}album{sep}a.flac"), 10, 1700000000),
         track(&format!("{sep}m{sep}album{sep}gone.flac"), 30, 2),
@@ -138,12 +138,12 @@ fn pair_moves_covers_subtree_and_reports_leftovers() {
     let to_str = to.to_string_lossy().into_owned();
     let from_dir = format!("{sep}m{sep}album");
     let tracks = vec![track(&format!("{from_dir}{sep}a.flac"), 10, 1700000000)];
-    // 文件夹 + 子项各自一条 Any 事件；外加一条「到达」的新文件。
+    // Folder + child each emit an Any event, plus one newly arriving file.
     let mut gones = vec![from_dir.clone(), format!("{from_dir}{sep}a.flac")];
     let presents = vec![to_str.clone(), to_a, stray];
     let (pairs, dirty) = pair_moves(&mut gones, &presents, &tracks);
     assert_eq!(pairs, vec![(from_dir, to_str)]);
-    assert!(dirty, "没配走的新文件要重扫");
+    assert!(dirty, "unpaired new file should trigger rescan");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -151,14 +151,14 @@ fn pair_moves_covers_subtree_and_reports_leftovers() {
 fn only_audio_and_folders_trigger() {
     assert!(relevant(Path::new("/m/a.flac")));
     assert!(relevant(Path::new("/m/a.MP3")));
-    assert!(relevant(Path::new("/m/新专辑")));
+    assert!(relevant(Path::new("/m/New Album")));
     assert!(!relevant(Path::new("/m/.DS_Store")));
     assert!(!relevant(Path::new("/m/cover.jpg")));
     assert!(!relevant(Path::new("/m/a.lrc")));
     assert!(!relevant(Path::new("/m/.a.flac.tmp")));
 }
 
-/// `cargo test -- --ignored watcher_rescans`：在临时根目录里真实地增、改、删文件。
+/// `cargo test -- --ignored watcher_rescans`: add, modify, and delete real files in a temp root.
 #[test]
 #[ignore = "touches the file system and waits for FSEvents"]
 fn watcher_rescans_after_changes() {
@@ -175,7 +175,7 @@ fn watcher_rescans_after_changes() {
     let root = PathBuf::from("/tmp/zeo-player-watch-root");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    // SAFETY(测试): 只有本测试读写这个变量。
+    // SAFETY(test): only this test reads/writes this env var.
     unsafe { std::env::set_var("ZEO_PLAYER_DATA_DIR", "/tmp/zeo-player-test-data-watch") };
     let _ = std::fs::remove_dir_all("/tmp/zeo-player-test-data-watch");
     let lib = library_store();
@@ -194,13 +194,17 @@ fn watcher_rescans_after_changes() {
         }
         false
     };
-    // 新增
+    // Added
     std::fs::copy(&sample, root.join("one.flac")).unwrap();
     std::fs::create_dir_all(root.join("sub")).unwrap();
     std::fs::copy(&sample, root.join("sub/two.flac")).unwrap();
-    assert!(wait(2), "新增后自动扫描：{} 首", lib.tracks().len());
-    // 内容变化：重写文件，修改时间变 → 重新读取
-    // （std::fs::copy 保留源文件的修改时间，正好验证指纹不只看 mtime。）
+    assert!(
+        wait(2),
+        "auto-scan after add: {} tracks",
+        lib.tracks().len()
+    );
+    // Content changed: overwrite file, mtime changes -> re-read
+    // (`std::fs::copy` preserves source mtime, which also verifies stamps check more than mtime.)
     let before = lib
         .tracks()
         .iter()
@@ -218,16 +222,16 @@ fn watcher_rescans_after_changes() {
             .find(|t| t.path.ends_with("one.flac"))
             .map_or(before, |t| t.stamp);
     }
-    assert_ne!(after, before, "内容变化后重新扫描");
-    // 删除文件夹
+    assert_ne!(after, before, "re-scanned after content change");
+    // Deleted folder
     std::fs::remove_dir_all(root.join("sub")).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline && lib.tracks().len() != 1 {
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert_eq!(lib.tracks().len(), 1, "删除后自动扫描");
-    // 改名：FSEvents 不关联两侧，按指纹配对后直接换索引路径，
-    // 不整库重扫（曲目数不变）。
+    assert_eq!(lib.tracks().len(), 1, "auto-scan after delete");
+    // Renamed: FSEvents doesn't correlate sides, pairs by stamp and updates
+    // index path directly without a full rescan (track count unchanged).
     std::fs::rename(root.join("one.flac"), root.join("renamed.flac")).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline
@@ -242,16 +246,16 @@ fn watcher_rescans_after_changes() {
         lib.tracks()
             .iter()
             .any(|t| t.path.ends_with("renamed.flac")),
-        "改名后索引直接换路径"
+        "index path updated directly after rename"
     );
     assert!(
         !lib.tracks().iter().any(|t| t.path.ends_with("one.flac")),
-        "旧路径已不在索引"
+        "old path removed from index"
     );
-    // 关闭后不再扫描
+    // Stop watching: no longer scans
     lib.set_watch(false);
     assert_eq!(status().roots, 0);
     std::fs::copy(&sample, root.join("three.flac")).unwrap();
     std::thread::sleep(QUIET + Duration::from_secs(2));
-    assert_eq!(lib.tracks().len(), 1, "关闭后不扫描");
+    assert_eq!(lib.tracks().len(), 1, "does not scan when stopped");
 }

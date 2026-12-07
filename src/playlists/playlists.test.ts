@@ -1,5 +1,6 @@
-// `src/playlists` 的单元测试：移植自 `crates/playlists/src/tests.rs` 里测
-// 已移植逻辑的部分（规则求值在 Rust，不在这里测），另补 JSON 形状与标签表。
+// Unit tests for `src/playlists`: ported from the non-evaluation parts of
+// `crates/playlists/src/tests.rs` (rule evaluation stays in Rust), plus JSON
+// shape and label table checks.
 import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
 
@@ -56,7 +57,7 @@ test("number values use field units", () => {
   expect(parseNumber("year", "5.")).toBe(5);
   expect(parseNumber("year", "-1e3")).toBe(-1000);
   expect(parseNumber("year", "+2")).toBe(2);
-  // Rust `f64` 解析不认的写法，JS `Number` 却认的：都不算数。
+  // Syntax rejected by Rust `f64::from_str` but accepted by JS `Number`: all must fail.
   for (const bad of ["", "  ", "0x10", "1_000", "1,5", "abc", "inf", "NaN", "Infinity", "1e999"]) {
     expect(parseNumber("year", bad)).toBe(null);
   }
@@ -70,7 +71,7 @@ test("incomplete conditions are skipped", () => {
   expect(isComplete(cond("year", "less", "20x0"))).toBe(false);
   expect(isComplete(cond("modified", "in_last", "7"))).toBe(true);
   expect(isComplete(cond("modified", "in_last", ""))).toBe(false);
-  // 新规则带一个空条件：不参与筛选。
+  // New rule has one empty condition: does not filter.
   expect(defaultRule()).toEqual({
     match_all: true,
     conditions: [{ field: "artist", op: "contains", value: "" }],
@@ -82,10 +83,10 @@ test("incomplete conditions are skipped", () => {
 
 test("saves and loads both kinds", () => {
   const lists: Playlist[] = [
-    { id: 1, name: "手动", kind: "manual", tracks: ["/a.mp3"] },
+    { id: 1, name: "Manual", kind: "manual", tracks: ["/a.mp3"] },
     {
       id: 2,
-      name: "智能",
+      name: "Smart",
       kind: "smart",
       rule: {
         match_all: false,
@@ -95,11 +96,11 @@ test("saves and loads both kinds", () => {
       },
     },
   ];
-  // 与 serde_json::to_string 逐字相同。
+  // Matches `serde_json::to_string` verbatim.
   const text = lists.map((p) => JSON.stringify(playlistToJson(p)));
   expect(text).toEqual([
-    '{"id":1,"name":"手动","kind":"manual","tracks":["/a.mp3"]}',
-    '{"id":2,"name":"智能","kind":"smart","rule":{"match_all":false,"conditions":[{"field":"bit_rate","op":"greater","value":"256"}],"sort":"year_desc","limit":25}}',
+    '{"id":1,"name":"Manual","kind":"manual","tracks":["/a.mp3"]}',
+    '{"id":2,"name":"Smart","kind":"smart","rule":{"match_all":false,"conditions":[{"field":"bit_rate","op":"greater","value":"256"}],"sort":"year_desc","limit":25}}',
   ]);
   expect(text.map((t) => playlistFromJson(JSON.parse(t)))).toEqual(lists);
   expect(nextId(lists)).toBe(3);
@@ -108,7 +109,7 @@ test("saves and loads both kinds", () => {
 });
 
 test("json defaults and errors match serde", () => {
-  // 键序无关、多余的键忽略、favorite: false 读作没有。
+  // Key order independent, extra keys ignored, `favorite: false` read as absent.
   const p = playlistFromJson(
     JSON.parse(
       '{"name":"s","id":4,"rule":{},"kind":"smart","favorite":false,"extra":1}',
@@ -147,7 +148,7 @@ test("json defaults and errors match serde", () => {
 });
 
 test("genre field reads as tag", () => {
-  // 旧版文件里字段叫 "genre"，读进来是标签；写回去仍是 "genre"。
+  // Legacy files store the field as "genre", read as Tag; written back as "genre".
   const c = conditionFromJson(JSON.parse('{"field":"genre","op":"is","value":"rock"}'));
   expect(c.field).toBe("genre");
   expect(fieldLabel(c.field)).toBe("标签");
@@ -155,12 +156,12 @@ test("genre field reads as tag", () => {
 });
 
 test("favorites are created once and kept first", () => {
-  // 旧文件：没有「我喜欢」，新建一个，id 不与现有的冲突。
+  // Legacy file without Favorites: creates one with a non-conflicting ID.
   let lists = ensureFavorites([manual(1, false), manual(4, false)]);
   expect(lists[0]).toEqual({ id: 5, name: FAVORITES_NAME, kind: "manual", tracks: [], favorite: true });
   expect(lists.filter((p) => p.favorite).length).toBe(1);
   expect(lists.map((p) => p.id)).toEqual([5, 1, 4]);
-  // 已有的移到最前；多出来的降为普通歌单。
+  // Moves existing Favorites to front; demotes extras to regular playlists.
   const input = [manual(1, false), manual(2, true), manual(3, true)];
   lists = ensureFavorites(input);
   expect(lists.map((p) => [p.id, p.favorite === true])).toEqual([
@@ -169,10 +170,10 @@ test("favorites are created once and kept first", () => {
     [3, false],
   ]);
   expect("favorite" in lists[2]).toBe(false);
-  // 不改入参。
+  // Does not mutate input.
   expect(input.map((p) => p.id)).toEqual([1, 2, 3]);
   expect(input[2].favorite).toBe(true);
-  // 智能歌单不能是「我喜欢」。
+  // A smart playlist cannot be Favorites.
   lists = ensureFavorites([
     { id: 7, name: "s", kind: "smart", rule: defaultRule(), favorite: true },
   ]);
@@ -180,7 +181,7 @@ test("favorites are created once and kept first", () => {
     [8, true],
     [7, false],
   ]);
-  // 旧文件里没有 favorite 字段也能读；普通歌单不写这个字段。
+  // Legacy files without `favorite` still load; regular playlists omit the field.
   const old = playlistFromJson(JSON.parse('{"id":1,"name":"x","kind":"manual","tracks":[]}'));
   expect(old.favorite === true).toBe(false);
   expect(JSON.stringify(playlistToJson(old))).not.toContain("favorite");

@@ -3,10 +3,10 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-/// 高频配置改动的落盘防抖（[`LibraryStore::save_soon`]）。
+/// Debounce interval for high-frequency config writes ([`LibraryStore::save_soon`]).
 pub const SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
-/// 常驻保存线程：`due` 是下一次该写盘的时刻（`None` = 没有排着的保存）。
+/// Dedicated save thread: `due` is the next scheduled flush time (`None` = idle).
 struct Saver {
     due: Mutex<Option<Instant>>,
     wake: Condvar,
@@ -47,7 +47,7 @@ fn saver() -> &'static Saver {
 }
 
 impl LibraryStore {
-    /// 配置的共享快照（`Arc` 克隆只加引用计数；设置写入才换新）。
+    /// Shared config snapshot (`Arc` clone only bumps refcount; writes swap in a new one).
     pub fn config(&self) -> Arc<LibraryConfig> {
         self.config.lock().unwrap().clone()
     }
@@ -56,7 +56,7 @@ impl LibraryStore {
         self.config().roots.clone()
     }
 
-    /// 克隆当前配置、用 `f` 改、写盘并换新 `Arc`（返回新快照）。
+    /// Clone current config, mutate with `f`, persist, and swap in the new `Arc`.
     pub(crate) fn update_config(&self, f: impl FnOnce(&mut LibraryConfig)) -> Arc<LibraryConfig> {
         let mut guard = self.config.lock().unwrap();
         let mut config = (**guard).clone();
@@ -77,22 +77,13 @@ impl LibraryStore {
         }
     }
 
-    /// 新增音乐根目录（必须存在且为目录）；返回新的根列表。
+    /// Add a music root folder (must exist and be a directory); returns the updated roots.
     pub fn add_root(&self, path: &str) -> Result<Vec<String>, String> {
-        // dunce：Windows 上不返回 `\\?\C:\…` 这种逐字路径，和扫描出的曲目路径一致。
-        let canonical = dunce::canonicalize(path).map_err(|e| {
-            if zeo_types::prefs::is_zh() {
-                format!("无法访问 {path}: {e}")
-            } else {
-                format!("Cannot access {path}: {e}")
-            }
-        })?;
+        // dunce: avoids `\\?\C:\…` verbatim paths on Windows, matching scanned track paths.
+        let canonical =
+            dunce::canonicalize(path).map_err(|e| format!("Cannot access {path}: {e}"))?;
         if !canonical.is_dir() {
-            return Err(if zeo_types::prefs::is_zh() {
-                format!("{path} 不是目录")
-            } else {
-                format!("{path} is not a directory")
-            });
+            return Err(format!("{path} is not a directory"));
         }
         let as_string = canonical.to_string_lossy().into_owned();
         let config = self.update_config(|c| {
@@ -104,14 +95,14 @@ impl LibraryStore {
         Ok(config.roots.clone())
     }
 
-    /// 移除音乐根目录。
+    /// Remove a music root folder.
     pub fn remove_root(&self, path: &str) -> Vec<String> {
         let config = self.update_config(|c| c.roots.retain(|r| r != path));
         crate::provider::local::watcher::sync();
         config.roots.clone()
     }
 
-    /// 设置界面字体（`None`：系统字体），保存。
+    /// Set UI font (`None` = system font) and save.
     pub fn set_font(&self, font: Option<String>) {
         self.update_config(|c| c.font = font.filter(|f| !f.trim().is_empty()));
     }
@@ -132,17 +123,17 @@ impl LibraryStore {
         self.config().appearance
     }
 
-    /// 设置界面外观（保存）。
+    /// Set UI appearance and save.
     pub fn set_appearance(&self, appearance: Appearance) {
         self.update_config(|c| c.appearance = appearance);
     }
 
-    /// 设置界面语言（保存）。
+    /// Set UI language and save.
     pub fn set_language(&self, language: Language) {
         self.update_config(|c| c.language = language);
     }
 
-    /// 设置侧栏下半部显示的视图（保存）。
+    /// Set sidebar lower section view and save.
     pub fn set_sidebar_section(&self, section: SidebarSection) {
         self.update_config(|c| c.sidebar_section = section);
     }
@@ -155,13 +146,13 @@ impl LibraryStore {
         self.update_config(|c| c.loop_mode = mode);
     }
 
-    /// ffmpeg 路径覆盖（空串 / `None` = 自动检测）。
+    /// Override ffmpeg path (empty / `None` = auto-detect).
     pub fn set_ffmpeg_path(&self, path: Option<String>) {
         let path = path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
         self.update_config(|c| c.ffmpeg_path = path);
     }
 
-    /// 本地同名歌词文件是否优先于内嵌歌词。
+    /// Whether local sidecar lyrics take precedence over embedded lyrics.
     pub fn prefer_local_lyrics(&self) -> bool {
         self.config().prefer_local_lyrics
     }
@@ -170,27 +161,27 @@ impl LibraryStore {
         self.update_config(|c| c.prefer_local_lyrics = on);
     }
 
-    /// 设置全局歌词偏移（保存）。
+    /// Set global lyrics offset (saved).
     pub fn set_global_lyrics_offset_ms(&self, ms: i64) {
         self.update_config(|c| c.global_lyrics_offset_ms = ms);
     }
 
-    /// 全屏歌词行时间戳（悬停显示）开关。
+    /// Toggle hover timestamps on fullscreen lyrics lines.
     pub fn set_lyrics_timestamps(&self, on: bool) {
         self.update_config(|c| c.lyrics_timestamps = on);
     }
 
-    /// 全屏歌词渐进模糊开关。
+    /// Toggle progressive blur on fullscreen lyrics.
     pub fn set_lyrics_blur(&self, on: bool) {
         self.update_config(|c| c.lyrics_blur = on);
     }
 
-    /// 全屏播放页波形进度条开关（关 = 普通进度条）。
+    /// Toggle waveform progress bar on the fullscreen player (off = standard bar).
     pub fn set_waveform_progress(&self, on: bool) {
         self.update_config(|c| c.waveform_progress = on);
     }
 
-    /// 本地同名图片文件是否优先于内嵌封面。
+    /// Whether local sidecar images take precedence over embedded covers.
     pub fn prefer_local_covers(&self) -> bool {
         self.config().prefer_local_covers
     }
@@ -200,24 +191,22 @@ impl LibraryStore {
         zeo_types::prefs::sync_prefer_local_covers(on);
     }
 
-    /// 设置列表是否显示封面（关闭后行 / 网格 / 队列只画占位图）。
+    /// Toggle showing covers in lists (when off, rows/grids/queue show placeholders).
     pub fn set_show_covers(&self, on: bool) {
         self.update_config(|c| c.show_covers = on);
     }
 
-    /// macOS 菜单栏是否在托盘图标旁显示当前曲名。
-
-    /// 「删除文件」是否不经过回收站、直接删除。
+    /// Whether "Delete File" bypasses the OS trash and deletes permanently.
     pub fn delete_permanently(&self) -> bool {
         self.config().delete_permanently
     }
 
-    /// 启动时自动检查更新（持久化）。
+    /// Auto-check for updates on startup (persisted).
     pub fn set_auto_check_updates(&self, on: bool) {
         self.update_config(|c| c.auto_check_updates = on);
     }
 
-    /// 自定义更新镜像地址（空串 / `None` = 官方 GitHub）。
+    /// Custom update mirror URL (empty / `None` = official GitHub).
     pub fn set_update_mirror(&self, mirror: Option<String>) {
         let mirror = mirror
             .as_deref()
@@ -225,23 +214,23 @@ impl LibraryStore {
         self.update_config(|c| c.update_mirror = mirror);
     }
 
-    /// 应用更新用的网络代理设置（持久化）。
+    /// Network proxy settings for app updates (persisted).
     pub fn set_proxy(&self, proxy: ProxyConfig) {
         let proxy = proxy.normalized();
         self.update_config(|c| c.proxy = proxy);
     }
 
-    /// 欢迎指南已看过 / 已跳过（持久化）。
+    /// Whether the welcome guide has been completed or skipped (persisted).
     pub fn set_welcome_done(&self, done: bool) {
         self.update_config(|c| c.welcome_done = done);
     }
 
-    /// 「元数据」表格显示的列（持久化）。
+    /// Visible columns in the Metadata table (persisted).
     pub fn set_metadata_columns(&self, cols: std::collections::BTreeSet<String>) {
         self.update_config(|c| c.metadata_columns = Some(cols));
     }
 
-    /// 元数据自动匹配偏好（持久化）。
+    /// Metadata auto-match preferences (persisted).
     pub fn set_match_prefs(&self, prefs: MatchPrefs) {
         self.update_config(|c| c.match_prefs = prefs);
     }
@@ -250,7 +239,7 @@ impl LibraryStore {
         self.update_config(|c| c.delete_permanently = on);
     }
 
-    /// 输出设备变化时是否暂停播放。
+    /// Whether to pause playback when the output device changes.
     pub fn pause_on_device_change(&self) -> bool {
         self.config().pause_on_device_change
     }
@@ -259,7 +248,7 @@ impl LibraryStore {
         self.update_config(|c| c.pause_on_device_change = on);
     }
 
-    /// 播放统计阈值（听过多少算一次播放；0 = 不用该条件）。
+    /// Play count thresholds (how much playback counts as one play; 0 = disabled).
     pub fn stats_min_percent(&self) -> u32 {
         self.config().stats_min_percent
     }
@@ -268,7 +257,7 @@ impl LibraryStore {
         self.config().stats_min_secs
     }
 
-    /// 两个阈值一起写（保存）。
+    /// Save both play count thresholds together.
     pub fn set_stats_thresholds(&self, percent: u32, secs: u32) {
         self.update_config(|c| {
             c.stats_min_percent = percent.min(100);
@@ -276,7 +265,7 @@ impl LibraryStore {
         });
     }
 
-    /// ReplayGain 设置。
+    /// ReplayGain settings.
     pub fn replaygain(&self) -> zeo_types::audio::ReplayGainConfig {
         self.config().replaygain
     }
@@ -285,14 +274,15 @@ impl LibraryStore {
         self.update_config(|c| c.replaygain = cfg);
     }
 
-    /// 均衡器设置。
+    /// Equalizer settings.
     pub fn eq(&self) -> zeo_types::audio::EqConfig {
         self.config().eq
     }
 
-    /// 只更新内存里的配置快照、不落盘：`library.json` 的写盘由调用方
-    /// （`ui::store::set_eq`，400ms 防抖）调 [`LibraryStore::save`] 收尾。
-    /// 内存立即更新是为了不让 120ms 轮询在防抖窗口内把界面值弹回旧档。
+    /// Update only the in-memory config snapshot without writing disk: `library.json`
+    /// is flushed by the caller (`ui::store::set_eq`, 400ms debounce) via
+    /// [`LibraryStore::save`]. Updating memory immediately prevents the 120ms
+    /// poll from snapping the UI back to the old value during the debounce window.
     pub fn set_eq(&self, cfg: zeo_types::audio::EqConfig) {
         let mut guard = self.config.lock().unwrap();
         let mut config = (**guard).clone();
@@ -300,22 +290,22 @@ impl LibraryStore {
         *guard = Arc::new(config);
     }
 
-    /// 把当前内存配置写回 `library.json`（防抖写盘的收尾用）。
+    /// Write the current in-memory config to `library.json` (used to finish debounced writes).
     pub fn save(&self) {
         self.save_config(&self.config());
     }
 
-    /// 防抖落盘：内存配置已改（窗口位置、均衡器拖动这类高频改动），
-    /// [`SAVE_DEBOUNCE`] 内没有新的改动才在常驻保存线程上写一次
-    /// `library.json`；连续改动不断顺延，不为每次改动起线程。退出前由
-    /// [`Self::flush_pending`] 补写。
+    /// Debounced flush: when in-memory config changes frequently (window placement,
+    /// EQ dragging), write `library.json` on the dedicated saver thread only after
+    /// [`SAVE_DEBOUNCE`] of quiet; successive edits extend the deadline without
+    /// spawning threads. [`Self::flush_pending`] flushes before exit.
     pub fn save_soon(&self) {
         let saver = saver();
         *saver.due.lock().unwrap() = Some(Instant::now() + SAVE_DEBOUNCE);
         saver.wake.notify_one();
     }
 
-    /// 有排着的防抖保存就立即同步写掉（退出前调）。
+    /// Synchronously flush any pending debounced save (called before exit).
     pub fn flush_pending(&self) {
         if saver().due.lock().unwrap().take().is_some() {
             self.save();
@@ -331,7 +321,7 @@ impl LibraryStore {
         window_apply(WindowApply::CloseAction(action));
     }
 
-    /// 重新打开时是否恢复上次的窗口大小与位置。
+    /// Whether to restore the previous window size and position on reopen.
     pub fn remember_frame(&self) -> bool {
         self.config().remember_frame
     }
@@ -346,19 +336,20 @@ impl LibraryStore {
         window_apply(WindowApply::RememberFrame(on));
     }
 
-    /// 上次的窗口位置（`remember_frame` 开着时才有意义）。
+    /// Last saved window placement (meaningful only when `remember_frame` is on).
     pub fn window_placement(&self) -> Option<nsh_core::desktop::WindowPlacement> {
         self.config().window_placement
     }
 
-    /// 记录当前窗口位置（界面侧的窗口状态效果在上报变化时调用）。
+    /// Record current window placement (called by the UI's window-state effect).
     pub fn set_window_placement(&self, placement: nsh_core::desktop::WindowPlacement) {
         if self.set_window_placement_mem(placement) {
             self.save();
         }
     }
 
-    /// 仅更新内存中的窗口位置，不触发同步写盘（配合防抖后调用 `save()` 落盘）。
+    /// Update only the in-memory window placement without synchronous disk write
+    /// (paired with debounced `save()`).
     pub fn set_window_placement_mem(&self, placement: nsh_core::desktop::WindowPlacement) -> bool {
         let mut guard = self.config.lock().unwrap();
         if !guard.remember_frame || guard.window_placement == Some(placement) {
@@ -374,34 +365,34 @@ impl LibraryStore {
         self.config().watch
     }
 
-    /// 设置主题色（保存）。
+    /// Set theme accent color (saved).
     pub fn set_theme_color(&self, color: ThemeColor) {
         self.update_config(|c| c.theme_color = color);
     }
 
-    /// 设置时长过滤阈值（保存；0 为不过滤）。
+    /// Set minimum duration filter in seconds (saved; 0 = disabled).
     pub fn set_min_duration_secs(&self, secs: u32) {
         self.update_config(|c| c.min_duration_secs = secs);
     }
 
-    /// 设置大小过滤阈值（保存；0 为不过滤）。
+    /// Set minimum file size filter in KB (saved; 0 = disabled).
     pub fn set_min_size_kb(&self, kb: u32) {
         self.update_config(|c| c.min_size_kb = kb);
     }
 
-    /// 打开/关闭文件夹监视（保存设置）。
+    /// Enable/disable folder watching (saved).
     pub fn set_watch(&self, on: bool) {
         self.update_config(|c| c.watch = on);
         crate::provider::local::watcher::sync();
     }
 
-    /// 快捷键覆盖表（动作 id → 按键文本；只含与默认不同的条目）。
+    /// Keybind overrides (action id -> key string; contains only non-default entries).
     pub fn keybinds(&self) -> std::collections::BTreeMap<String, String> {
         self.config().keybinds.clone()
     }
 
-    /// 改一个动作的键位：`Some(key)` 覆盖默认（空串 = 明确解绑），
-    /// `None` 撤掉覆盖回默认。
+    /// Set keybind for an action: `Some(key)` overrides default (empty = explicitly
+    /// unbound), `None` removes the override and restores default.
     pub fn set_keybind(&self, action: &str, key: Option<&str>) {
         self.update_config(|c| match key {
             Some(key) => {
@@ -413,18 +404,18 @@ impl LibraryStore {
         });
     }
 
-    /// 清空全部快捷键覆盖（回默认键位）。
+    /// Clear all keybind overrides (restore defaults).
     pub fn reset_keybinds(&self) {
         self.update_config(|c| c.keybinds.clear());
     }
 
-    /// 全局快捷键绑定表（动作 id → 按键文本；只含绑定中的条目）。
+    /// Global keybind map (action id -> key string; contains only bound entries).
     pub fn global_keybinds(&self) -> std::collections::BTreeMap<String, String> {
         self.config().global_keybinds.clone()
     }
 
-    /// 改一个动作的全局键位：`Some(key)` 绑定，`None` 解绑（全局默认
-    /// 就是不绑，所以没有「回默认」的覆盖态）。
+    /// Set global keybind for an action: `Some(key)` binds, `None` unbinds
+    /// (global defaults are unbound, so there is no "restore default" state).
     pub fn set_global_keybind(&self, action: &str, key: Option<&str>) {
         self.update_config(|c| match key {
             Some(key) => {
@@ -436,7 +427,7 @@ impl LibraryStore {
         });
     }
 
-    /// 清空全部全局快捷键绑定。
+    /// Clear all global keybind bindings.
     pub fn reset_global_keybinds(&self) {
         self.update_config(|c| c.global_keybinds.clear());
     }

@@ -1,22 +1,23 @@
-//! 10 段图形均衡器：RBJ Audio EQ Cookbook 的 peaking 双二阶，在 cpal
-//! 输出回调里实时运行——不分配、不加锁。滤波器状态（每段每声道的
-//! z1/z2）随输出流建在回调闭包里；参数经 `Shared` 的代次 + `Mutex`
-//! 传入，流重建（设备切换）后按新采样率重算系数。
+//! 10-band graphic equalizer: RBJ Audio EQ Cookbook peaking biquads running
+//! in real time inside the cpal output callback—no allocations, no locks.
+//! Filter state (z1/z2 per band per channel) lives in the callback closure;
+//! parameters arrive via `Shared` generation + `Mutex`, and coefficients are
+//! recomputed on stream rebuild (device switch) for the new sample rate.
 
-// EQ 设置类型与频段常量在 zeo-types；平铺重导出，`engine::eq::BANDS` 等照旧。
+// EQ config types and band constants live in zeo-types; re-exported here for `engine::eq::BANDS`, etc.
 pub use zeo_types::audio::{BANDS, EqConfig, MAX_DB, PRESETS};
 const Q: f32 = 1.41;
-/// 最多声道数（超过的声道不处理 EQ，原样输出）。
+/// Max supported channels (channels beyond this bypass EQ untouched).
 pub const MAX_CHANNELS: usize = 8;
 
-/// 直通系数（b0=1，其余 0）：段的「关」不是不处理，而是渐变成恒等，
-/// 渐变走完才置 `on=false`——开 / 关段、开关 EQ、拖推子都没有系数突变。
+/// Passthrough coefficients (b0=1, others 0): disabling a band ramps smoothly
+/// to identity before setting `on=false`, avoiding coefficient jumps on toggles/drags.
 const IDENTITY: [f32; 5] = [1.0, 0.0, 0.0, 0.0, 0.0];
 
-/// 系数渐变的时长占比（≈5 ms）：够盖掉爆音，又短到拖推子跟手。
+/// Coefficient ramp duration divisor (~5ms): long enough to mask clicks, short enough to feel responsive.
 const RAMP_DIVISOR: u32 = 200;
 
-/// RBJ cookbook peaking EQ；返回已除 a0 的系数（b0,b1,b2,a1,a2）。
+/// RBJ cookbook peaking EQ; returns coefficients normalized by a0 `(b0, b1, b2, a1, a2)`.
 fn peaking(f0: f32, rate: f32, db: f32) -> [f32; 5] {
     let a = 10f32.powf(db / 40.0);
     let w0 = 2.0 * std::f32::consts::PI * f0 / rate;
@@ -32,11 +33,12 @@ fn peaking(f0: f32, rate: f32, db: f32) -> [f32; 5] {
     ]
 }
 
-/// 一组双二阶在 `rate` 下的合成幅频响应峰值（dB）：采样各段中心、
-/// 相邻几何中点与频带两端。前级按它下压，让 EQ 的提升不会把输出
-/// 推过满幅——不然推子只要往上，响处就被 ±1 硬削出失真。
+/// Peak magnitude response (dB) of the cascaded biquads at `rate`: sampled at
+/// band centers, geometric midpoints, and band edges. Preamp backs off by this
+/// amount so EQ boosts don't push loud passages into ±1 hard clipping.
 fn combined_headroom_db(tgts: &[[f32; 5]; 10], rate: f32) -> f32 {
-    // 固定 21 个采样点（20Hz + 10 中心频点 + 9 几何中点 + 20kHz），使用栈数组避免实时音频回调内堆分配。
+    // Fixed 21 sample points (20Hz + 10 centers + 9 geometric midpoints + 20kHz);
+    // stack array avoids heap allocation on the real-time audio callback.
     let nyq = 0.45 * rate;
     let mut freqs = [0.0f32; 21];
     let mut idx = 0;
@@ -77,14 +79,15 @@ fn combined_headroom_db(tgts: &[[f32; 5]; 10], rate: f32) -> f32 {
     (max_db.max(0.0)) as f32
 }
 
-/// 一段的系数与逐声道状态（Transposed Direct Form II）。系数朝 `tgt`
-/// 逐帧渐变（`Equalizer::ramp_left` 计帧），滤波器状态 z1/z2 改参数
-/// 时不清零——渐变期间的瞬态远小于状态清零 + 系数突变。
+/// Per-band coefficients and per-channel state (Transposed Direct Form II).
+/// Coefficients ramp toward `tgt` per frame (`Equalizer::ramp_left`); filter
+/// state z1/z2 is preserved across reconfigurations (much smaller transient than
+/// zeroing state + jumping coefficients).
 #[derive(Clone, Copy)]
 struct Band {
-    /// 是否参与处理（渐变成恒等的过程中保持 true）。
+    /// Whether this band participates in processing (stays true while ramping to identity).
     on: bool,
-    /// 当前系数（b0,b1,b2,a1,a2，已除 a0）；`on=false` 时恒为 `IDENTITY`。
+    /// Current coefficients `(b0, b1, b2, a1, a2)` normalized by a0; always `IDENTITY` when `on=false`.
     coef: [f32; 5],
     tgt: [f32; 5],
     step: [f32; 5],
@@ -105,23 +108,23 @@ impl Band {
     }
 }
 
-/// 回调侧的 EQ 实例：随输出流创建，按该流的采样率配置。
+/// Callback-side EQ instance: created per output stream, configured for its sample rate.
 pub struct Equalizer {
-    /// 前级线性增益（渐变中逐帧逼近 `preamp_tgt`）。
+    /// Linear preamp gain (ramps per frame toward `preamp_tgt`).
     preamp: f32,
     preamp_tgt: f32,
     preamp_step: f32,
     bands: [Band; 10],
-    /// 剩余渐变帧数（0 = 系数已在目标上）。
+    /// Remaining ramp frames (0 = coefficients have reached target).
     ramp_left: u32,
-    /// 渐变收尾后回到旁路（关闭 / 平直配置的过渡）。
+    /// Return to bypass after ramp finishes (transitioning to off / flat).
     deactivating: bool,
-    /// `false` = 完全旁路（配置为平直或关闭，且过渡已走完）。
+    /// `false` = full bypass (flat or disabled, and transition finished).
     active: bool,
 }
 
 impl Equalizer {
-    /// 未配置的旁路状态（首块回调读配置前用）。
+    /// Unconfigured bypass state (used before the first callback reads config).
     pub fn new() -> Equalizer {
         Equalizer {
             preamp: 1.0,
@@ -134,8 +137,9 @@ impl Equalizer {
         }
     }
 
-    /// 按 `rate` 算目标系数：增益为 0 或频点 ≥ 0.45·rate 的段目标是恒等。
-    /// 已激活时朝新目标渐变（保留滤波器状态），未激活且配置平直时保持旁路。
+    /// Compute target coefficients for `rate`: bands with 0 dB or f0 >= 0.45*rate
+    /// target identity. When active, ramps toward new targets (preserving filter
+    /// state); when inactive and flat, stays bypassed.
     pub fn configure(&mut self, cfg: &EqConfig, rate: u32) {
         if !self.active && cfg.is_flat() {
             return;
@@ -150,8 +154,8 @@ impl Equalizer {
                 }
             }
         }
-        // 前级先扣除合成响应的峰值：推子往上推多少，整体就压多少，
-        // EQ 的净提升不会超过用户的前级设置——提升不再削波。
+        // Deduct combined peak response from preamp: net EQ boost never exceeds the
+        // user's preamp setting, preventing clipping.
         let headroom = if enabled {
             combined_headroom_db(&tgts, rate_f)
         } else {
@@ -162,10 +166,10 @@ impl Equalizer {
         } else {
             1.0
         };
-        // 旁路 → 激活也走同一渐变：系数从恒等起步推到目标约 5 ms——
-        // 直接落目标的话，非零系数配零状态首样本就有 (b0−1)·x 的台阶。
+        // Bypass -> active uses the same ~5ms ramp from identity so non-zero
+        // coefficients with zeroed state don't produce a (b0-1)*x step on sample 0.
         self.active = true;
-        // 已激活：全部段朝目标渐变（含正在关掉的段——目标恒等）。
+        // Already active: ramp all bands toward targets (including bands turning off -> identity).
         let ramp = (rate / RAMP_DIVISOR).max(64);
         self.ramp_left = ramp;
         self.deactivating = cfg.is_flat();
@@ -183,8 +187,8 @@ impl Equalizer {
         }
     }
 
-    /// 渐变推进一帧；收尾时系数落目标、直通段撤 `on`、按 `deactivating`
-    /// 关旁路（关闭 EQ 是淡出到直通，不是瞬时断）。
+    /// Advance ramp by one frame; snap to target at end, clear `on` for identity
+    /// bands, and enter bypass if `deactivating`.
     fn advance(&mut self) {
         self.ramp_left -= 1;
         if self.ramp_left > 0 {
@@ -211,7 +215,8 @@ impl Equalizer {
         }
     }
 
-    /// 原地处理交错样本（旁路时立即返回；超过 `MAX_CHANNELS` 的声道不动）。
+    /// Process interleaved samples in place (returns immediately when bypassed;
+    /// channels >= `MAX_CHANNELS` are left untouched).
     pub fn process(&mut self, data: &mut [f32], channels: usize) {
         if !self.active || channels == 0 {
             return;
@@ -219,7 +224,8 @@ impl Equalizer {
         let nch = channels.min(MAX_CHANNELS);
         let frames = data.len() / channels;
         if self.ramp_left == 0 {
-            // 稳态快路径：外层按段、内层按块，滤波器系数与 z1/z2 常驻寄存器，且跳过每样本 band.on 分支。
+            // Steady-state fast path: outer loop by band, inner loop by block, keeping
+            // coefficients and z1/z2 in registers and skipping per-sample `band.on`.
             let preamp = self.preamp;
             if preamp != 1.0 {
                 if nch == channels {
@@ -312,7 +318,7 @@ mod tests {
         }
     }
 
-    /// 交错正弦波（每声道同相）。
+    /// Interleaved sine wave (in-phase across channels).
     fn sine(freq: f32, rate: u32, secs: f32, channels: usize) -> Vec<f32> {
         let frames = (rate as f32 * secs) as usize;
         let mut data = Vec::with_capacity(frames * channels);
@@ -325,13 +331,13 @@ mod tests {
         data
     }
 
-    /// 丢弃前 `skip_frames` 帧（滤波器瞬态）后的 RMS。
+    /// RMS after discarding the first `skip_frames` (filter transient).
     fn rms(data: &[f32], channels: usize, skip_frames: usize) -> f32 {
         let tail = &data[skip_frames * channels..];
         (tail.iter().map(|x| x * x).sum::<f32>() / tail.len().max(1) as f32).sqrt()
     }
 
-    /// 全零配置 = 直通：输出逐样本等于输入。
+    /// All-zero config = passthrough: output equals input sample-for-sample.
     #[test]
     fn eq_flat_is_identity() {
         let input = sine(1000.0, 48_000, 0.1, 2);
@@ -340,16 +346,16 @@ mod tests {
         eq.configure(&cfg(true, 0.0, [0.0; 10]), 48_000);
         eq.process(&mut data, 2);
         assert_eq!(data, input);
-        // 未启用的配置也直通。
+        // Disabled config also passes through.
         let mut eq = Equalizer::new();
         eq.configure(&cfg(false, 6.0, [3.0; 10]), 48_000);
         eq.process(&mut data, 2);
         assert_eq!(data, input);
     }
 
-    /// 仅 1 kHz 段 +6 dB：1 kHz 相对 100 Hz 的增益差 ≈ ×1.995。合成
-    /// 响应的削波 headroom 会把绝对电平压回前级以内，所以按两频点的
-    /// 相对比验证；顺带断言绝对电平不超输入（不削波）。
+    /// Only 1 kHz band +6 dB: relative gain 1 kHz vs 100 Hz ≈ ×1.995.
+    /// Headroom backs off absolute level, so verify by relative ratio and assert
+    /// absolute level does not exceed input (no clipping).
     #[test]
     fn eq_boost_at_center_frequency() {
         let mut bands = [0.0; 10];
@@ -369,15 +375,15 @@ mod tests {
         let ratio = at_1k / at_100;
         assert!(
             (ratio - 1.995).abs() / 1.995 < 0.05,
-            "1k/100Hz 相对增益 {ratio}（期望 ≈1.995）"
+            "1k/100Hz relative gain {ratio} (expected ~1.995)"
         );
         assert!(
             at_1k <= 1.05 && at_100 <= 1.05,
-            "绝对电平应被 headroom 压回：1k {at_1k} / 100 {at_100}"
+            "absolute level should be held down by headroom: 1k {at_1k} / 100 {at_100}"
         );
     }
 
-    /// 1 kHz 段 −6 dB：RMS ≈ ×0.501。
+    /// 1 kHz band -6 dB: RMS ≈ ×0.501.
     #[test]
     fn eq_cut_reduces_level() {
         let mut bands = [0.0; 10];
@@ -392,18 +398,18 @@ mod tests {
         let ratio = rms(&data, 2, skip) / rms(&input, 2, skip);
         assert!(
             (ratio - 0.501).abs() / 0.501 < 0.03,
-            "RMS 比 {ratio}（期望 ≈0.501）"
+            "RMS ratio {ratio} (expected ~0.501)"
         );
     }
 
-    /// 32 kHz 采样率：16 kHz 段（≥0.45·rate）直接跳过，处理白噪声
-    /// 不产生 NaN / Inf / 削波级输出。
+    /// 32 kHz sample rate: 16 kHz band (>=0.45*rate) is skipped; white noise
+    /// produces no NaN / Inf / clipping output.
     #[test]
     fn eq_skips_bands_near_nyquist() {
         let mut bands = [0.0; 10];
         bands[9] = 12.0; // 16 kHz
         let rate = 32_000;
-        // 简单确定性噪声（LCG）。
+        // Simple deterministic noise (LCG).
         let mut seed = 0x1234_5678u32;
         let mut data: Vec<f32> = (0..rate as usize * 2)
             .map(|_| {
@@ -415,11 +421,11 @@ mod tests {
         eq.configure(&cfg(true, 0.0, bands), rate);
         eq.process(&mut data, 2);
         let peak = data.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-        assert!(peak.is_finite() && peak < 4.0, "峰值 {peak}");
+        assert!(peak.is_finite() && peak < 4.0, "peak {peak}");
         assert!(data.iter().all(|x| x.is_finite()));
     }
 
-    /// 各段为 0、preamp −6 dB：输出 ≈ 输入 × 0.501。
+    /// Flat bands with preamp -6 dB: output ≈ input × 0.501.
     #[test]
     fn eq_preamp_scales() {
         let input = sine(1000.0, 48_000, 0.1, 2);
@@ -428,17 +434,17 @@ mod tests {
         eq.configure(&cfg(true, -6.0, [0.0; 10]), 48_000);
         eq.process(&mut data, 2);
         let want = 10f32.powf(-6.0 / 20.0);
-        // 跳过前 ~10ms（前级也在渐变区里，走完了才到目标值）。
+        // Skip first ~10ms (preamp also ramps before reaching target).
         for (i, (got, src)) in data.iter().zip(input.iter()).enumerate().skip(960) {
             assert!(
                 (got - src * want).abs() < 1e-6,
-                "样本 {i}: {got} != {} * {want}",
+                "sample {i}: {got} != {} * {want}",
                 src
             );
         }
     }
 
-    /// 声道独立：左声道正弦、右声道全 0 → 右声道输出仍全 0。
+    /// Channel independence: left sine, right 0 -> right output remains 0.
     #[test]
     fn eq_channels_are_independent() {
         let rate = 48_000;
@@ -455,17 +461,16 @@ mod tests {
         eq.process(&mut data, 2);
         assert!(
             data.iter().skip(1).step_by(2).all(|x| *x == 0.0),
-            "右声道应仍为 0"
+            "right channel should remain 0"
         );
         assert!(
             data.iter().step_by(2).skip(960).any(|x| x.abs() > 0.3),
-            "左声道应有 +6dB 提升"
+            "left channel should have +6dB boost"
         );
     }
 
-    /// 改参数不清零滤波器状态、系数渐变：1 kHz 正弦中途把 31 Hz 段
-    /// 推满 +12 dB，相邻样本不出现爆音级跳变（系数突变会让输出瞬时
-    /// 放大数倍）。
+    /// Reconfiguring preserves filter state and ramps coefficients: boosting 31 Hz
+    /// to +12 dB mid-1 kHz sine produces no click-level sample jump.
     #[test]
     fn eq_reconfigure_does_not_click() {
         let rate = 48_000;
@@ -480,15 +485,15 @@ mod tests {
         bands[0] = 12.0;
         eq.configure(&cfg(true, 0.0, bands), rate);
         eq.process(&mut data[half..], 2);
-        // 0.25 幅 1 kHz 的正常相邻样本差 ≈0.033；留六倍余量。
+        // Normal adjacent-sample delta for 0.25-amp 1 kHz sine is ~0.033; allow 6x margin.
         let max_step = data
             .windows(2)
             .fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
-        assert!(max_step < 0.2, "改配置后样本跳变 {max_step}");
+        assert!(max_step < 0.2, "sample jump after reconfigure: {max_step}");
     }
 
-    /// 关闭 EQ：渐变到直通后旁路——输出回到与输入逐样本一致
-    /// （恒等系数下残存状态两帧内归零，不留滤波痕迹）。
+    /// Disabling EQ ramps to identity then bypasses: output matches input
+    /// sample-for-sample (residual state decays to zero within two frames).
     #[test]
     fn eq_disable_returns_to_bypass() {
         let rate = 48_000;
@@ -498,14 +503,18 @@ mod tests {
         let mut bands = [0.0; 10];
         bands[2] = 8.0;
         eq.configure(&cfg(true, 0.0, bands), rate);
-        eq.process(&mut data[..960], 2); // 10ms：激活渐变走完
+        eq.process(&mut data[..960], 2); // 10ms: activation ramp completes
         eq.configure(&cfg(false, 0.0, bands), rate);
         eq.process(&mut data[960..], 2);
-        assert_eq!(&data[4800..], &input[4800..], "关 EQ 后应逐样本直通");
+        assert_eq!(
+            &data[4800..],
+            &input[4800..],
+            "should pass through after disabling EQ"
+        );
     }
 
-    /// 推满提升也不削波：+12 dB 段推近满幅的 31 Hz 正弦，峰值仍
-    /// ≤ 输入峰值（headroom 前级把净提升压回 0 dB 内）。
+    /// Max boost doesn't clip: +12 dB band on near-full-scale 31 Hz sine stays
+    /// <= input peak (headroom preamp keeps net boost within 0 dB).
     #[test]
     fn eq_headroom_prevents_clip() {
         let rate = 48_000;
@@ -520,7 +529,7 @@ mod tests {
         let out_peak = data[4800 * 2..].iter().fold(0.0f32, |m, x| m.max(x.abs()));
         assert!(
             out_peak <= in_peak * 1.05,
-            "输出峰值 {out_peak} 应 ≤ 输入 {in_peak}"
+            "output peak {out_peak} should be <= input {in_peak}"
         );
     }
 }

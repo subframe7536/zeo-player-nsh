@@ -1,11 +1,11 @@
-//! 标签写回：先把原文件复制到同目录的临时文件 `.<文件名>.zeo-tmp`，在副本上
-//! 用 lofty 改标签，成功后 `rename` 原子覆盖原文件；任何一步失败都删掉
-//! 临时文件、原文件不动。
+//! Tag write-back: copy the original file to a same-dir temp file `.<filename>.zeo-tmp`,
+//! edit tags on the copy with lofty, and atomically overwrite the original via `rename` on success;
+//! if any step fails, delete the temp file and leave the original untouched.
 //!
-//! 标签的选择与字段映射与 music-tag-native 一致：写主标签
-//! （`primary_tag_type()`），没有主标签时先写读取用的那张（非 ID3v1，
-//! 它存不下才落到新建的主标签——新标签先复制原标签的条目与图片）；
-//! ID3v1 只同步、不直接接收写入。
+//! Tag selection and field mapping match music-tag-native: write to the primary tag
+//! (`primary_tag_type()`); if absent, try the tag used for reading first (non-ID3v1),
+//! falling back to a newly created primary tag seeded from the existing tag's items and pictures;
+//! ID3v1 is only synced and never receives direct writes.
 
 mod apply;
 mod atomic;
@@ -31,7 +31,7 @@ use std::path::Path;
 
 use lofty::tag::ItemKey;
 
-/// 可编辑的标签字段（「编辑元数据」对话框的每个输入对应一个）。
+/// Editable tag fields (one per input in the "Edit Metadata" dialog).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TagField {
     Title,
@@ -59,7 +59,7 @@ pub enum TagField {
 }
 
 impl TagField {
-    /// 全部字段（[`read_fields`] 返回的键集合）。
+    /// All fields (key set returned by [`read_fields`]).
     pub const ALL: [TagField; 22] = [
         TagField::Title,
         TagField::Artist,
@@ -85,46 +85,46 @@ impl TagField {
         TagField::AlbumPeak,
     ];
 
-    /// 稳定的字段标识（标签历史快照等持久化用；别拿 `label` 存，它是给人看的）。
+    /// Stable field ID (for persisting tag history snapshots; never persist `label`, which is for display).
     pub fn id(self) -> String {
         format!("{self:?}")
     }
 
-    /// [`TagField::id`] 的逆；认不得的（版本间删了字段）为 `None`。
+    /// Inverse of [`TagField::id`]; returns `None` if unknown (e.g. a field removed between versions).
     pub fn from_id(id: &str) -> Option<TagField> {
         TagField::ALL.into_iter().find(|f| f.id() == id)
     }
 
-    /// 界面与报错里的中文字段名。
+    /// Field name used in error messages.
     pub fn label(self) -> &'static str {
         match self {
-            TagField::Title => "标题",
-            TagField::Artist => "艺术家",
-            TagField::Album => "专辑",
-            TagField::AlbumArtist => "专辑艺术家",
-            TagField::Genre => "流派",
-            TagField::Year => "年份",
-            TagField::Track => "音轨号",
-            TagField::TrackTotal => "音轨总数",
-            TagField::Disc => "碟号",
-            TagField::DiscTotal => "碟总数",
-            TagField::Composer => "作曲",
-            TagField::Comment => "注释",
-            TagField::Lyrics => "歌词",
-            TagField::Conductor => "指挥",
-            TagField::Lyricist => "作词",
-            TagField::Publisher => "发行商",
-            TagField::Copyright => "版权",
-            TagField::Rating => "评分",
-            TagField::TrackGain => "音轨增益",
-            TagField::TrackPeak => "音轨峰值",
-            TagField::AlbumGain => "专辑增益",
-            TagField::AlbumPeak => "专辑峰值",
+            TagField::Title => "Title",
+            TagField::Artist => "Artist",
+            TagField::Album => "Album",
+            TagField::AlbumArtist => "Album Artist",
+            TagField::Genre => "Genre",
+            TagField::Year => "Year",
+            TagField::Track => "Track Number",
+            TagField::TrackTotal => "Total Tracks",
+            TagField::Disc => "Disc Number",
+            TagField::DiscTotal => "Total Discs",
+            TagField::Composer => "Composer",
+            TagField::Comment => "Comment",
+            TagField::Lyrics => "Lyrics",
+            TagField::Conductor => "Conductor",
+            TagField::Lyricist => "Lyricist",
+            TagField::Publisher => "Publisher",
+            TagField::Copyright => "Copyright",
+            TagField::Rating => "Rating",
+            TagField::TrackGain => "Track Gain",
+            TagField::TrackPeak => "Track Peak",
+            TagField::AlbumGain => "Album Gain",
+            TagField::AlbumPeak => "Album Peak",
         }
     }
 
-    /// 直接写文本的 `ItemKey`（Artist / AlbumArtist / Year 走特殊路径，
-    /// 这里给 `Clear` 删除主键用）。
+    /// `ItemKey` for direct text writes (Artist / AlbumArtist / Year take special paths;
+    /// used here by `Clear` to remove the primary key).
     fn key(self) -> ItemKey {
         match self {
             TagField::Title => ItemKey::TrackTitle,
@@ -153,48 +153,50 @@ impl TagField {
     }
 }
 
-/// 一个字段的改动。
+/// Edit to a single field.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Edit {
-    /// 不动（单编辑对话框不产生；批量编辑「保持原值」的占位用它）。
+    /// Leave untouched (never produced by single-edit dialog; placeholder for "Keep" in batch edit).
     Keep,
-    /// 设成新值；空白串与 `Clear` 等价。
+    /// Set to a new value; whitespace-only is equivalent to `Clear`.
     Set(String),
-    /// 删掉该字段。
+    /// Remove this field.
     Clear,
-    /// 尽力把该字段现有的乱码文本自动转回正常文本（`export::fix_mojibake`；批量
-    /// 「乱码修复」用，只支持歌词与注释——它们的完整文本只在文件里，视图里是截断
-    /// 预览）。写之前由 [`resolve_redecode`] 读文件换成具体的 `Set`（修不了就是 `Keep`）。
+    /// Best-effort automatic mojibake repair (`export::fix_mojibake`; used by batch "Fix Mojibake",
+    /// supporting only Lyrics and Comment whose full text lives only in the file while the table
+    /// shows a truncated preview). Resolved to a concrete `Set` (or `Keep` if unfixable) by
+    /// [`resolve_redecode`] before writing.
     Redecode,
 }
 
-/// 封面的改动（`TagEdits::cover` 为 `None` 即不动）。
+/// Cover edit (`TagEdits::cover == None` means leave untouched).
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoverEdit {
-    /// 换成新的封面（原始字节 + MIME 类型）；会替换掉文件里的全部内嵌图片——
-    /// 界面只把第一张当封面，留着旧的多类型图片换完还显示旧图。
+    /// Replace with a new cover (raw bytes + MIME type); replaces all embedded pictures in the
+    /// file — the UI only shows the first picture as cover, so leaving old picture types behind
+    /// would still display the old image.
     Replace { data: Vec<u8>, mime: String },
-    /// 删掉全部内嵌图片。
+    /// Remove all embedded pictures.
     Remove,
 }
 
-/// 一次写回的改动集合；批量编辑（plan 012）对每首复用同一结构。
+/// Collection of edits for a write-back; batch edit (plan 012) reuses the same struct per track.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TagEdits {
     pub fields: Vec<(TagField, Edit)>,
-    /// 内嵌封面的改动（`None` 不动）。
+    /// Embedded cover edit (`None` = leave untouched).
     pub cover: Option<CoverEdit>,
-    /// 同名图片侧车文件的改动（`None` 不动；它不是标签，是旁边的
-    /// 图片文件，跟标签分开写——`.lrc` 同款）。`Replace` 的 `mime`
-    /// 决定后缀，bmp / gif 转码成 PNG 再写。
+    /// Same-name image sidecar edit (`None` = leave untouched; not a tag, a sibling image file
+    /// written separately from tags, like `.lrc`). `Replace`'s `mime` determines extension;
+    /// bmp / gif are transcoded to PNG before writing.
     pub cover_file: Option<CoverEdit>,
-    /// 同名 `.lrc` 侧车歌词文件的改动（`None` 不动；`.lrc` 不是标签，
-    /// 是旁边的文本文件，跟标签分开写）。
+    /// Same-name `.lrc` sidecar lyrics edit (`None` = leave untouched; not a tag, a sibling text
+    /// file written separately from tags).
     pub lrc: Option<Edit>,
 }
 
 impl TagEdits {
-    /// 有没有要动音频文件的部分（没有就只写侧车，不复制原文件）。
+    /// Whether any part of the audio file itself will be modified (if false, only sidecars are written without copying the audio).
     fn has_tag_changes(&self) -> bool {
         self.fields.iter().any(|(_, e)| *e != Edit::Keep) || self.cover.is_some()
     }
@@ -203,13 +205,13 @@ impl TagEdits {
         self.fields.iter().any(|(_, e)| matches!(e, Edit::Redecode))
     }
 
-    /// 没有任何改动（批量编辑逐条跳过空改动用）。
+    /// No edits at all (used by batch edit to skip no-op tracks).
     pub fn is_empty(&self) -> bool {
         !self.has_tag_changes() && self.cover_file.is_none() && self.lrc.is_none()
     }
 
-    /// 过滤出 CUE 分轨曲目支持的改动（跳过只读字段与 `.lrc` 侧车歌词，
-    /// 保留可写字段并将封面改动落到同名外部侧车图片；用于混合批量保存）。
+    /// Filter out edits supported by CUE split tracks (skips read-only fields and `.lrc` sidecars,
+    /// keeps writable fields, and routes cover edits to the same-name external sidecar image; used for mixed batch save).
     pub fn filter_for_cue(&self) -> TagEdits {
         let fields = self
             .fields
@@ -226,9 +228,10 @@ impl TagEdits {
     }
 }
 
-/// 把 `edits` 里的 [`Edit::Redecode`] 换成具体改动：读文件里该字段的完整当前值，
-/// 修得动就 `Set(修好的)`，修不动（没乱码 / 不是该编码）换成 `Keep`——这样没有
-/// 乱码的文件整个 `edits` 变空，调用方可以跳过写盘。没有 `Redecode` 时不读文件。
+/// Resolve [`Edit::Redecode`] entries in `edits` into concrete edits: reads the field's full
+/// current value from the file, turning fixable values into `Set(fixed)` and unfixable ones
+/// (not mojibake / unsupported encoding) into `Keep` — so files without mojibake end up with
+/// empty `edits` and the caller can skip writing. Does not read the file if no `Redecode` is present.
 pub fn resolve_redecode(path: &Path, edits: &mut TagEdits) -> Result<(), String> {
     if !edits.has_redecode() {
         return Ok(());
@@ -245,8 +248,8 @@ pub fn resolve_redecode(path: &Path, edits: &mut TagEdits) -> Result<(), String>
     Ok(())
 }
 
-/// 用户选的封面图片 → MIME 类型：先看扩展名，不认得的按文件头猜。
-/// 认不出来的返回 `None`（调用方拒绝这张图片）。
+/// User-selected cover image -> MIME type: check extension first, then sniff magic bytes.
+/// Returns `None` if unrecognized (caller rejects the image).
 pub fn cover_mime(path: &Path) -> Option<String> {
     let by_ext = match path
         .extension()

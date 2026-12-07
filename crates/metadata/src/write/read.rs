@@ -7,27 +7,27 @@ use lofty::config::ParseOptions;
 use lofty::file::{TaggedFile, TaggedFileExt};
 use lofty::tag::{Accessor, ItemKey, Tag, TagType};
 
-/// 读出当前标签值作为「编辑元数据」的初值：缺失字段为空串；读取的标签
-/// 与读取顺序与 `read_meta` 一致（主标签 → 第一个非 ID3v1 → ID3v1）。
+/// Read current tag values as initial values for "Edit Metadata": missing fields are empty strings;
+/// tag selection and read order match `read_meta` (primary -> first non-ID3v1 -> ID3v1).
 pub fn read_fields(path: &Path) -> Result<HashMap<TagField, String>, String> {
     read_row(path).map(|(fields, _)| fields)
 }
 
-/// 同 [`read_fields`]，连同读取来源的标签类型显示名（元数据视图的技术
-/// 参数卡片用；文件里没有标签时为 `None`）。两者共享同一次 lofty 读取。
+/// Same as [`read_fields`], plus the display name of the source tag type (for the metadata view's
+/// technical specs card; `None` if the file has no tags). Shares a single lofty read.
 pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'static str>), String> {
     if crate::cue::is_virtual(path) {
         return cue_row(path);
     }
     let tagged = open_probe(path)
-        .map_err(|e| format!("无法打开文件: {e}"))?
+        .map_err(|e| format!("Failed to open file: {e}"))?
         .options(
             ParseOptions::new()
                 .read_properties(false)
                 .read_cover_art(false),
         )
         .read()
-        .map_err(|e| format!("读取标签失败: {e}"))?;
+        .map_err(|e| format!("Failed to read tags: {e}"))?;
     let mut values: HashMap<TagField, String> =
         TagField::ALL.iter().map(|f| (*f, String::new())).collect();
     let tag_type = read_tag_type(&tagged).map(tag_type_display);
@@ -86,7 +86,7 @@ pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'stat
     );
     put(TagField::Conductor, first(tag, ItemKey::Conductor));
     put(TagField::Lyricist, first(tag, ItemKey::Lyricist));
-    // Label 是 Publisher 的别名键（同一帧）：Publisher 缺失时拿它顶。
+    // Label is an alias key for Publisher (same frame): use it if Publisher is absent.
     put(
         TagField::Publisher,
         first(tag, ItemKey::Publisher).or_else(|| first(tag, ItemKey::Label)),
@@ -96,8 +96,8 @@ pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'stat
         TagField::Rating,
         tag.ratings().next().map(|p| (p.rating() as u8).to_string()),
     );
-    // ReplayGain 读回规范形态（增益两位小数不带单位、峰值六位小数），
-    // 与写入侧一致；解析不了就当没有。
+    // Read ReplayGain back in canonical form (gain 2 decimals without unit, peak 6 decimals),
+    // matching the write side; treat unparseable values as absent.
     put(
         TagField::TrackGain,
         first(tag, ItemKey::ReplayGainTrackGain)
@@ -125,7 +125,7 @@ pub fn read_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'stat
     Ok((values, tag_type))
 }
 
-/// 标签类型的显示名（[`read_row`] 的第二项）。
+/// Display name of tag type (second item of [`read_row`]).
 fn tag_type_display(tag_type: TagType) -> &'static str {
     match tag_type {
         TagType::Ape => "APE",
@@ -135,13 +135,13 @@ fn tag_type_display(tag_type: TagType) -> &'static str {
         TagType::VorbisComments => "Vorbis Comments",
         TagType::RiffInfo => "RIFF INFO",
         TagType::AiffText => "AIFF Text",
-        // TagType 是 non_exhaustive：上游新增的类型给个兜底名。
-        _ => "其他",
+        // TagType is non_exhaustive: fallback name for future upstream variants.
+        _ => "Other",
     }
 }
 
-/// 读取来源的标签类型：主标签 → 第一个非 ID3v1 → ID3v1（ID3v1 字段短、
-/// 存不下图片，排在最后）。
+/// Source tag type for reading: primary -> first non-ID3v1 -> ID3v1 (ID3v1 has short fields and
+/// cannot store pictures, so it comes last).
 pub(crate) fn read_tag_type(tagged: &TaggedFile) -> Option<TagType> {
     let primary = tagged.primary_tag_type();
     let tags = tagged.tags();
@@ -152,12 +152,12 @@ pub(crate) fn read_tag_type(tagged: &TaggedFile) -> Option<TagType> {
         .map(Tag::tag_type)
 }
 
-/// 读取用的那张标签（`read_fields` / `seed_tag` 的来源）。
+/// Tag used for reading (source for `read_fields` / `seed_tag`).
 pub(crate) fn read_tag(tagged: &TaggedFile) -> Option<&Tag> {
     read_tag_type(tagged).and_then(|tag_type| tagged.tag(tag_type))
 }
 
-/// CUE 虚拟曲目的字段：取自 CUE + 整轨文件合成的元数据（只读）。
+/// Fields for a CUE virtual track: derived from CUE + image audio file metadata (read-only).
 fn cue_row(path: &Path) -> Result<(HashMap<TagField, String>, Option<&'static str>), String> {
     let meta = crate::read_meta(path)?;
     let mut values: HashMap<TagField, String> =

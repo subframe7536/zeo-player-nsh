@@ -6,18 +6,17 @@ publish = false
 
 [dependencies]
 nsh-core.workspace = true
-# 窗口事件唤醒界面（`window::changed`）；NSH 已依赖 tokio，只加 sync。
+# Wake UI on window events (`window::changed`); NSH already depends on tokio, so only add sync.
 tokio = { version = "1", default-features = false, features = ["sync"] }
 zeo-types.workspace = true
-zeo-icons.workspace = true
 
-# Windows：子类化窗口拦截 WM_CLOSE、接管标题栏的非客户区（应用自己画窗口按钮）、
-# 关窗后结束进程、托盘时收缩工作集、全局媒体键钩子。
+# Windows: subclass window to intercept WM_CLOSE, handle titlebar non-client area (custom window buttons),
+# terminate process on close, trim working set on tray hide, and global media key hook.
 [target.'cfg(target_os = "windows")'.dependencies]
-# 媒体键钩子直接切歌、SMTC 缩略图挂主窗口（`set_hwnd`）。
+# Media key hook switches tracks directly; SMTC thumbnail attaches to main window (`set_hwnd`).
 zeo-engine.workspace = true
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
-# macOS：托盘操作与测量脚本的模拟关闭在主线程上调度。
+# macOS: tray actions and simulated close for benchmark scripts are dispatched on the main thread.
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"

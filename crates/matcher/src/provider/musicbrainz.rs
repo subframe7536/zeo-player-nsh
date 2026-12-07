@@ -1,7 +1,7 @@
-//! MusicBrainz + Cover Art Archive 数据源适配（适合欧美 / 日音 / 古典曲库）。
+//! MusicBrainz + Cover Art Archive provider (best for Western / Japanese / classical libraries).
 //!
-//! 遵循 MusicBrainz API 规范：设置带项目信息的 `User-Agent`，并在进程内维持
-//! 至少 1.1 秒的请求间隔（1 req/s 礼貌限流）。
+//! Follows MusicBrainz API guidelines: sets a project-identifying `User-Agent` and
+//! enforces at least a 1.1s interval between requests (polite 1 req/s rate limit).
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -55,23 +55,23 @@ impl MetadataProvider for MusicBrainzProvider {
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
             .call()
-            .map_err(|e| format!("MusicBrainz 搜索失败: {e}"))?;
+            .map_err(|e| format!("MusicBrainz search failed: {e}"))?;
         let text = resp
             .body_mut()
             .read_to_string()
-            .map_err(|e| format!("读取 MusicBrainz 响应失败: {e}"))?;
+            .map_err(|e| format!("Failed to read MusicBrainz response: {e}"))?;
         parse_search_response(&text)
     }
 
     fn fetch_lyric(&self, _candidate: &MatchCandidate) -> Result<Option<String>, String> {
-        // MusicBrainz 不提供歌词服务。
+        // MusicBrainz does not provide lyrics.
         Ok(None)
     }
 }
 
 pub(crate) fn parse_search_response(body: &str) -> Result<Vec<MatchCandidate>, String> {
     let v: Value =
-        serde_json::from_str(body).map_err(|e| format!("解析 MusicBrainz JSON 失败: {e}"))?;
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse MusicBrainz JSON: {e}"))?;
     let Some(list) = v.get("recordings").and_then(Value::as_array) else {
         return Ok(Vec::new());
     };

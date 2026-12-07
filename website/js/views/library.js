@@ -1,6 +1,6 @@
 /**
- * 「音乐库」视图：参照 crates/ui-views/src/lib.rs 与 crates/ui-components/src/tracks.rs。
- * 粘滞页头 + 固定列头 + 序号格悬停播控 + 音质徽章。
+ * "Library" view: sticky header + fixed column headers + hover play controls on
+ * index cell + quality badges.
  */
 
 import { formatBytes, formatTime, formatTotalDuration } from "../data.js";

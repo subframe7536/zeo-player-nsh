@@ -1,4 +1,4 @@
-//! 图标集：`Icon` 枚举与各图标的 SVG 内容（Lucide）。`render` 负责上色、缓存与出图。
+//! Icon set: `Icon` enum and SVG bodies (Lucide). `render` handles tinting, caching, and image output.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
@@ -7,7 +7,7 @@ pub enum Icon {
     Mute,
     Home,
     Folder,
-    /// 展开态的文件夹（目录树里已打开的节点）。
+    /// Expanded folder (open node in the directory tree).
     FolderOpen,
     Mic,
     Disc,
@@ -40,37 +40,37 @@ pub enum Icon {
     Trash,
     Edit,
     Heart,
-    /// 实心的心形（已喜欢）。
+    /// Filled heart (liked).
     HeartFilled,
     Sun,
     Moon,
     Monitor,
     Check,
-    /// 关于页的「i」圆标。
+    /// Info circle icon ("i") on the About page.
     Info,
     Keyboard,
-    /// 暂停（曲目行序号格悬停时替换波形）。
+    /// Pause (replaces the waveform when hovering a track row's index cell).
     Pause,
-    /// 定位到当前播放（音乐库右下角浮钮）。
+    /// Locate currently playing track (floating button at bottom-right of library).
     Locate,
-    /// 标签历史（时钟回拨）。
+    /// Tag history (clock rewind).
     History,
-    /// 列显示设置（三栏）。
+    /// Column visibility settings (three columns).
     Columns,
-    /// 乱码修复（拼写检查）。
+    /// Garbled text repair (spell check).
     SpellCheck,
-    /// 按模板重命名（文件 + 笔）。
+    /// Rename by template (file + pen).
     FileRename,
-    /// 重置 / 撤销（逆时针箭头）。
+    /// Reset / undo (counter-clockwise arrow).
     RotateCcw,
-    /// 格式转换（左右双向箭头）。
+    /// Format conversion (bidirectional left-right arrows).
     Convert,
 }
 
 impl Icon {
-    /// 图标的 SVG 内容。基础图标取自 Lucide（lucide-static 1.66.0，ISC
-    /// 许可，<https://lucide.dev>），按原样使用：24 格、描边 2、圆头圆角。
-    /// 括号里是 Lucide 的图标名。
+    /// SVG body of the icon. Base icons are from Lucide (lucide-static 1.66.0, ISC
+    /// license, <https://lucide.dev>), used verbatim: 24x24 grid, stroke 2, round caps/joins.
+    /// Comments indicate the Lucide icon name.
     pub(crate) fn body(self) -> &'static str {
         match self {
             // play
@@ -201,7 +201,7 @@ impl Icon {
             Icon::Edit => {
                 r#"<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>"#
             }
-            // heart（实心版同一路径加填充）
+            // heart (filled variant uses the same path with fill)
             Icon::Heart => {
                 r#"<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>"#
             }
@@ -240,7 +240,7 @@ impl Icon {
             Icon::SpellCheck => {
                 r#"<path d="m6 16 6-12 6 12"/><path d="M8 12h8"/><path d="M4 21c1.1 0 1.1-1 2.3-1s1.1 1 2.3 1c1.1 0 1.1-1 2.3-1 1.1 0 1.1 1 2.3 1 1.1 0 1.1-1 2.3-1 1.1 0 1.1 1 2.3 1"/>"#
             }
-            // text-cursor-input（重命名）
+            // text-cursor-input (rename)
             Icon::FileRename => {
                 r#"<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>"#
             }

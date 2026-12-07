@@ -1,6 +1,7 @@
-// 启动参数（测试的隔离数据目录、静音）：入口第一个导入它——ES 模块按导入顺序
-// 求值，界面状态模块（`src/store`）导入时就会读曲库与播放器，必须在这之后。
-// 正式运行时 `host.params` 为空，什么都不做。
+// Startup parameters (isolated data dir for tests, mute): must be imported first
+// at entry — ES modules evaluate in import order, and `src/store` reads the
+// library and player on import, so it must come after this.
+// No-op in production runs when `host.params` is empty.
 import { host } from "nsh";
 import { Boot } from "zeo-native";
 

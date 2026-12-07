@@ -1,7 +1,7 @@
 /**
- * 底部浮动播放条：参照 crates/ui-frame/src/bar.rs。
- * 最大宽 880px，高 76px，圆角 16px，支持封面悬停展开全屏、进度拖拽、音量调节、
- * 循环模式切换、喜欢与播放队列弹层。
+ * Bottom floating player bar: max width 880px, height 76px, radius 16px;
+ * supports cover hover to open full-screen, progress drag, volume control,
+ * loop mode toggle, favorite, and play queue popover.
  */
 
 import { formatTime } from "../data.js";
@@ -154,7 +154,7 @@ export function renderPlayerBar() {
   `;
 }
 
-/** 仅更新进度数字与进度条位置，避免播放 tick 时重建整个播放条 DOM */
+/** Update only progress numbers and bar position to avoid rebuilding the player bar on playback ticks */
 export function patchPlayerBarTime(rootEl) {
   const track = getTrack();
   if (!track) return;
@@ -164,7 +164,7 @@ export function patchPlayerBarTime(rootEl) {
   patchSlider(rootEl.querySelector('[data-slider="progress"]'), frac);
 }
 
-/** 音量变化只 patch 滑条与静音图标，拖动中的滑条节点保持不变 */
+/** On volume change, patch only the slider and mute icon; keep an actively dragged slider intact */
 export function patchPlayerBarVolume(rootEl) {
   patchSlider(rootEl.querySelector('[data-slider="volume"]'), volumeFrac());
   const muteBtn = rootEl.querySelector('[data-bar-action="mute"]');
@@ -195,7 +195,7 @@ export function bindPlayerBarEvents(rootEl) {
     }
   });
 
-  // 进度条与音量条指针拖拽
+  // Progress and volume bar pointer drag
   rootEl.addEventListener("pointerdown", (e) => {
     const slider = e.target.closest("[data-slider]");
     if (!slider) return;

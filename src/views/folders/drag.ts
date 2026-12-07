@@ -1,44 +1,44 @@
-// 应用内拖动（原 ui-view-folders 的 drag.rs）：曲目行与树行可以拖到某个树行上，把
-// 文件 / 文件夹真正移动过去。拖过 `DRAG_SLOP` 才接管手势（更小的位移仍是点击）；
-// 拖动中按指针位置命中树行，合法的目标高亮；落下后移动并提示。
+// In-app drag and drop (formerly ui-view-folders's drag.rs): track rows and tree rows can be dragged onto
+// a tree row to move the file/folder on disk. Gesture takes over after `DRAG_SLOP` (smaller moves remain clicks);
+// highlights valid target rows on hover and moves on drop.
 import { signal, untracked, type ListRef } from "nsh";
 import { Folders } from "zeo-native";
 import { moveInto, treeRows } from "../../store";
 
-/** 拖过这段距离（pt）才接管手势。 */
+/** Drag distance threshold (pt) before taking over the gesture. */
 export const DRAG_SLOP = 6;
-/** 目录树行高（与侧栏 NavRow 统一为 34pt）、行距与每层缩进。 */
+/** Tree row height (matches sidebar NavRow at 34pt), row gap, and per-level indent. */
 export const TREE_ROW = 34;
 export const ROW_GAP = 2;
 export const INDENT = 14;
 
 export interface DragState {
-  /** 被拖的文件 / 文件夹的绝对路径。 */
+  /** Absolute paths of dragged files/folders. */
   sources: string[];
-  /** 拖的是文件夹。 */
+  /** Whether a folder is being dragged. */
   dir: boolean;
-  /** 拖动浮层上的名字。 */
+  /** Label shown on the drag ghost. */
   name: string;
 }
 
-/** `Some` 表示正在拖。 */
+/** Non-null while dragging. */
 export const dragActive = signal<DragState | null>(null);
-/** 命中且合法的目标树行路径（树行据此高亮）。 */
+/** Hovered valid target tree row path (used for row highlight). */
 export const dragOver = signal<string | null>(null);
-/** 指针位置（窗口坐标）：拖动浮层跟着它。 */
+/** Pointer position (window coordinates) followed by the drag ghost. */
 export const dragPointer = signal<{ x: number; y: number } | null>(null);
-/** 树列表的滚动偏移。 */
+/** Tree list scroll offset. */
 export const treeScroll = signal(0);
 
 let treeList: ListRef | null = null;
 let treeGeo: { x: number; y: number; w: number } | null = null;
 
-/** 侧栏树把自己的列表交过来（命中判定要量它）。 */
+/** Register the sidebar tree list ref (needed for hit-testing measurements). */
 export function setTreeList(ref: ListRef | null): void {
   treeList = ref;
 }
 
-/** 指针（窗口坐标）下的树行路径。 */
+/** Tree row path under the pointer (window coordinates). */
 function targetAt(x: number, y: number): string | null {
   if (!treeGeo || x < treeGeo.x || x > treeGeo.x + treeGeo.w) return null;
   const index = Math.floor((y - treeGeo.y + untracked(treeScroll)) / (TREE_ROW + ROW_GAP));
@@ -46,7 +46,7 @@ function targetAt(x: number, y: number): string | null {
   return untracked(treeRows)[index]?.path ?? null;
 }
 
-/** 开始拖：量出树列表的位置，浮层停在指针处。 */
+/** Start drag: measure the tree list bounds and place the ghost at the pointer. */
 export function beginDrag(state: DragState, x: number, y: number): void {
   dragActive.set(state);
   dragOver.set(null);
@@ -57,7 +57,7 @@ export function beginDrag(state: DragState, x: number, y: number): void {
   });
 }
 
-/** 拖动中：浮层跟手，按指针位置重算命中的合法目标。 */
+/** During drag: move ghost with pointer and recompute valid drop target. */
 export function moveDrag(x: number, y: number): void {
   dragPointer.set({ x, y });
   const d = untracked(dragActive);
@@ -65,7 +65,7 @@ export function moveDrag(x: number, y: number): void {
   dragOver.set(d && target != null && d.sources.every((s) => Folders.dropOk(s, d.dir, target)) ? target : null);
 }
 
-/** 落下：按松手位置重算目标，命中就移动。 */
+/** Drop: recompute target at release position and move if valid. */
 export function finishDrag(x: number, y: number): void {
   moveDrag(x, y);
   const d = untracked(dragActive);
@@ -80,7 +80,7 @@ export function cancelDrag(): void {
   dragPointer.set(null);
 }
 
-/** 行上挂的拖动手势（`start` 在接管时给出这次拖的内容）。 */
+/** Drag gesture handlers attached to a row (`start` returns the drag payload on activation). */
 export function dragHandlers(start: () => DragState | null) {
   return {
     onMoveShouldSetResponder: (_e: unknown, g: { dx: number; dy: number }) => Math.hypot(g.dx, g.dy) > DRAG_SLOP,

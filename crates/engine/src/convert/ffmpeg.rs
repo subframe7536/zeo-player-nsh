@@ -1,5 +1,5 @@
-//! ffmpeg 命令行封装：定位可执行文件（设置里的覆盖路径 → PATH → 常见安装
-//! 位置）、读版本、跑转码进程（可取消）。
+//! ffmpeg CLI wrapper: locate binary (settings override -> PATH -> common install
+//! locations), probe version, and run cancellable transcode processes.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -8,13 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// 找到的 ffmpeg。
+/// Located ffmpeg binary info.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FfmpegInfo {
     pub path: PathBuf,
-    /// `ffmpeg -version` 第一行里的版本号（如 `7.1.1`）。
+    /// Version string from the first line of `ffmpeg -version` (e.g. `7.1.1`).
     pub version: String,
-    /// 来自设置里的覆盖路径（否则是自动检测）。
+    /// Whether this path came from the settings override (otherwise auto-detected).
     pub overridden: bool,
 }
 
@@ -23,8 +23,8 @@ const EXE: &str = "ffmpeg.exe";
 #[cfg(not(target_os = "windows"))]
 const EXE: &str = "ffmpeg";
 
-/// PATH 之外再找的常见位置：从 Finder / 开始菜单启动的应用拿不到 shell
-/// 里配的 PATH（Homebrew、winget、scoop、choco 都不在系统默认 PATH 里）。
+/// Common locations outside PATH: GUI apps launched from Finder / Start Menu
+/// don't inherit shell PATH (Homebrew, winget, scoop, choco aren't in default PATH).
 fn extra_dirs() -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     {
@@ -58,7 +58,7 @@ fn extra_dirs() -> Vec<PathBuf> {
     }
 }
 
-/// 在 PATH 与常见安装位置里找 ffmpeg。
+/// Search for ffmpeg in PATH and common install locations.
 pub fn find_in_path() -> Option<PathBuf> {
     let path_dirs = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
@@ -70,7 +70,7 @@ pub fn find_in_path() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// 不弹控制台窗口（Windows GUI 进程起子进程默认会闪一个黑框）。
+/// Suppress console window (Windows GUI processes flash a console box by default).
 pub(crate) fn command(program: &Path) -> Command {
     #[allow(unused_mut)]
     let mut cmd = Command::new(program);
@@ -83,26 +83,26 @@ pub(crate) fn command(program: &Path) -> Command {
     cmd
 }
 
-/// 跑 `-version` 取版本号；不是能跑的 ffmpeg 时报错。
+/// Run `-version` and extract the version string; errors if not a working ffmpeg.
 pub fn probe(path: &Path) -> Result<String, String> {
     let out = command(path)
         .arg("-version")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .map_err(|e| format!("无法运行 {}：{e}", path.display()))?;
+        .map_err(|e| format!("Failed to run {}: {e}", path.display()))?;
     let text = String::from_utf8_lossy(&out.stdout);
     let first = text.lines().next().unwrap_or_default();
     // `ffmpeg version 7.1.1 Copyright (c) …`
     let mut words = first.split_whitespace();
     match (words.next(), words.next(), words.next()) {
         (Some("ffmpeg"), Some("version"), Some(v)) if out.status.success() => Ok(v.to_owned()),
-        _ => Err(format!("{} 不是可用的 ffmpeg", path.display())),
+        _ => Err(format!("{} is not a valid ffmpeg binary", path.display())),
     }
 }
 
-/// 按设置（`override_path` 非空时只认它）定位 ffmpeg；结果按覆盖路径缓存，
-/// `refresh` 时重新检测（设置页「重新检测」、换了路径）。
+/// Locate ffmpeg per settings (uses `override_path` exclusively if non-empty);
+/// caches by override path and re-probes when `refresh` is true.
 pub fn locate(override_path: Option<&str>, refresh: bool) -> Result<FfmpegInfo, String> {
     type Cache = Mutex<Option<(Option<String>, Result<FfmpegInfo, String>)>>;
     static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -127,7 +127,7 @@ pub fn locate(override_path: Option<&str>, refresh: bool) -> Result<FfmpegInfo, 
                     overridden: true,
                 })
             } else {
-                Err(format!("设置的 ffmpeg 路径不存在：{p}"))
+                Err(format!("Configured ffmpeg path does not exist: {p}"))
             }
         }
         None => match find_in_path() {
@@ -136,14 +136,14 @@ pub fn locate(override_path: Option<&str>, refresh: bool) -> Result<FfmpegInfo, 
                 version,
                 overridden: false,
             }),
-            None => Err("没有找到 ffmpeg".to_owned()),
+            None => Err("ffmpeg not found".to_owned()),
         },
     };
     *cache.lock().unwrap() = Some((key, result.clone()));
     result
 }
 
-/// 在跑的 ffmpeg 进程：stderr 另起线程收（不收满了会卡住它）。
+/// Running ffmpeg process: drains stderr on a separate thread to avoid pipe deadlock.
 pub(crate) struct Running {
     child: Child,
     stderr: Option<std::thread::JoinHandle<String>>,
@@ -154,7 +154,9 @@ impl Running {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        let mut child = cmd.spawn().map_err(|e| format!("无法启动 ffmpeg：{e}"))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to launch ffmpeg: {e}"))?;
         let stderr = child.stderr.take().map(|mut err| {
             std::thread::spawn(move || {
                 let mut text = String::new();
@@ -165,18 +167,18 @@ impl Running {
         Ok(Self { child, stderr })
     }
 
-    /// 等它结束；`cancel` 置位时杀掉进程。非零退出码时带上 stderr 末尾几行。
+    /// Wait for completion; kills the process if `cancel` is set. Includes tail of stderr on non-zero exit.
     pub(crate) fn wait(mut self, cancel: &AtomicBool) -> Result<(), String> {
         let status = loop {
             if cancel.load(Ordering::Relaxed) {
                 let _ = self.child.kill();
                 let _ = self.child.wait();
-                return Err("已取消".to_owned());
+                return Err("Cancelled".to_owned());
             }
             match self.child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-                Err(e) => return Err(format!("等待 ffmpeg 失败：{e}")),
+                Err(e) => return Err(format!("Failed waiting for ffmpeg: {e}")),
             }
         };
         let log = self.stderr.take().and_then(|h| h.join().ok());
@@ -188,7 +190,7 @@ impl Running {
     }
 }
 
-/// ffmpeg stderr → 简短错误（最后两行非空行）。
+/// ffmpeg stderr -> short error (last two non-empty lines).
 fn error_text(log: &str) -> String {
     let lines: Vec<&str> = log
         .lines()
@@ -197,9 +199,9 @@ fn error_text(log: &str) -> String {
         .collect();
     let tail = lines[lines.len().saturating_sub(2)..].join(" / ");
     if tail.is_empty() {
-        "ffmpeg 转码失败".to_owned()
+        "ffmpeg transcode failed".to_owned()
     } else {
-        format!("ffmpeg：{tail}")
+        format!("ffmpeg: {tail}")
     }
 }
 
@@ -209,13 +211,13 @@ mod tests {
 
     #[test]
     fn error_text_keeps_last_lines() {
-        assert_eq!(error_text(""), "ffmpeg 转码失败");
-        assert_eq!(error_text("a\n\nb\nc\n"), "ffmpeg：b / c");
+        assert_eq!(error_text(""), "ffmpeg transcode failed");
+        assert_eq!(error_text("a\n\nb\nc\n"), "ffmpeg: b / c");
     }
 
     #[test]
     fn missing_override_is_an_error() {
         let err = locate(Some("/definitely/not/here/ffmpeg"), true).unwrap_err();
-        assert!(err.contains("不存在"), "{err}");
+        assert!(err.contains("does not exist"), "{err}");
     }
 }

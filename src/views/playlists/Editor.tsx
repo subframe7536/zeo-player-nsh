@@ -1,4 +1,4 @@
-// 新建 / 编辑歌单的弹窗与智能歌单的条件编辑器（原 ui-view-playlists 的 editor.rs）。
+// New/Edit Playlist dialog and smart playlist condition editor (formerly ui-view-playlists's editor.rs).
 import { computed, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Select as BaseSelect } from "nsh/base";
@@ -37,7 +37,7 @@ import { type Draft, editor, libraryVersion, saveDraft } from "../../store";
 
 const MUTED_14 = { fontSize: 14, lineHeight: 14 } as const;
 
-/** 新建 / 编辑歌单的弹窗（`editor` 有草稿时显示）。 */
+/** New/Edit Playlist dialog (shown when `editor` has a draft). */
 export function EditorDialog() {
   const draft = signal<Draft>(untracked(editor) ?? { id: null, name: "", rule: null, add: [] });
   const close = () => editor.set(null);
@@ -63,8 +63,7 @@ export function EditorDialog() {
           placeholder={t("playlistsView.editor.namePlaceholder")}
           style={{ width: "100%" }}
           onChange={(e) => draft.update((d) => ({ ...d, name: e.value }))}
-          // 只在回车 / 「保存」时提交：名称框自动聚焦，点规则里任何一个输入框都会让它
-          // 失焦，失焦保存会把弹窗直接关掉。
+          // Submit only on Enter / "Save": name input auto-focuses, so clicking any rule input blurs it and blur-save would close the dialog.
           onSubmit={() => save()}
         />
         {smart ? <RuleEditor draft={draft} /> : null}
@@ -77,7 +76,7 @@ export function EditorDialog() {
   );
 }
 
-/** 智能规则编辑：全部 / 任一、条件行、添加条件、排序、数量上限、实时匹配数。 */
+/** Smart rule editor: match all/any, condition rows, add condition, sort, limit, live match count. */
 function RuleEditor(props: { draft: Signal<Draft> }) {
   const draft = props.draft;
   const rule = () => draft().rule!;
@@ -116,7 +115,7 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
       </View>
       <Scroll style={{ flexShrink: 1, maxHeight: 300 }}>
         <View style={{ gap: 8 }}>
-          {/* 行数变化（添加 / 删除）时整组重建；改字段、条件、值只更新所在行。 */}
+          {/* Rebuild list when row count changes (add/remove); editing field/op/value updates only that row. */}
           <Each of={Array.from({ length: count() }, (_, i) => i)}>
             {(i) => <ConditionRow draft={draft} index={i()} />}
           </Each>
@@ -152,7 +151,7 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
   );
 }
 
-/** 一行条件：字段、比较方式、值、单位、删除。 */
+/** Single condition row: field, operator, value, unit, remove. */
 function ConditionRow(props: { draft: Signal<Draft>; index: number }) {
   const get = () => props.draft().rule?.conditions[props.index] ?? defaultCondition();
   const change = (f: (c: Condition) => Condition) =>
@@ -180,7 +179,7 @@ export interface ConditionEditorProps {
   remove?: (() => void) | null;
 }
 
-/** 单个条件的编辑器行（字段、比较方式、值、单位、删除）：智能歌单与文件夹筛选共用。 */
+/** Single condition editor row (field, operator, value, unit, remove): shared by smart playlists and folder filter. */
 export function ConditionEditor(props: ConditionEditorProps) {
   const field = computed(() => props.get().field);
   const fieldOptions: SelectOption[] = ALL_FIELDS.map((f, i) => ({
@@ -188,7 +187,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
     label: fieldLabel(f),
     pick: () =>
       props.change((c) => {
-        // 标签只能从列表里选，换过去时把自由文本的值也清掉。
+        // Genre must be picked from the list, so clear free-text value when switching to/from it.
         const value = fieldKind(c.field) !== fieldKind(f) || f === "genre" ? "" : c.value;
         const op = fieldOps(f).includes(c.op) ? c.op : fieldOps(f)[0];
         return { field: f, op, value };
@@ -214,11 +213,11 @@ export function ConditionEditor(props: ConditionEditorProps) {
     }
   };
   return (
-    // 行比输入框高 8 pt：聚焦环（3 pt）才不会被滚动区裁掉。
+    // Row is 8pt taller than inputs so the 3pt focus ring isn't clipped by the scroll area.
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 4 }}>
       {props.remove ? <IconButton name="close" size={16} label={t("playlistsView.editor.removeCondition")} tint={mutedFg()} onPress={() => props.remove!()} /> : null}
       <Select current={fieldLabel(props.get().field)} label={t("playlistsView.editor.field")} width={120} options={fieldOptions} />
-      {/* 比较方式随字段变：字段换了整个下拉重建。 */}
+      {/* Operator depends on field: rebuild select when field changes. */}
       <Each of={[field()]}>
         {(f) => (
           <Select
@@ -230,7 +229,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
         )}
       </Each>
       <View style={{ flex: 1, maxWidth: 320, flexDirection: "row", alignItems: "center" }}>
-        {/* 值：标签是从曲库现有标签里选，其余是输入框；换了字段时重建，打字时不重建。 */}
+        {/* Value: genre uses existing library tags picker, others use text input; rebuild on field change, not while typing. */}
         <Each of={[field()]}>
           {(f) =>
             f() === "genre" ? (
@@ -255,7 +254,7 @@ export function ConditionEditor(props: ConditionEditorProps) {
   );
 }
 
-/** 标签条件的值：从曲库现有标签里选（忽略大小写去重、按小写名排序），可搜索。 */
+/** Genre condition value: searchable picker of existing library tags (case-insensitively deduplicated, sorted lowercase). */
 function TagSelect(props: { current: () => string; pick: (v: string) => void }) {
   const tags = computed(() => {
     libraryVersion();

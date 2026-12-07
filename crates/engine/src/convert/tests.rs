@@ -1,16 +1,16 @@
 use super::*;
 use crate::codec::Source;
 
-/// 本机的 ffmpeg；没有时相关测试跳过（CI 机器不一定装）。
+/// Local ffmpeg; related tests skip if missing (CI machines may not have it).
 fn ff() -> Option<PathBuf> {
     let found = find_in_path();
     if found.is_none() {
-        eprintln!("跳过：没有 ffmpeg");
+        eprintln!("Skipped: ffmpeg not found");
     }
     found
 }
 
-/// 写一个 `secs` 秒的 16-bit 立体声 PCM WAV（左右声道不同，便于发现交错错位）。
+/// Write a `secs`-second 16-bit stereo PCM WAV (different L/R channels to catch interleave bugs).
 fn write_wav(path: &Path, rate: u32, secs: u32) {
     let frames = rate * secs;
     let data_len = frames * 4;
@@ -37,7 +37,7 @@ fn write_wav(path: &Path, rate: u32, secs: u32) {
     std::fs::write(path, b).unwrap();
 }
 
-/// 解出全部样本。
+/// Decode all samples.
 fn decode_all(path: &Path) -> (u32, usize, Vec<f32>) {
     let mut src = Source::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut out = Vec::new();
@@ -54,18 +54,18 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// 无损格式（FLAC / ALAC / WAV / AIFF）往返：样本逐个相等、标签复制过去。
+/// Lossless formats (FLAC / ALAC / WAV / AIFF) round-trip: samples match and tags copy over.
 #[test]
 fn lossless_formats_round_trip() {
     let Some(ff) = ff() else { return };
     let dir = temp_dir("lossless");
     let src = dir.join("src.wav");
     write_wav(&src, 22_050, 2);
-    // 先给源文件写个标题，验证标签复制。
+    // Write a title to the source file first to verify tag copying.
     let edits = zeo_metadata::write::TagEdits {
         fields: vec![(
             zeo_metadata::write::TagField::Title,
-            zeo_metadata::write::Edit::Set("往返".into()),
+            zeo_metadata::write::Edit::Set("RoundTrip".into()),
         )],
         ..Default::default()
     };
@@ -90,11 +90,11 @@ fn lossless_formats_round_trip() {
             .zip(&original)
             .map(|(a, b)| (a - b).abs())
             .fold(0.0f32, f32::max);
-        assert!(worst < 1e-6, "{format:?}: 最大误差 {worst}");
+        assert!(worst < 1e-6, "{format:?}: max error {worst}");
         let meta = zeo_metadata::read_meta(&dest).unwrap();
-        assert_eq!(meta.title, "往返", "{format:?}");
+        assert_eq!(meta.title, "RoundTrip", "{format:?}");
         assert_eq!(meta.bit_depth, Some(16), "{format:?}");
-        // 不覆盖时第二次跳过；没有残留临时文件。
+        // Second run skips when overwrite=false; no leftover temp files.
         assert!(matches!(
             convert_one(&src, &dest, &opts, Some(&ff), &cancel),
             Outcome::Skipped(_)
@@ -128,7 +128,7 @@ fn bit_depth_24_and_same_path_guard() {
         Outcome::Done { warning: None }
     );
     assert_eq!(zeo_metadata::read_meta(&dest).unwrap().bit_depth, Some(24));
-    // WAV → 同目录 WAV：目标就是源文件，不能覆盖自己。
+    // WAV -> WAV in same dir: destination is source, must not overwrite itself.
     let same = Options {
         format: Format::Wav,
         overwrite: true,
@@ -138,7 +138,7 @@ fn bit_depth_24_and_same_path_guard() {
         convert_one(&src, &output_path(&src, &same), &same, Some(&ff), &cancel),
         Outcome::Skipped(_)
     ));
-    // 没有 ffmpeg 时直接失败。
+    // Fails immediately when ffmpeg is missing.
     let mp3 = Options {
         format: Format::Mp3,
         ..Options::default()
@@ -150,7 +150,7 @@ fn bit_depth_24_and_same_path_guard() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 有损格式：能再解码、时长对、两个声道。
+/// Lossy formats: decodable, accurate duration, 2 channels.
 #[test]
 fn lossy_formats_convert() {
     let Some(ff) = ff() else { return };
@@ -184,7 +184,7 @@ fn lossy_formats_convert() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// CUE 分轨：按「音轨号 - 标题」命名，只截本轨区段，标签取自 CUE。
+/// CUE tracks: named `"<track> - <title>"`, slices only track range, takes tags from CUE.
 #[test]
 fn cue_tracks_get_numbered_names() {
     let Some(ff) = ff() else { return };
@@ -210,10 +210,10 @@ TRACK 02 AUDIO\nTITLE \"Three\"\nINDEX 01 00:01:00\n",
     assert_eq!(meta.title, "Three");
     assert_eq!(meta.album, "A");
     assert!((meta.duration - 3.0).abs() < 0.01, "{}", meta.duration);
-    // 区段：第 1..4 秒，帧数对得上。
+    // Range: seconds 1..4, frame count matches.
     let (rate, channels, samples) = decode_all(&dest);
     assert_eq!(samples.len(), (rate * 3) as usize * channels);
-    // 标题里的斜杠被清洗，不会变成子目录。
+    // Slash in title is sanitized so it doesn't create a subdirectory.
     let first = output_path(Path::new(&zeo_metadata::cue::virtual_path(&cue, 1)), &opts);
     assert_eq!(first.parent(), Some(dir.as_path()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -224,12 +224,12 @@ fn summary_describes_results() {
     let s = Summary {
         converted: 3,
         skipped: 1,
-        failed: vec![("/m/x.flac".into(), "坏了".into())],
+        failed: vec![("/m/x.flac".into(), "corrupt".into())],
         cancelled: true,
         ..Summary::default()
     };
     assert_eq!(
         s.describe(),
-        "已转换 3 首，跳过 1 首（目标已存在），失败 1 首（x.flac：坏了），已取消"
+        "Converted 3, skipped 1 (already exists), failed 1 (x.flac: corrupt), cancelled"
     );
 }

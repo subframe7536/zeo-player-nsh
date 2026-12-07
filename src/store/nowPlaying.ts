@@ -1,15 +1,16 @@
-// 当前曲目的详情（原 ui-store 的 install.rs 的当前曲目部分）：元数据（标签行、音频
-// 参数）、歌词有无与时间轴、每曲歌词偏移；队尾预载。
+// Current track details (formerly current-track part of ui-store install.rs):
+// metadata (tag rows, audio info), lyrics presence/timing, per-track lyrics offset,
+// and lookahead preloading.
 import { computed, effect, signal, untracked } from "nsh";
 import { Library, Meta, type MetaInfoJs } from "zeo-native";
 import { currentPath, playback, queue } from "./engine";
 import { config } from "./library";
 
-/** 当前曲目的元数据（载入前 / 读不出为 `null`）。 */
+/** Metadata of the current track (`null` while loading or unreadable). */
 export const currentMeta = signal<MetaInfoJs | null>(null);
-/** 当前曲目的歌词概况：载入中为 `null`。 */
+/** Lyrics summary of the current track (`null` while loading). */
 export const currentLyrics = signal<{ lines: number; timed: boolean } | null>(null);
-/** 当前曲目的手动歌词偏移（毫秒，正值提前）。 */
+/** Per-track manual lyrics offset in ms (positive = earlier). */
 export const lyricsOffset = signal(0);
 
 effect(() => {
@@ -26,29 +27,29 @@ effect(() => {
   void Meta.lyricsOffset(p).then((v) => still() && lyricsOffset.set(v));
 });
 
-/** 生效的歌词偏移（每曲 + 全局）。 */
+/** Effective lyrics offset (per-track + global). */
 export const effectiveLyricsOffset = computed(() => lyricsOffset() + config().global_lyrics_offset_ms);
 
-/** 当前曲目的歌词偏移设为 `ms`（钳到 ±30000）并保存；没有正在播放的曲目时不做。 */
+/** Set the current track's lyrics offset to `ms` (clamped to +-30000) and persist; no-op if nothing is playing. */
 export function setLyricsOffset(ms: number): void {
   const p = untracked(currentPath);
   if (p == null) return;
   lyricsOffset.set(Meta.setLyricsOffset(p, ms));
 }
 
-/** 歌词偏移加 `delta`（毫秒）；`null` 时清零。 */
+/** Adjust lyrics offset by `delta` ms (or reset to 0 if `null`). */
 export function nudgeLyricsOffset(delta: number | null): void {
   setLyricsOffset(delta == null ? 0 : untracked(lyricsOffset) + delta);
 }
 
-/** 每次打开全屏播放加一：已有的歌词回到高亮行。 */
+/** Increments each time full-screen player opens: scrolls existing lyrics back to the active line. */
 export const reveal = signal(0);
 
-/** 全屏播放完全盖住窗口（淡入结束）：底下的主界面不再绘制。 */
+/** Full-screen player has completely covered the window (fade-in done): underlying shell stops painting. */
 export const fullCoveredTs = signal(false);
 
-// 队尾预载：当前曲目的后三首提前生成全部封面尺寸、解析好歌词、算好波形。换曲或队列
-// 变化时重算；重复请求在各缓存里去重。
+// Lookahead preload: pre-generate cover sizes, parse lyrics, and compute waveforms
+// for the next 3 tracks in the queue. Re-runs on track/queue change; duplicates deduped in caches.
 effect(() => {
   currentPath();
   const q = queue();

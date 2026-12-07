@@ -1,6 +1,7 @@
-// 导出歌词 / 封面弹窗（原 ui-view-metadata 的 panel/batch_export.rs）：位置（同目录
-// 同名 / 另存文件夹 + 文件名模板）、格式选项、覆盖开关、效果预览与执行结果。
-// 导出不改标签。选项随批量面板存活（关掉弹窗再开仍保留）。
+// Export lyrics / cover dialog (formerly panel/batch_export.rs in ui-view-metadata):
+// destination (same folder & name / another folder + filename template), format options,
+// overwrite toggle, live preview, and run result. Exporting does not modify tags.
+// Options persist for the lifetime of the batch panel (preserved across dialog close/reopen).
 import { computed, signal, type Signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { MetaTools } from "zeo-native";
@@ -8,7 +9,31 @@ import { TextButton } from "../../ui/components/Button";
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select } from "../../ui/components/Form";
 import { TextInput } from "../../ui/components/TextInput";
 import { mutedFg } from "../../ui/theme";
-import { CheckWithLabel, PreviewList, SectionTitle, WrapRow } from "./widgets";
+import { CheckWithLabel, formatRenameError, PreviewList, SectionTitle, WrapRow } from "./widgets";
+
+function formatExportError(raw: string): string {
+  if (raw === "select_folder") return t("meta.renameErr.selectFolder");
+  if (raw === "empty_template") return t("meta.renameErr.emptyTemplateExport");
+  return formatRenameError(raw);
+}
+
+function formatExportResult(r: Awaited<ReturnType<typeof MetaTools.exportRun>>): string {
+  if (r.error != null) return formatExportError(r.error);
+  const noun = r.lyrics ? t("meta.exportDialog.lyricsNoun") : t("meta.exportDialog.coversNoun");
+  const parts = [t("meta.exportDialog.exported", { count: r.written })];
+  if (r.skipped > 0) parts.push(t("meta.exportDialog.skippedExisting", { count: r.skipped }));
+  if (r.noData > 0) parts.push(t("meta.exportDialog.noEmbedded", { count: r.noData, noun }));
+  if (r.failed.length > 0) {
+    parts.push(t("meta.exportDialog.failed", { count: r.failed.length, detail: r.failed.slice(0, 2).join(t("common.listSep")) }));
+  }
+  return parts.join(t("common.enumSep"));
+}
+
+function coverFormatLabel(f: { id: string; label: string }): string {
+  if (f.id === "original") return t("meta.exportDialog.coverOriginal");
+  if (f.id === "webp") return t("meta.exportDialog.coverWebp");
+  return f.label;
+}
 
 export type ExportWhat = "lyrics" | "cover";
 
@@ -34,7 +59,7 @@ const defaults = (): ExportOpts => ({
   coverFormat: "original",
 });
 
-/** 每种导出各一份选项（随页面存活）。 */
+/** One options state per export kind (persists for the page lifetime). */
 const OPTS: Record<ExportWhat, Signal<ExportOpts>> = {
   lyrics: signal<ExportOpts>(defaults()),
   cover: signal<ExportOpts>(defaults()),
@@ -63,14 +88,14 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
     if (untracked(running)) return;
     const err = MetaTools.exportError(untracked(json));
     if (err != null) {
-      result.set(err);
+      result.set(formatExportError(err));
       return;
     }
     running.set(true);
     result.set(null);
-    void MetaTools.exportRun(untracked(json), props.paths).then((msg) => {
+    void MetaTools.exportRun(untracked(json), props.paths).then((res) => {
       running.set(false);
-      result.set(msg);
+      result.set(formatExportResult(res));
     });
   };
   return (
@@ -126,7 +151,7 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
                 <CheckWithLabel
                   label={t("meta.exportDialog.stripTimestamps")}
                   checked={opts().stripTimestamps}
-                  // 去掉时间戳后 LRC 没有意义，顺手切成 TXT。
+                  // LRC makes no sense once timestamps are stripped; switch to TXT as well.
                   onChange={(v) => opts.update((o) => ({ ...o, stripTimestamps: v, txt: o.txt || v }))}
                 />
                 <CheckWithLabel
@@ -139,10 +164,13 @@ export function ExportDialog(props: { what: ExportWhat; paths: string[]; onClose
           ) : (
             <WrapRow label={t("meta.exportDialog.imageFormatLabel")}>
               <Select
-                current={COVER_FORMATS.find((f) => f.id === opts().coverFormat)?.label ?? ""}
+                current={(() => {
+                  const found = COVER_FORMATS.find((f) => f.id === opts().coverFormat);
+                  return found ? coverFormatLabel(found) : "";
+                })()}
                 label={t("meta.exportDialog.coverFormatLabel")}
                 width={150}
-                options={COVER_FORMATS.map((f) => ({ label: f.label, pick: () => set({ coverFormat: f.id }) }))}
+                options={COVER_FORMATS.map((f) => ({ label: coverFormatLabel(f), pick: () => set({ coverFormat: f.id }) }))}
               />
             </WrapRow>
           )}

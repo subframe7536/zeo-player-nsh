@@ -1,6 +1,5 @@
-// 「首页」（原 ui-view-home）：时段问候头部、随机推荐、最近播放、热门艺术家、新添加。
-// 「播放了多少」按引擎实际播出的帧数算——拖动进度条不算听过；阈值在设置 →「播放」
-// →「播放统计」里调。
+// Home page (formerly ui-view-home): time-of-day greeting header, random picks, recent plays, hot artists, newly added.
+// Play counts are based on actual frames played by the engine (seeking doesn't count); threshold is in Settings -> Playback -> Play Stats.
 import { cleanup, computed, effect, Scroll, type Signal, signal, Text, token, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
@@ -34,21 +33,21 @@ import { Avatar, libraryEmpty } from "../browse/Browse";
 import { NoLibrary } from "../base/TrackList";
 import { TrackMenu } from "../base/TrackMenu";
 
-/** 随机推荐一批的首数。 */
+/** Number of tracks in a random picks batch. */
 const FEATURED_N = 5;
-/** 取封面缩略图的名义边长。 */
+/** Nominal side length for cover thumbnails. */
 const CARD_ART = 160;
-/** 网格每列的最小宽度（含卡片内边距）。 */
+/** Minimum width per grid column (including card padding). */
 const MIN_CARD_W = 184;
-/** 节间距。 */
+/** Gap between sections. */
 const SECTION_GAP = 40;
 
-/** 千分位。 */
+/** Format integer with thousands separators. */
 function grouped(n: number): string {
   return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** 时段问候：按本地小时分五档。 */
+/** Time-of-day greeting: five buckets by local hour. */
 function greeting(hour: number): string {
   if (hour >= 5 && hour <= 10) return t("home.greeting.morning");
   if (hour >= 11 && hour <= 13) return t("home.greeting.noon");
@@ -57,7 +56,7 @@ function greeting(hour: number): string {
   return t("home.greeting.night");
 }
 
-/** 问候下的副文案，跟着时段换。 */
+/** Subtitle under the greeting, changing with time of day. */
 function tagline(hour: number): string {
   if (hour >= 5 && hour <= 10) return t("home.subtitle.morning");
   if (hour >= 11 && hour <= 13) return t("home.subtitle.noon");
@@ -69,8 +68,8 @@ function tagline(hour: number): string {
 const EMPTY_STATS: HomeStats = { weekSecs: 0, weekLikes: 0, streak: 0, recent: [], newAdded: [], hotArtists: [] };
 
 export function HomePage() {
-  // 随机推荐的一批：进页与曲库成员变化时各抽一次（批里的曲目还在曲库就不动），
-  // 卡上「换一批」手动重抽。
+  // Random picks batch: drawn on page enter and when library membership changes (kept if tracks are still in library);
+  // "Reroll" on the card redraws manually.
   const featured = signal<number[]>([]);
   effect(() => {
     libraryVersion();
@@ -82,8 +81,8 @@ export function HomePage() {
     });
   });
 
-  // 播放统计：进页先读一次；引擎每记一次播放、入库表每对账一次重读。两秒轮询代次，
-  // 顺手刷新小时（问候语跨整点自动换）。
+  // Play stats: read on enter; reload whenever engine logs a play or library reconciles.
+  // Poll generation every 2s, also refreshing hour so the greeting updates across hour boundaries.
   const stats = signal<HomeStats>(EMPTY_STATS);
   const hour = signal(Browse.localHour());
   const reload = () => void Browse.homeStats().then((v) => stats.set(v));
@@ -118,7 +117,7 @@ export function HomePage() {
   );
 }
 
-/** 头部指标：大数字 + 小单位，下面一行 muted 标签。 */
+/** Header metric: large number + small unit, with a muted label underneath. */
 function Metric(props: { value: string; unit: string; label: string }) {
   return (
     <View style={{ gap: 6, alignItems: "flex-end" }}>
@@ -133,7 +132,7 @@ function Metric(props: { value: string; unit: string; label: string }) {
   );
 }
 
-/** 头部：时段问候 + 本周时长 / 新增收藏 / 连续收听；兼任窗口拖动区。 */
+/** Header: time-of-day greeting + weekly hours / likes / listening streak; also acts as window drag area. */
 function HomeHero(props: { stats: () => HomeStats; hour: () => number }) {
   return (
     <View
@@ -160,14 +159,14 @@ function SectionTitle(props: { title: string }) {
   return <Text style={{ fontSize: 20, lineHeight: 20, fontWeight: "700", color: fg() }}>{props.title}</Text>;
 }
 
-/** 网格容器宽：内容两侧各让 `PAGE_X - CARD_PAD`。 */
+/** Grid container width: inset by `PAGE_X - CARD_PAD` on both sides. */
 const gridWidth = () => contentBreak() - 2 * (PAGE_X - CARD_PAD);
-/** 列数：每列至少 `MIN_CARD_W`，2–8 列。 */
+/** Column count: at least `MIN_CARD_W` per column, clamped to 2–8. */
 const gridCols = () => Math.min(8, Math.max(2, Math.floor(gridWidth() / MIN_CARD_W)));
-/** 一张卡的宽：列宽取整并让出 1 pt，避免浮点累计误差把最后一列挤到下一行。 */
+/** Card width: floored column width minus 1pt to avoid float accumulation wrapping the last column. */
 const cardW = () => Math.floor(gridWidth() / gridCols()) - 1;
 
-/** 响应式卡片网格：卡宽按列数均分、放不下折行。 */
+/** Responsive card grid: equal-width columns, wrapping when needed. */
 function CardGrid(props: { id: string; children: unknown }) {
   return (
     <View testID={props.id} style={{ flexDirection: "row", flexWrap: "wrap", marginHorizontal: -CARD_PAD }}>
@@ -197,7 +196,7 @@ function CardShell(props: { label: string; center?: boolean; onPress: () => void
   );
 }
 
-/** 随机推荐：一批随机曲目的小歌单卡 + 右侧编号列表（行即播）。 */
+/** Random picks: mini playlist card for a random batch + numbered track list on the right (click row to play). */
 function FeaturedCard(props: { featured: Signal<number[]> }) {
   const rows = computed(() => {
     libraryVersion();
@@ -265,7 +264,7 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
             <IconButton name="shuffle" size={15} label={t("home.reroll")} tint={mutedFg()} onPress={reroll} />
           </View>
         </View>
-        {/* 列直接当卡片的 flex 子项：整列 ≤ 卡宽 40%、贴右缘；窄（< 880）不显示。 */}
+        {/* Column as a direct flex child of the card: <=40% card width, right-aligned; hidden when narrow (< 880). */}
         <View
           style={{
             flex: 1,
@@ -294,7 +293,7 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
                 >
                   {t().title}
                 </Text>
-                {/* 艺术家先省略：封顶 240、收缩权重×2、允许缩到 0。 */}
+                {/* Ellipsize artist first: capped at 240, shrink weight 2, allowed to shrink to 0. */}
                 <Text
                   style={{
                     minWidth: 0,
@@ -318,7 +317,7 @@ function FeaturedCard(props: { featured: Signal<number[]> }) {
   );
 }
 
-/** 最近播放：推荐同款卡排成网格；点卡以本节为队列从本卡开始播。空榜出空态。 */
+/** Recent plays: card grid; clicking plays from that track with this section as the queue. Empty state when no history. */
 function Recent(props: { stats: () => HomeStats }) {
   const rows = computed(() => {
     libraryVersion();
@@ -365,7 +364,7 @@ function Recent(props: { stats: () => HomeStats }) {
   );
 }
 
-/** 热门艺术家：居中头像 + 名 +「N 首」；点卡进「艺术家」详情。 */
+/** Hot artists: centered avatar + name + track count; clicking opens the artist detail view. */
 function HotArtists(props: { stats: () => HomeStats }) {
   return (
     <If when={props.stats().hotArtists.length > 0}>
@@ -393,8 +392,8 @@ function HotArtists(props: { stats: () => HomeStats }) {
   );
 }
 
-/** 「新添加」：最近入库的曲目，与曲库页相同的曲目行（双击播放、右键菜单）。行距用
- * `marginHorizontal: -12` 抵到与曲库页同一内容线。 */
+/** Newly added: recently imported tracks using the same track rows as Library (double-click to play, context menu).
+ * `marginHorizontal: -12` aligns rows with the Library content edge. */
 function NewAdded(props: { stats: () => HomeStats }) {
   const ids = computed(() => {
     libraryVersion();

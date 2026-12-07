@@ -1,10 +1,10 @@
-//! 曲目标签与派生数据的共享形态：lofty 读出的完整 [`MetaInfo`]、
-//! [`ReplayGain`]、SQLite 缓存行 [`CacheEntry`]、文件指纹 [`file_stamp`]。
-//! 读取与缓存逻辑在 `zeo-metadata` crate。
+//! Shared types for track tags and derived data: full [`MetaInfo`] read by lofty,
+//! [`ReplayGain`], SQLite cache row [`CacheEntry`], and file fingerprint [`file_stamp`].
+//! Reading and caching logic lives in the `zeo-metadata` crate.
 
 use std::sync::Arc;
 
-/// ReplayGain 标签（dB 与线性峰值）；没有的项为 `None`。
+/// ReplayGain tags (dB and linear peak); `None` when absent.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ReplayGain {
     pub track_gain: Option<f32>,
@@ -14,7 +14,7 @@ pub struct ReplayGain {
 }
 
 impl ReplayGain {
-    /// 四项全空（没读到任何 RG 标签，或迁移前的老行）。
+    /// All four fields are absent (no RG tags read, or legacy row before migration).
     pub fn is_empty(&self) -> bool {
         self.track_gain.is_none()
             && self.track_peak.is_none()
@@ -23,7 +23,7 @@ impl ReplayGain {
     }
 }
 
-/// 完整元数据（ap-spec AudioMetadata + 库索引需要的字段）。
+/// Full metadata (ap-spec AudioMetadata + fields required by the library index).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MetaInfo {
     pub title: String,
@@ -31,7 +31,7 @@ pub struct MetaInfo {
     pub album: String,
     pub album_artist: String,
     pub duration: f64,
-    /// 是否有内嵌封面（字节不常驻内存：用 [`read_artwork`] 按需读取）。
+    /// Whether embedded artwork exists (bytes are not kept in memory; read on demand via [`read_artwork`]).
     pub has_art: bool,
     pub bit_rate: Option<u32>,
     pub bit_depth: Option<u32>,
@@ -54,16 +54,16 @@ pub struct MetaInfo {
     pub comment: Option<String>,
     pub rating: Option<u32>,
     pub lyrics: Option<String>,
-    /// 封面主色调（色相圈 0..1、饱和度 0..1）：不是标签，由 covers 工作线程
-    /// 在解码封面时算好并写进同一行（`MetaCache::set_art_hue`）。
+    /// Dominant cover color (hue 0..1, saturation 0..1): not a tag; computed by the covers
+    /// worker thread when decoding artwork and written to the same row (`MetaCache::set_art_hue`).
     pub art_hue: Option<(f32, f32)>,
-    /// ReplayGain 标签（音量标准化；没有的项为 `None`）。
+    /// ReplayGain tags (volume normalization; `None` when absent).
     pub replaygain: ReplayGain,
 }
 
 impl MetaInfo {
-    /// 音质小标签：无损且高于 CD 规格（>16-bit 或 >48 kHz）是「Hi-Res」，
-    /// 其余无损「SQ」，有损 ≥256 kbps「HQ」；没有判据为 `None`。
+    /// Quality badge: lossless above CD spec (>16-bit or >48 kHz) is `"Hi-Res"`,
+    /// other lossless is `"SQ"`, lossy >= 256 kbps is `"HQ"`; `None` if undetermined.
     pub fn quality_tag(&self) -> Option<&'static str> {
         match self.quality.as_deref() {
             Some("Lossless")
@@ -79,7 +79,8 @@ impl MetaInfo {
     }
 }
 
-/// 资源管理器）改不了 ctime / 新文件的创建时间，所以内容换了总能发现。
+/// File fingerprint combining mtime, size, and platform-specific inode/ctime/creation_time
+/// so content replacements are detected even when mtime is preserved.
 pub fn file_stamp(meta: &std::fs::Metadata) -> u64 {
     let nanos = |t: std::io::Result<std::time::SystemTime>| {
         t.ok()
@@ -111,14 +112,14 @@ pub fn file_stamp(meta: &std::fs::Metadata) -> u64 {
         })
 }
 
-// --- 元数据缓存（按 path + 文件指纹，持久化到 SQLite） -----------------------
+// --- Metadata cache (keyed by path + file fingerprint, persisted to SQLite) ---
 
 #[derive(Clone)]
 pub struct CacheEntry {
-    /// 文件指纹（[`file_stamp`]）。
+    /// File fingerprint ([`file_stamp`]).
     pub stamp: u64,
     pub size: u64,
-    /// 修改时间（Unix 秒）。
+    /// Modification time (Unix seconds).
     pub modified: u64,
     pub value: Arc<MetaInfo>,
 }
@@ -138,7 +139,11 @@ mod tests {
 
     #[test]
     fn quality_tags() {
-        assert_eq!(meta().quality_tag(), None, "160 kbps 有损不标");
+        assert_eq!(
+            meta().quality_tag(),
+            None,
+            "160 kbps lossy should have no badge"
+        );
         assert_eq!(
             MetaInfo {
                 bit_rate: Some(320),

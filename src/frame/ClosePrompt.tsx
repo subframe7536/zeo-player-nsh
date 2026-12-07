@@ -1,5 +1,5 @@
-// 点关闭：最小化到托盘还是退出。警报式弹窗——Esc 与点遮罩都关不掉，必须选一个；
-// 「记住选择」勾上才把这次的选择写进配置（下次关闭不再询问），不勾就只做这一次。
+// Close prompt: minimize to tray or quit. Alert dialog — cannot be dismissed via Esc or backdrop;
+// checking "Remember choice" persists the choice to config, otherwise applies only this time.
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { TextButton } from "../ui/components/Button";
@@ -17,7 +17,7 @@ export function ClosePrompt() {
           title={t("closePrompt.title")}
           description={t("closePrompt.description")}
         />
-        {/* 整行可点：复选框本身与标签都能切换（复选框吃掉按压，行不会再收到一次）。 */}
+        {/* Whole row is clickable: both the checkbox and label toggle it (checkbox consumes press so the row doesn't double-toggle). */}
         <View
           onPress={toggle}
           style={{ flexDirection: "row", alignItems: "center", gap: 8, cursor: "pointer" }}

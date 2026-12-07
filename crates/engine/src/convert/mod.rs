@@ -1,9 +1,11 @@
-//! 格式转换：所有格式都由 ffmpeg 命令行转（直接读源文件；CUE 分轨用
-//! `-ss` / `-t` 从整轨文件里截取）。转完把标签与内嵌封面复制过去
-//! （`zeo_metadata::write`；CUE 分轨取 CUE 的字段）。
+//! Format conversion: all formats are converted via the ffmpeg CLI (reads source
+//! files directly; CUE tracks use `-ss` / `-t` to slice the image file). Tags
+//! and embedded covers are copied afterward via `zeo_metadata::write` (CUE tracks
+//! use CUE fields).
 //!
-//! 输出先写同目录的隐藏临时文件 `.<名>.zeo-part.<扩展名>`，成功后改名——
-//! 失败 / 取消不会留下半截文件，监视器也不会把临时文件当新曲目。
+//! Output is written to a hidden temp file `.<stem>.zeo-part.<ext>` in the same
+//! directory and renamed on success—failures/cancellations leave no partial files,
+//! and the watcher ignores dotfiles.
 
 mod ffmpeg;
 #[cfg(test)]
@@ -15,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-/// 目标格式。
+/// Target format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Format {
     Flac,
@@ -45,9 +47,9 @@ impl Format {
             Format::Flac => "FLAC",
             Format::Wav => "WAV",
             Format::Aiff => "AIFF",
-            Format::Alac => "ALAC（M4A）",
+            Format::Alac => "ALAC (M4A)",
             Format::Mp3 => "MP3",
-            Format::Aac => "AAC（M4A）",
+            Format::Aac => "AAC (M4A)",
             Format::Opus => "Opus",
             Format::Vorbis => "Ogg Vorbis",
         }
@@ -65,7 +67,7 @@ impl Format {
         }
     }
 
-    /// 有损格式（选码率）；无损选位深。
+    /// Lossy format (select bitrate); lossless selects bit depth.
     pub fn lossy(self) -> bool {
         matches!(
             self,
@@ -73,7 +75,7 @@ impl Format {
         )
     }
 
-    /// 有损格式的码率选项（kbps）与默认值。
+    /// Bitrate options (kbps) and default for lossy formats.
     pub fn bitrates(self) -> &'static [u32] {
         match self {
             Format::Opus => &[96, 128, 160, 192, 256],
@@ -90,10 +92,10 @@ impl Format {
     }
 }
 
-/// 无损目标的位深。
+/// Bit depth for lossless targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BitDepth {
-    /// 跟源文件（有损源、≤16 位为 16 位，更高为 24 位）。
+    /// Match source (16-bit for lossy or <=16-bit sources, 24-bit for higher).
     #[default]
     Source,
     B16,
@@ -105,9 +107,9 @@ impl BitDepth {
 
     pub fn label(self) -> &'static str {
         match self {
-            BitDepth::Source => "跟随源文件",
-            BitDepth::B16 => "16 位",
-            BitDepth::B24 => "24 位",
+            BitDepth::Source => "Follow source",
+            BitDepth::B16 => "16-bit",
+            BitDepth::B24 => "24-bit",
         }
     }
 
@@ -126,18 +128,18 @@ impl BitDepth {
     }
 }
 
-/// 一次转换的选项。
+/// Options for a conversion job.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     pub format: Format,
-    /// 有损格式的码率（kbps）。
+    /// Bitrate (kbps) for lossy formats.
     pub bitrate_kbps: u32,
     pub bit_depth: BitDepth,
-    /// 输出文件夹；`None` 写在源文件旁边。
+    /// Output directory; `None` writes next to the source file.
     pub out_dir: Option<PathBuf>,
-    /// 目标已存在时覆盖（否则跳过）。
+    /// Overwrite if destination exists (otherwise skip).
     pub overwrite: bool,
-    /// 复制标签与内嵌封面。
+    /// Copy tags and embedded cover.
     pub copy_tags: bool,
 }
 
@@ -154,14 +156,14 @@ impl Default for Options {
     }
 }
 
-/// 按设置定位 ffmpeg（`refresh` 时重新检测）。
+/// Locate ffmpeg per settings (re-probes when `refresh` is true).
 pub fn ffmpeg(refresh: bool) -> Result<FfmpegInfo, String> {
     let config = zeo_library::config::library_store().config();
     ffmpeg::locate(config.ffmpeg_path.as_deref(), refresh)
 }
 
-/// 输出文件主名：普通文件用原主名；CUE 分轨用「音轨号 - 标题」（它们
-/// 共用 `.cue` 的主名，不区分会撞名）。
+/// Output file stem: original stem for regular files; `"<track> - <title>"` for
+/// CUE tracks (since they share the `.cue` stem and would otherwise collide).
 fn output_stem(src: &Path) -> String {
     if zeo_metadata::cue::is_virtual(src) {
         let meta = zeo_metadata::read_meta(src).unwrap_or_default();
@@ -179,7 +181,7 @@ fn output_stem(src: &Path) -> String {
         .unwrap_or_else(|| "output".to_owned())
 }
 
-/// `src` 转换后的输出路径。
+/// Output path after converting `src`.
 pub fn output_path(src: &Path, opts: &Options) -> PathBuf {
     let backing = zeo_metadata::cue::backing_path(src);
     let dir = opts
@@ -190,38 +192,38 @@ pub fn output_path(src: &Path, opts: &Options) -> PathBuf {
     dir.join(format!("{}.{}", output_stem(src), opts.format.ext()))
 }
 
-/// 一首的结果。
+/// Outcome for a single track.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    /// 转好了；`warning` 是非致命问题（如标签没复制上）。
+    /// Converted; `warning` holds non-fatal issues (e.g., failed to copy tags).
     Done {
         warning: Option<String>,
     },
-    /// 跳过（目标已存在 / 与源相同）。
+    /// Skipped (destination already exists / same as source).
     Skipped(String),
     Failed(String),
     Cancelled,
 }
 
-/// 一批的汇总。
+/// Summary for a batch.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Summary {
     pub converted: usize,
     pub skipped: usize,
-    /// （源路径, 原因）
+    /// `(source_path, reason)`
     pub failed: Vec<(String, String)>,
     pub warnings: Vec<(String, String)>,
     pub cancelled: bool,
-    /// 写出的文件。
+    /// Output files written.
     pub outputs: Vec<PathBuf>,
 }
 
 impl Summary {
-    /// 给界面的一句话结果。
+    /// One-line summary for the UI.
     pub fn describe(&self) -> String {
-        let mut parts = vec![format!("已转换 {} 首", self.converted)];
+        let mut parts = vec![format!("Converted {}", self.converted)];
         if self.skipped > 0 {
-            parts.push(format!("跳过 {} 首（目标已存在）", self.skipped));
+            parts.push(format!("skipped {} (already exists)", self.skipped));
         }
         if !self.failed.is_empty() {
             let (path, why) = &self.failed[0];
@@ -229,23 +231,23 @@ impl Summary {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            parts.push(format!("失败 {} 首（{name}：{why}）", self.failed.len()));
+            parts.push(format!("failed {} ({name}: {why})", self.failed.len()));
         }
         if !self.warnings.is_empty() {
-            parts.push(format!("{} 首未能复制标签", self.warnings.len()));
+            parts.push(format!("{} failed to copy tags", self.warnings.len()));
         }
         if self.cancelled {
-            parts.push("已取消".to_owned());
+            parts.push("cancelled".to_owned());
         }
-        parts.join("，")
+        parts.join(", ")
     }
 }
 
-/// 进度回调：（已完成, 总数, 正在处理的文件名）。
+/// Progress callback: `(done, total, current_filename)`.
 pub type Progress<'a> = &'a (dyn Fn(usize, usize, &str) + Sync);
 
-/// 转换一批曲目（并行，最多 4 个 ffmpeg 进程）。`cancel` 置位后不再开始新的，进行中
-/// 的尽快停下并删掉临时文件。
+/// Convert a batch of tracks in parallel (up to 4 ffmpeg processes). Once `cancel`
+/// is set, no new jobs start and in-flight ones stop promptly and clean up temp files.
 pub fn convert_files(
     paths: &[String],
     opts: &Options,
@@ -306,7 +308,7 @@ pub fn convert_files(
     s
 }
 
-/// 隐藏临时文件：与目标同目录、扩展名不变（ffmpeg 按扩展名选封装）。
+/// Hidden temp file: same directory and extension (ffmpeg selects muxer by extension).
 fn part_path(dest: &Path) -> PathBuf {
     let stem = dest
         .file_stem()
@@ -319,7 +321,7 @@ fn part_path(dest: &Path) -> PathBuf {
     dest.with_file_name(format!(".{stem}.zeo-part.{ext}"))
 }
 
-/// 转换一首到 `dest`（`ffmpeg` 为 `None` 时直接失败：所有格式都由它转）。
+/// Convert one track to `dest` (fails immediately if `ffmpeg` is `None`).
 pub fn convert_one(
     src: &Path,
     dest: &Path,
@@ -328,18 +330,18 @@ pub fn convert_one(
     cancel: &AtomicBool,
 ) -> Outcome {
     if dest == zeo_metadata::cue::backing_path(src) {
-        return Outcome::Skipped("目标与源文件相同".to_owned());
+        return Outcome::Skipped("Destination is same as source".to_owned());
     }
     if dest.exists() && !opts.overwrite {
-        return Outcome::Skipped("目标已存在".to_owned());
+        return Outcome::Skipped("Destination already exists".to_owned());
     }
     let Some(ff) = ffmpeg else {
-        return Outcome::Failed("没有找到 ffmpeg".to_owned());
+        return Outcome::Failed("ffmpeg not found".to_owned());
     };
     if let Some(dir) = dest.parent()
         && let Err(e) = std::fs::create_dir_all(dir)
     {
-        return Outcome::Failed(format!("无法创建文件夹：{e}"));
+        return Outcome::Failed(format!("Failed to create directory: {e}"));
     }
     let part = part_path(dest);
     if let Err(e) = encode(ff, src, &part, opts, cancel) {
@@ -357,12 +359,12 @@ pub fn convert_one(
     };
     if let Err(e) = std::fs::rename(&part, dest) {
         let _ = std::fs::remove_file(&part);
-        return Outcome::Failed(format!("无法保存：{e}"));
+        return Outcome::Failed(format!("Failed to save: {e}"));
     }
     Outcome::Done { warning }
 }
 
-/// ffmpeg 读源文件转码到 `out`（CUE 分轨用 `-ss` / `-t` 截取整轨文件）。
+/// Transcode source to `out` via ffmpeg (CUE tracks slice the image with `-ss` / `-t`).
 fn encode(
     ff: &Path,
     src: &Path,
@@ -386,19 +388,19 @@ fn encode(
             r.audio
         }
         None if zeo_metadata::cue::is_virtual(src) => {
-            return Err("CUE: 找不到音轨或音频文件".to_owned());
+            return Err("CUE: track or audio file not found".to_owned());
         }
         None => src.to_path_buf(),
     };
     cmd.arg("-i").arg(&input);
-    // 只要第一条音轨；标签与封面由我们自己复制（CUE 分轨要用 CUE 的字段）。
+    // Keep only the first audio stream; tags and cover are copied separately (CUE uses CUE fields).
     cmd.args(["-map", "0:a:0", "-map_metadata", "-1"]);
     cmd.args(codec_args(opts, bits));
     cmd.arg(out);
     ffmpeg::Running::spawn(cmd)?.wait(cancel)
 }
 
-/// 各目标格式的 ffmpeg 编码参数。
+/// ffmpeg encoding arguments for each target format.
 fn codec_args(opts: &Options, bits: u16) -> Vec<String> {
     let rate = format!("{}k", opts.bitrate_kbps.max(32));
     let deep = bits > 16;
@@ -435,7 +437,7 @@ fn codec_args(opts: &Options, bits: u16) -> Vec<String> {
     args
 }
 
-/// 把 `src` 的标签与内嵌封面写进 `dest`（CUE 分轨取 CUE 合成的字段）。
+/// Copy tags and embedded cover from `src` to `dest` (CUE tracks use synthesized CUE fields).
 fn copy_tags(src: &Path, dest: &Path) -> Result<(), String> {
     use zeo_metadata::write::{CoverEdit, Edit, TagEdits, read_fields, write_tags};
     let mut fields: Vec<_> = read_fields(src)?

@@ -1,16 +1,16 @@
 #!/bin/sh
-# 算出本次 diff 要测 / 要查的 crate，CI 只编译它们，绝不全量。
+# Compute which crates the current diff needs to test/check so CI only builds those.
 #
 #   sh scripts/ci-scope.sh <base-ref> [head-ref]
 #
-# 输出三行（source 或写进 GITHUB_OUTPUT 都行）：
-#   TEST_PKGS="zeo-metadata zeo-db"      —— 有改动的 crate，`cargo test -p` 跑它
-#   CHECK_PKGS="zeo-engine zeo-native …" —— 传递依赖它的 crate，`cargo check` 防
-#                                           API 破坏（check 不产生代码，便宜）
-#   UI=1                                 —— 要跑 `nsh check .` + `nsh test`：TSX
-#                                           界面（App.tsx / src / tests）或它导入的
-#                                           `zeo-native`（及其依赖）有改动
-# TEST / CHECK 为 "FULL" 表示该跑全量（manifest / CI 本身改动、算不出 base 等）。
+# Outputs three lines (suitable for `source` or `$GITHUB_OUTPUT`):
+#   TEST_PKGS="zeo-metadata zeo-db"      — changed crates, run `cargo test -p`
+#   CHECK_PKGS="zeo-engine zeo-native …" — transitive dependents, run `cargo check`
+#                                          to catch API breaks (no codegen, cheap)
+#   UI=1                                 — run `nsh check .` + `nsh test`: TSX UI
+#                                          (App.tsx / src / tests) or imported
+#                                          `zeo-native` (and its deps) changed
+# TEST / CHECK = "FULL" means run everything (manifest/CI changes, missing base, etc.).
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -49,7 +49,7 @@ for f in $changed; do
         App.tsx | src/* | tests/* | nsh.json | theme.json | tsconfig.json | resources/*)
             ui=1
             ;;
-        # 工作区级文件影响所有 crate：全量（少数情况，不取巧）。
+        # Workspace-level files affect all crates: full run (rare, no shortcuts).
         Cargo.toml | Cargo.lock | .github/* | scripts/* | .cargo/*)
             full=1
             ;;
@@ -72,8 +72,9 @@ pkgs="$(echo "$pkgs" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ *$//')"
     exit 0
 }
 
-# 反向依赖闭包：改了 A 就要 check 所有传递依赖 A 的 crate（API 破坏它们才
-# 显现）。cargo metadata 给 workspace 内的依赖边，python3 做传递闭包。
+# Reverse-dependency closure: changing A requires checking all transitive
+# dependents of A (where API breaks surface). `cargo metadata` provides
+# workspace dependency edges; python3 computes the transitive closure.
 deps="$(cargo metadata --format-version 1 --no-deps | python3 -c '
 import json, sys
 meta = json.load(sys.stdin)
@@ -114,7 +115,7 @@ for p in $all; do
     esac
 done
 
-# 界面导入 `zeo-native`：它（或它依赖的 crate）改了，界面测试也要跑。
+# UI imports `zeo-native`: if it (or its dependencies) changed, run UI tests too.
 case " $all " in
     *" zeo-native "*) ui=1 ;;
 esac

@@ -1,8 +1,9 @@
 use super::*;
 
-/// 解码一块并写入环形缓冲；返回 Ok(true) 表示当前数据源到尾。缓冲
-/// 放不下的部分留在 `backlog`，下次先送；`backlog` 还没送完时不解码
-/// 新包。`l.eof` 后数据源换成预取的 `next`（同一缓冲接着推，无缝）。
+/// Decode one block and push into the ring buffer; returns `Ok(true)` at EOF.
+/// Samples that don't fit stay in `backlog` and are pushed first next time (no new
+/// packets decoded while `backlog` is non-empty). After `l.eof`, switches source to
+/// prefetched `next` for gapless playback in the same ring buffer.
 pub(crate) fn fill_ring(
     l: &mut Loaded,
     shared: &Arc<Shared>,
@@ -18,7 +19,7 @@ pub(crate) fn fill_ring(
         l.backlog_pos = 0;
     }
     let (src, src_channels, resampler) = if l.eof {
-        let next = l.next.as_mut().expect("eof 时 next 必在");
+        let next = l.next.as_mut().expect("next must exist when eof");
         (&mut next.source, next.src_channels, &mut next.resampler)
     } else {
         (&mut l.source, l.src_channels, &mut l.resampler)
@@ -29,14 +30,14 @@ pub(crate) fn fill_ring(
     if block.len() / src_channels.max(1) == 0 {
         return Ok(false);
     }
-    // 1) 声道数一致时直接借用解码块，省去一次整块拷贝
+    // 1) Borrow decoded block directly when channel counts match, avoiding a full copy.
     let aligned: &[f32] = if src_channels.max(1) == dev_channels.max(1) {
         block
     } else {
         convert_channels(block, src_channels, dev_channels, &mut l.carry);
         &l.carry
     };
-    // 2) 重采样或直通
+    // 2) Resample or pass through
     let samples: &[f32] = if let Some(r) = resampler.as_mut() {
         l.out.clear();
         r.push(aligned, &mut l.out)?;
@@ -51,7 +52,7 @@ pub(crate) fn fill_ring(
     Ok(false)
 }
 
-/// 交错样本声道转换（mono↔stereo、多声道降混）。
+/// Interleaved sample channel conversion (mono <-> stereo, multi-channel downmix).
 pub(crate) fn convert_channels(input: &[f32], from: usize, to: usize, out: &mut Vec<f32>) {
     out.clear();
     let from = from.max(1);
@@ -72,7 +73,7 @@ pub(crate) fn convert_channels(input: &[f32], from: usize, to: usize, out: &mut 
             }
             (2, 1) => out.push((input[start] + input[start + 1]) * 0.5),
             _ => {
-                // 多声道平均到单声道再复制到所有目标声道。
+                // Average multi-channel to mono, then duplicate to all target channels.
                 let sum: f32 = input[start..start + from].iter().sum();
                 let avg = sum / from as f32;
                 for _ in 0..to {
@@ -83,9 +84,9 @@ pub(crate) fn convert_channels(input: &[f32], from: usize, to: usize, out: &mut 
     }
 }
 
-/// cpal 回调：取环形缓冲、施加音量、推进播放位置。
-/// 淡出到静音再返回（没在播放或关闭淡变时立即返回）。等待期间继续填充
-/// 缓冲，长淡出也不会断音。
+/// Fade out to silence before returning (returns immediately if not playing or
+/// fade is disabled). Keeps filling the ring buffer while waiting so long fades
+/// never underrun.
 pub(crate) fn fade_out(
     shared: &Arc<Shared>,
     loaded: &mut Option<Loaded>,
@@ -113,12 +114,12 @@ pub(crate) fn fade_out(
     }
 }
 
-/// 淡变曲线：线性增益的 smoothstep，听感比线性平滑。
+/// Fade curve: smoothstep of linear gain, which sounds smoother than linear.
 pub(crate) fn fade_curve(gain: f32) -> f32 {
     gain * gain * (3.0 - 2.0 * gain)
 }
 
-/// 每帧增益步长（`ms` 毫秒内从 0 到 1）。
+/// Per-frame gain step (0 to 1 over `ms` milliseconds).
 pub(crate) fn fade_step(ms: u32, rate: u32) -> f32 {
     if ms == 0 {
         1.0
@@ -146,11 +147,11 @@ pub(crate) fn output_callback(
         );
         let mut gain = f32::from_bits(shared.gain.load(Ordering::Relaxed));
         let ch = channels.max(1);
-        // 取样 → EQ → rg × 音量 × 淡变 → 钳到 ±1。
+        // Pop -> EQ -> rg * volume * fade -> clamp to ±1.
         let take = shared.ring.pop(data.len(), |i, sample| data[i] = sample);
         eq.process(&mut data[..take], ch);
         if gain == target {
-            // 稳态快路径：提前计算总缩放系数，无取模分支，便于 LLVM 自动 SIMD 向量化。
+            // Steady-state fast path: precompute total scale without modulo branches for LLVM auto-vectorization.
             let scale = rg * volume * fade_curve(gain);
             for x in &mut data[..take] {
                 *x = (*x * scale).clamp(-1.0, 1.0);
@@ -178,8 +179,8 @@ pub(crate) fn output_callback(
                 }
             }
         }
-        // 欠载沿软化（~2ms）：缓冲没填满时给尾巴拉到 0、续播头端从 0
-        // 拉回——硬零沿会咔哒。只在欠载边界动数据，正常播放无感。
+        // Underrun edge softening (~2ms): ramp tail down to 0 on underrun and resume
+        // head from 0 to avoid hard-zero clicks. Only touches underrun boundaries.
         if take > 0 {
             let edge =
                 ((shared.dev_rate.load(Ordering::Relaxed) / 500).max(1) as usize).min(take / ch);
@@ -202,7 +203,7 @@ pub(crate) fn output_callback(
             }
         }
         *starved = take < data.len();
-        // 缓冲空了（还没解出来）也照样推进淡出，不让引擎干等。
+        // Advance fade-out even when the ring buffer is empty so the engine doesn't stall.
         if take == 0 && target < gain {
             gain = (gain - step * (data.len() / ch) as f32).max(target);
         }
@@ -221,7 +222,7 @@ pub(crate) fn output_callback(
     }
 }
 
-/// 发布媒体会话状态。
+/// Publish media session state.
 pub(crate) fn publish_media(shared: &Arc<Shared>, media: &MediaSession, _force: bool) {
     let snap = shared.snapshot();
     media.publish(&snap);

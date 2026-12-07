@@ -1,6 +1,8 @@
-//! 引擎：`lib.rs` 是门面（`Player` 解码/输出/系统媒体会话、`Library` 多根
-//! 曲库、`Meta` 歌词与波形），`audio` / `codec` / `media` 是引擎线程、解码
-//! 与系统媒体会话的实现；`waveform` 波形条、`convert` 格式转换（编码）。纯 Rust 接口，UI（`crate::ui`）与测试直接调用。
+//! Engine: `lib.rs` is the facade (`Player` for decode/output/system media session,
+//! `Library` for multi-root library, `Meta` for lyrics and waveforms); `audio`,
+//! `codec`, and `media` implement the engine thread, decoding, and system media
+//! session; `waveform` computes waveform bars; `convert` handles format conversion.
+//! Pure Rust API called directly by UI and tests.
 
 pub mod audio;
 pub mod codec;
@@ -9,12 +11,13 @@ pub mod eq;
 mod media;
 pub mod waveform;
 
-/// 主窗口原生句柄（Windows SMTC 要挂在窗口上）：shell 找到窗口时写入，
-/// 引擎线程轮询读取。放在引擎侧：引擎在 shell 之下，不反向依赖窗口。
+/// Main window native handle (Windows SMTC must attach to a window): written by
+/// shell when found, polled by the engine thread. Lives on the engine side so the
+/// engine stays below shell without a reverse dependency.
 #[cfg(target_os = "windows")]
 static HWND: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// `zeo_shell` 找到主窗口后调用（窗口句柄数值，0 = 未找到）。
+/// Called by `zeo_shell` when the main window is found (HWND value, 0 = not found).
 #[cfg(target_os = "windows")]
 pub fn set_hwnd(value: u64) {
     HWND.store(value, std::sync::atomic::Ordering::Relaxed);
@@ -37,30 +40,32 @@ use zeo_types::config::TrackEntry;
 use crate::audio::{EngineCmd, EngineHandle, Snapshot};
 use zeo_metadata::lyrics::{LyricOptions, LyricsOutput, parse_lyric};
 
-/// 播放器引擎句柄。
+/// Player engine handle.
 pub struct Player {
     engine: EngineHandle,
-    /// 上次写进数据库的播放状态（[`Player::remember`]）。
+    /// Last playback state written to DB ([`Player::remember`]).
     memory: Mutex<Memory>,
 }
 
-/// 已保存的播放状态。
+/// Saved playback state.
 #[derive(Default)]
 struct Memory {
     last: Option<LastPlayed>,
     playing: bool,
     queue: Option<Arc<Vec<String>>>,
-    /// 上次写 `last` 的时刻：播放中按它推算「正常走到哪」，区分跳转与自然前进。
+    /// Timestamp when `last` was last saved: used to estimate expected position
+    /// while playing and distinguish seeks from natural progression.
     saved_at: Option<Instant>,
 }
 
-/// 播放中进度的定期保存间隔（换曲 / 播放暂停 / 跳转 / 队列变化立即写）。
+/// Periodic save interval during playback (track/play-state/seek/queue changes save immediately).
 const REMEMBER_EVERY: Duration = Duration::from_secs(10);
-/// 位置与按时间推算的位置相差超过它就算跳转（seek），立即写。
+/// Deviation from expected position beyond this is treated as a seek and saved immediately.
 const SEEK_JUMP_SECS: f64 = 2.0;
 
-/// 进度要不要写：换曲、播放 / 暂停切换、跳转立即写；播放中自然前进每
-/// [`REMEMBER_EVERY`] 写一次；暂停中位置不动不写。
+/// Whether progress should be persisted: immediately on track change, play/pause
+/// toggle, or seek; every [`REMEMBER_EVERY`] during normal playback; never while paused
+/// at a fixed position.
 fn progress_moved(
     old: Option<&LastPlayed>,
     was_playing: bool,
@@ -85,8 +90,8 @@ fn progress_moved(
 }
 
 impl Player {
-    /// 新建播放器（启动解码/输出线程与系统媒体会话）。
-    // 不实现 Default：新建会启动线程与系统媒体会话，不该隐式发生。
+    /// Create a new player (spawns decode/output threads and system media session).
+    // Do not implement Default: creating spawns threads and media sessions, which shouldn't happen implicitly.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Player {
@@ -95,13 +100,13 @@ impl Player {
         }
     }
 
-    /// 进程内唯一的播放器（UI 用）。
+    /// Process-wide singleton player (for UI).
     pub fn global() -> &'static Player {
         static PLAYER: OnceLock<Player> = OnceLock::new();
         PLAYER.get_or_init(Player::new)
     }
 
-    /// 打开并播放 `path`；`queue` 为所在列表（上一首/下一首）。
+    /// Open and play `path`; `queue` is the containing list (for prev/next).
     pub fn open(&self, path: String, queue: Vec<String>) {
         self.engine.send(EngineCmd::Load {
             path: PathBuf::from(path),
@@ -109,12 +114,12 @@ impl Player {
         });
     }
 
-    /// 把 `paths` 追加到当前队尾（当前曲目与循环模式不变）。
+    /// Append `paths` to the end of the current queue (keeps current track and loop mode).
     pub fn queue_add(&self, paths: Vec<String>) {
         self.engine.send(EngineCmd::QueueAdd(paths));
     }
 
-    /// 装载 `path` 但不播放，停在 `time` 秒。
+    /// Load `path` without playing, paused at `time` seconds.
     pub fn cue(&self, path: String, queue: Vec<String>, time: f64) {
         self.engine.send(EngineCmd::Cue {
             path: PathBuf::from(path),
@@ -123,9 +128,10 @@ impl Player {
         });
     }
 
-    /// 写回当前曲目文件前释放解码器：阻塞到引擎线程真的丢掉文件句柄
-    /// （Windows 上打开中的文件不能原子替换），返回当时的 `(播放位置, 是否在播)`，
-    /// 由 [`Self::reload`] 传回恢复。当前没有曲目时返回 `(0.0, false)`。
+    /// Release the decoder before writing back to the current track's file: blocks
+    /// until the engine thread actually drops the file handle (open files cannot be
+    /// atomically replaced on Windows). Returns `(position, was_playing)` to restore
+    /// via [`Self::reload_current`]; returns `(0.0, false)` if no track is loaded.
     pub fn release_current(&self) -> (f64, bool) {
         let snap = self.state();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -134,15 +140,16 @@ impl Player {
         (snap.current_time, snap.is_playing)
     }
 
-    /// `release_current` 之后、文件已原子替换：重载当前曲目（快照换
-    /// `MetaCache` 里的新元数据，标题 / 封面刷新），seek 回 `position`，
-    /// 恢复 `playing`。写失败了也要调——原文件没动，照常恢复。
+    /// After `release_current` and atomic file replacement: reload the current track
+    /// (refreshing snapshot metadata from `MetaCache` so title/cover update), seek
+    /// back to `position`, and restore `playing`. Must also be called if the write
+    /// failed so the original file is restored.
     pub fn reload_current(&self, position: f64, playing: bool) {
         self.engine.send(EngineCmd::Reload { position, playing });
     }
 
-    /// 恢复上次播放的曲目（暂停在上次的位置）：还没有曲目、文件还在时才做。
-    /// 返回恢复的曲目路径（装载在引擎线程异步完成）。
+    /// Restore the last played track (paused at its last position) if no track is
+    /// loaded and the file still exists. Returns the restored path (loaded asynchronously).
     pub fn restore_last(&self) -> Option<String> {
         if self.state().track.path.is_some() {
             return None;
@@ -159,16 +166,16 @@ impl Player {
         Some(path)
     }
 
-    /// 记下播放状态（曲目、位置、队列），下次启动由 [`Self::restore_last`]
-    /// 恢复。界面轮询（100 ms）时传入快照；换曲、播放 / 暂停、跳转或队列
-    /// 变了立即写，播放中自然前进每 10 秒写一次（数据库写线程）。退出时
-    /// 由 [`Self::remember_now`] 补写最新位置。
+    /// Record playback state (track, position, queue) for [`Self::restore_last`] on
+    /// next launch. Called from UI polling (100ms) with a snapshot: writes immediately
+    /// on track/play-state/seek/queue changes, and every 10s during playback (on the
+    /// DB writer thread). [`Self::remember_now`] flushes the latest position on exit.
     pub fn remember(&self, snap: &Snapshot) {
         self.remember_inner(snap, false);
     }
 
-    /// 退出前补写：不管间隔，把当前位置（和变了的队列）排进数据库写线程；
-    /// 调用方随后 `zeo_db::flush` 等它落盘。
+    /// Flush before exit: queue current position (and changed queue) onto the DB
+    /// writer thread regardless of interval; caller should follow with `zeo_db::flush`.
     pub fn remember_now(&self) {
         self.remember_inner(&self.state(), true);
     }
@@ -250,7 +257,8 @@ impl Player {
         self.engine.send(EngineCmd::SeekBy(delta));
     }
 
-    /// 设置音量：立即写入共享状态（输出回调下一块就生效），再通知引擎线程。
+    /// Set volume: updates shared state immediately (takes effect on the next output
+    /// callback block), then notifies the engine thread.
     pub fn set_volume(&self, volume: f64) {
         let volume = volume.clamp(0.0, 1.0);
         self.engine.shared.volume.store(
@@ -260,10 +268,10 @@ impl Player {
         self.engine.send(EngineCmd::SetVolume(volume));
     }
 
-    /// 拖动音量滑条中的即时音量：只写共享状态，不发命令——
-    /// `EngineCmd::SetVolume` 每次都会重发媒体会话（快照 + 原生
-    /// `set_state`），拖动一秒上百次会把原生调用打满；抬起时由
-    /// `set_volume` 收尾发布。
+    /// Live volume while dragging the slider: writes shared state only without sending
+    /// a command—`EngineCmd::SetVolume` republishes the media session (snapshot +
+    /// native `set_state`) on every call, which would saturate native calls during
+    /// drags; `set_volume` finalizes on release.
     pub fn set_volume_live(&self, volume: f64) {
         self.engine.shared.volume.store(
             (volume.clamp(0.0, 1.0) as f32).to_bits(),
@@ -271,7 +279,7 @@ impl Player {
         );
     }
 
-    /// 播放当前队列的第 `index` 首。
+    /// Play track at `index` in the current queue.
     pub fn jump(&self, index: usize) {
         self.engine.send(EngineCmd::Jump(index as i64));
     }
@@ -284,7 +292,7 @@ impl Player {
         self.engine.send(EngineCmd::Previous);
     }
 
-    /// 淡入淡出时长（毫秒；0 关闭），用于播放 / 暂停 / 跳转 / 切歌。
+    /// Fade duration in milliseconds (0 = disabled), used for play/pause/seek/track change.
     pub fn set_fade_ms(&self, ms: u32) {
         self.engine
             .shared
@@ -292,22 +300,23 @@ impl Player {
             .store(ms.min(5000), std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// 设置循环模式（队列按新模式重排，当前曲目不变）。
+    /// Set loop mode (reorders queue for the new mode; keeps current track).
     pub fn set_loop_mode(&self, mode: crate::audio::LoopMode) {
         self.engine.send(EngineCmd::SetLoopMode(mode));
     }
 
-    /// 切到下一个循环模式（顺序 → 单曲 → 随机）。
+    /// Cycle to the next loop mode (All -> Single -> Random).
     pub fn cycle_loop_mode(&self) {
         self.set_loop_mode(self.engine.shared.loop_mode().cycle());
     }
 
-    /// 当前循环模式。
+    /// Current loop mode.
     pub fn loop_mode(&self) -> crate::audio::LoopMode {
         self.engine.shared.loop_mode()
     }
 
-    /// 输出设备变化（拔耳机、切默认设备）时是否暂停播放。
+    /// Whether to pause playback when the output device changes (e.g., unplugging
+    /// headphones or switching the default device).
     pub fn set_pause_on_device_change(&self, on: bool) {
         self.engine
             .shared
@@ -315,14 +324,14 @@ impl Player {
             .store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// ReplayGain 设置（立即生效；对正在播放的曲目重算增益）。
+    /// ReplayGain settings (takes effect immediately; recomputes gain for playing track).
     pub fn set_replaygain(&self, cfg: crate::audio::ReplayGainConfig) {
         self.engine.send(EngineCmd::SetReplayGain(cfg));
     }
 
-    /// 播放统计的阈值（听过多少算一次播放）。写共享原子量，引擎主
-    /// 循环下一轮即按新值判定；`min_percent` 限 0–100，`min_secs` 限
-    /// 0–3600，0 表示不用该条件。
+    /// Play count thresholds (how much playback counts as a play). Written to shared
+    /// atomics so the engine loop picks them up next iteration; `min_percent` is
+    /// clamped to 0..=100, `min_secs` to 0..=3600 (0 disables that condition).
     pub fn set_stats_thresholds(&self, min_percent: u32, min_secs: u32) {
         self.engine
             .shared
@@ -334,7 +343,7 @@ impl Player {
             .store(min_secs.min(3600), std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// 播放记录代次：每记一次播放 +1（界面据此刷新统计）。
+    /// Play count generation: incremented by 1 on each recorded play (UI refreshes stats).
     pub fn plays_generation(&self) -> u64 {
         self.engine
             .shared
@@ -342,7 +351,8 @@ impl Player {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// 均衡器设置（立即生效：写配置 + 加代次，回调下一块读取）。
+    /// Equalizer settings (takes effect immediately: updates config + bumps generation
+    /// for the next output callback block).
     pub fn set_eq(&self, cfg: crate::eq::EqConfig) {
         *self
             .engine
@@ -356,18 +366,19 @@ impl Player {
             .fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 
-    /// 测试用：注入一个输出设备事件（`#[cfg(test)]` 跨 crate 不可见，只能 pub）。
+    /// For tests: inject a simulated output device event (`#[cfg(test)]` is not
+    /// visible across crates, so this must be `pub`).
     pub fn simulate_device_event(&self, ev: crate::audio::DeviceEvent) {
         self.engine.send(EngineCmd::Device(ev));
     }
 
-    /// 当前状态快照。
+    /// Current state snapshot.
     pub fn state(&self) -> Snapshot {
         self.engine.snapshot()
     }
 }
 
-/// 本地曲库（多根目录、索引、流派拆分）。
+/// Local music library (multi-root, index, genre splitting).
 #[derive(Default)]
 pub struct Library;
 
@@ -380,12 +391,12 @@ impl Library {
         library_store().roots()
     }
 
-    /// 添加音乐根目录（规范化、去重、持久化）；返回新列表。
+    /// Add a music root folder (canonicalized, deduplicated, persisted); returns updated list.
     pub fn add_root(&self, path: String) -> Result<Vec<String>, String> {
         library_store().add_root(&path)
     }
 
-    /// 移除音乐根目录；返回新列表。
+    /// Remove a music root folder; returns updated list.
     pub fn remove_root(&self, path: String) -> Vec<String> {
         library_store().remove_root(&path)
     }
@@ -395,7 +406,7 @@ impl Library {
     }
 }
 
-/// 歌词来源。
+/// Lyrics source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LyricsSource {
     External,
@@ -403,12 +414,13 @@ pub enum LyricsSource {
     None,
 }
 
-/// 歌词与波形。
+/// Lyrics and waveforms.
 pub struct Meta;
 
-/// 已解析歌词的小缓存：只留播放位置附近的几首（当前曲目 + 队尾预载）。
-/// 歌词文本大，不进全局元数据缓存 / 数据库；条目带音频与 `.lrc` 的
-/// 文件指纹，任一变了自动失效。命中时移到队尾（LRU）。
+/// Small LRU cache for parsed lyrics: retains only a few tracks near playback
+/// (current track + queued prefetch). Lyrics text is large and excluded from
+/// the global metadata cache / DB; entries key by audio + `.lrc` stamps so
+/// changes invalidate automatically. Hits move to the tail (LRU).
 const LYRICS_CAP: usize = 8;
 type LyricsCache = Mutex<Vec<(String, u64, Arc<(LyricsOutput, LyricsSource)>)>>;
 
@@ -418,15 +430,15 @@ fn lyrics_cache() -> &'static LyricsCache {
 }
 
 impl Meta {
-    /// 歌词：外置同名 `.lrc` 优先，其次内嵌（按需 lofty 读，不进全局
-    /// 缓存）；按 ap-spec 算法解析。结果进 [`lyrics_cache`]——在后台
-    /// 线程调它即为队尾曲目的歌词预载。
+    /// Lyrics: external `.lrc` or embedded (read on demand via lofty, not cached
+    /// globally), parsed per ap-spec. Results enter [`lyrics_cache`]—calling this
+    /// on a background thread prefetches upcoming tracks.
     pub fn lyrics(path: &str) -> (LyricsOutput, LyricsSource) {
         let path = Path::new(path);
         let lrc = find_external_lrc(path);
         let prefer = library_store().prefer_local_lyrics();
         let stamp = |p: &Path| zeo_metadata::cue::stamp(p).map_or(0, |(s, _)| s);
-        // 缓存键含 .lrc 指纹与「本地优先」开关：任一变化自动失效。
+        // Cache key includes `.lrc` stamp and `prefer_local` flag so any change invalidates.
         let key = lrc
             .as_deref()
             .map_or_else(|| stamp(path), |l| stamp(path) ^ stamp(l).wrapping_mul(31))
@@ -455,26 +467,27 @@ impl Meta {
         (out, out_source)
     }
 
-    /// 曲目的外置歌词文件路径（同名 `.lrc`）。
+    /// Path to external lyrics file (same-stem `.lrc`).
     pub fn external_lrc(path: String) -> Option<String> {
         find_external_lrc(Path::new(&path)).map(|p| p.to_string_lossy().into_owned())
     }
 
-    /// 清空歌词缓存（隐藏到托盘时调）：歌词文本大，显示后按需重读。
+    /// Clear lyrics cache (called when hiding to tray): lyrics text is large and
+    /// will be re-read on demand when shown again.
     pub fn clear_lyrics() {
         lyrics_cache().lock().unwrap().clear();
     }
 
-    /// 曲目封面的主色调（色相 0..360、饱和度 0..1），还没算出来为
-    /// `None`：扫描 / 封面生成时写进全局元数据缓存——这里同步读，不
-    /// 触发计算。
+    /// Dominant color of the track's cover `(hue 0..360, saturation 0..1)`, or
+    /// `None` if not yet computed: written to the global metadata cache during scan
+    /// or cover generation, and read synchronously here without triggering work.
     pub fn art_hue(path: &str) -> Option<(f32, f32)> {
         zeo_metadata::covers::art_hue(Path::new(path))
     }
 }
 
-/// 同目录同名 `.lrc`（大小写两种尝试）。CUE 虚拟曲目没有：与 `.cue`
-/// 同名的 `.lrc` 是整张专辑的，对不上单轨。
+/// Same-directory, same-stem `.lrc` (tries lowercase and uppercase). Excluded for
+/// CUE virtual tracks, where a same-stem `.lrc` belongs to the whole album image.
 fn find_external_lrc(path: &Path) -> Option<PathBuf> {
     if zeo_metadata::cue::is_virtual(path) {
         return None;
@@ -487,8 +500,8 @@ fn find_external_lrc(path: &Path) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// 真正读歌词：外置 `.lrc` 与内嵌按「本地优先」开关取序，首选读不到
-/// 回退另一头；解析后由 [`Meta::lyrics`] 放进小缓存。
+/// Actually load lyrics: orders external `.lrc` and embedded per `prefer_local`,
+/// falling back to the other; [`Meta::lyrics`] caches the parsed result.
 fn load_lyrics(
     path: &Path,
     lrc: Option<&Path>,
@@ -538,7 +551,7 @@ mod remember_tests {
         let t0 = Instant::now();
         let at = |secs: u64| t0 + Duration::from_secs(secs);
         let old = last("a.flac", 30.0);
-        // 首次 / 换曲 / 播放暂停切换：立即写。
+        // First / track change / play-pause toggle: save immediately.
         assert!(progress_moved(None, true, None, "a.flac", 30.0, true, t0));
         assert!(progress_moved(
             Some(&old),
@@ -558,7 +571,7 @@ mod remember_tests {
             false,
             at(1)
         ));
-        // 播放中自然前进：10 秒内不写，满 10 秒写。
+        // Natural progression during playback: skip within 10s, save at 10s.
         assert!(!progress_moved(
             Some(&old),
             true,
@@ -586,7 +599,7 @@ mod remember_tests {
             true,
             at(10)
         ));
-        // 跳转（与推算位置差 ≥ 2 秒）：立即写，前后都算。
+        // Seek (deviation >= 2s from expected): save immediately, forward or backward.
         assert!(progress_moved(
             Some(&old),
             true,
@@ -605,7 +618,7 @@ mod remember_tests {
             true,
             at(3)
         ));
-        // 暂停中：位置不动不写（多久都不写），暂停时拖动进度写。
+        // Paused: fixed position never saves; scrubbing while paused saves.
         assert!(!progress_moved(
             Some(&old),
             false,

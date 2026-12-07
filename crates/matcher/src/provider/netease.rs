@@ -1,7 +1,7 @@
-//! NCM 数据源适配。
+//! NCM provider adapter.
 //!
-//! 复用 `SPlayer-Dev/SPlayer-Next` 的 `eapi` 客户端协议（`interfacepc.music.163.com/eapi/*`，
-//! AES-128-ECB + MD5 签名 + 客户端 `header` / `NMTID` 探测缓存）。
+//! Reuses `SPlayer-Dev/SPlayer-Next`'s `eapi` client protocol (`interfacepc.music.163.com/eapi/*`,
+//! AES-128-ECB + MD5 signing + client `header` / `NMTID` probe cache).
 
 use std::fmt::Write;
 use std::sync::Mutex;
@@ -60,7 +60,7 @@ impl NetEaseProvider {
         if let Some(id) = &guard.cached {
             return (Some(id.clone()), false);
         }
-        // 服务端仅在未携带 NMTID 的 eapi 请求下发合法 Set-Cookie: NMTID=...
+        // Server only issues a valid `Set-Cookie: NMTID=...` on eapi requests without NMTID.
         if guard.retries_left > 0 {
             return (None, true);
         }
@@ -111,7 +111,7 @@ impl NetEaseProvider {
 
     fn post_eapi(&self, uri: &str, mut params: Map<String, Value>) -> Result<String, String> {
         let Some(path) = uri.strip_prefix("/api/") else {
-            return Err(format!("无效的 NCM API 路径: {uri}"));
+            return Err(format!("Invalid NCM API path: {uri}"));
         };
         let url = format!("{EAPI_DOMAIN}/eapi/{path}");
         let (nmtid, probing_nmtid) = self.resolve_nmtid();
@@ -144,7 +144,7 @@ impl NetEaseProvider {
                     break;
                 }
                 Err(e) => {
-                    last_err = format!("NCM 请求失败: {e}");
+                    last_err = format!("NCM request failed: {e}");
                     if attempt < MAX_RETRY_ATTEMPTS {
                         std::thread::sleep(Duration::from_millis(attempt * 200));
                     }
@@ -167,7 +167,7 @@ impl NetEaseProvider {
         let bytes = resp
             .body_mut()
             .read_to_vec()
-            .map_err(|e| format!("读取 NCM 响应失败: {e}"))?;
+            .map_err(|e| format!("Failed to read NCM response: {e}"))?;
         let (text, value) = decode_response_body(status, &bytes)?;
         check_business_status(status, &value)?;
         Ok(text)
@@ -290,7 +290,7 @@ pub(crate) fn decode_response_body(status: u16, bytes: &[u8]) -> Result<(String,
     {
         return Ok((text.to_owned(), val));
     }
-    // 少数节点即使传了 e_r=false 仍可能返回 eapi 密文字节流，回退解密再解析。
+    // A few nodes still return eapi-encrypted bytes even with e_r=false; fall back to decrypting.
     if let Some(plain) = aes_ecb_decrypt(EAPI_KEY, bytes)
         && let Ok(text) = String::from_utf8(plain)
         && let Ok(val) = serde_json::from_str::<Value>(&text)
@@ -298,7 +298,7 @@ pub(crate) fn decode_response_body(status: u16, bytes: &[u8]) -> Result<(String,
     {
         return Ok((text, val));
     }
-    Err(format!("解析 NCM JSON 失败 (HTTP {status})"))
+    Err(format!("Failed to parse NCM JSON (HTTP {status})"))
 }
 
 fn check_business_status(status: u16, value: &Value) -> Result<(), String> {
@@ -314,8 +314,8 @@ fn check_business_status(status: u16, value: &Value) -> Result<(), String> {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         return match msg {
-            Some(m) => Err(format!("NCM 接口错误 ({code}): {m}")),
-            None => Err(format!("NCM 接口错误 ({code})")),
+            Some(m) => Err(format!("NCM API error ({code}): {m}")),
+            None => Err(format!("NCM API error ({code})")),
         };
     }
     if !(200..300).contains(&status) {
@@ -344,7 +344,7 @@ impl MetadataProvider for NetEaseProvider {
         let id: i64 = candidate
             .source_id
             .parse()
-            .map_err(|_| "无效的 NCM 歌曲 ID".to_owned())?;
+            .map_err(|_| "Invalid NCM song ID".to_owned())?;
         let mut params = Map::new();
         params.insert("id".to_owned(), json!(id));
         params.insert("tv".to_owned(), json!(-1));
@@ -358,7 +358,8 @@ impl MetadataProvider for NetEaseProvider {
 }
 
 pub(crate) fn parse_search_response(body: &str) -> Result<Vec<MatchCandidate>, String> {
-    let v: Value = serde_json::from_str(body).map_err(|e| format!("解析 NCM JSON 失败: {e}"))?;
+    let v: Value =
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse NCM JSON: {e}"))?;
     check_business_status(200, &v)?;
     let Some(songs) = v.pointer("/result/songs").and_then(Value::as_array) else {
         return Ok(Vec::new());
@@ -442,7 +443,7 @@ pub(crate) fn parse_search_response(body: &str) -> Result<Vec<MatchCandidate>, S
 
 pub(crate) fn parse_lyric_response(body: &str) -> Result<Option<String>, String> {
     let v: Value =
-        serde_json::from_str(body).map_err(|e| format!("解析 NCM 歌词 JSON 失败: {e}"))?;
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse NCM lyric JSON: {e}"))?;
     check_business_status(200, &v)?;
     let lrc = v
         .pointer("/lrc/lyric")

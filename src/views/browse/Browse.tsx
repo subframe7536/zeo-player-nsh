@@ -1,5 +1,5 @@
-// 「音乐库 / 艺术家 / 专辑 / 标签」页（原 ui-view-browse 与 ui-views 的 library）：
-// 曲库曲目按键分组（分组在 Rust 里算），分组网格 + 详情列表。
+// Library / Artists / Albums / Tags pages (formerly ui-view-browse and ui-views/library):
+// library tracks grouped by key (grouping runs in Rust), group grid + detail list.
 import { computed, effect, Image, List, type ListRef, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Browse, type GroupJs, Library } from "zeo-native";
@@ -43,12 +43,12 @@ import {
 } from "../../store";
 import { Hero, NoLibrary, PinnedTrackList, TrackList } from "../base/TrackList";
 
-/** 曲库全部曲目 id（曲库版本变了重取）。 */
+/** All library track IDs (refetched when libraryVersion changes). */
 export const allIds = computed(() => {
   libraryVersion();
   return Library.allIds();
 });
-/** 曲库是否为空。 */
+/** Whether the library is empty. */
 export const libraryEmpty = computed(() => allIds().length === 0);
 
 function groupsOf(kind: "artists" | "albums" | "genres") {
@@ -58,17 +58,17 @@ function groupsOf(kind: "artists" | "albums" | "genres") {
   });
 }
 
-/** 艺术家 / 专辑网格共用的列数：卡宽节奏 184、卡间按 `CARD_PAD` 计。 */
+/** Shared column count for Artists / Albums grids: 184px card cadence with `CARD_PAD` spacing. */
 function gridColumns(): number {
   const width = contentBreak() - 2 * (PAGE_X - CARD_PAD);
   return Math.min(10, Math.max(2, Math.floor((width + CARD_PAD) / (184 + CARD_PAD))));
 }
 
-// --- 音乐库 ---------------------------------------------------------------------
+// --- Library --------------------------------------------------------------------
 
-/** 音乐库：全部歌曲（页头与列头固定在顶部）；带序号与大小列。 */
+/** Library: all tracks (page header and column headers pinned at top); includes track number and size columns. */
 export function LibraryPage() {
-  // 列头排序（页内状态，离开页面复位）；播放 / 定位都按显示顺序。
+  // Column sort (page-local state, resets on leave); playback and locate follow display order.
   const sort = signal<TrackSort | null>(null);
   const ids = sortedIds(allIds, sort);
   const totals = computed(() => {
@@ -97,9 +97,9 @@ export function LibraryPage() {
   );
 }
 
-// --- 头像 / 网格卡 -------------------------------------------------------------
+// --- Avatar / Grid Card -------------------------------------------------------
 
-/** 圆形头像：封面或首字。`size` 为空时铺满宽度、正方形。 */
+/** Circular avatar: cover or initial letter. Fills width as a square when `size` is omitted. */
 export function Avatar(props: { cover: string | null; name: string; size?: number | null; class?: string }) {
   const glyph = () => (props.size != null ? props.size * 0.4 : 64);
   const src = () => (props.cover != null ? coverFor(props.cover, props.size ?? 168) : null);
@@ -147,7 +147,7 @@ function CardText(props: { title: string; subtitle: string; center?: boolean }) 
   );
 }
 
-/** 专辑网格的列表（内存测量脚本滚动用；不在专辑网格时为 `null`）。 */
+/** Albums grid list ref (used by memory bench scroll script; `null` when not on Albums grid). */
 export let benchGrid: ListRef | null = null;
 
 function GroupGrid(props: {
@@ -178,13 +178,13 @@ function GroupGrid(props: {
   );
 }
 
-// --- 艺术家 ---------------------------------------------------------------------
+// --- Artists --------------------------------------------------------------------
 
 function albumsText(g: GroupJs): string {
   return t("browse.artistMeta", { count: g.count, albums: g.albumCount });
 }
 
-/** 艺术家网格；选中时是艺术家详情（首页热门艺术家、艺术家链接可深链进来）。 */
+/** Artists grid; shows artist detail when selected (deep-linked from Home hot artists and artist links). */
 export function ArtistsPage() {
   const groups = groupsOf("artists");
   return (
@@ -209,7 +209,7 @@ export function ArtistsPage() {
             />
           }
         >
-          {/* 换了选中项整页重建（按值作键）。 */}
+          {/* Rebuild page when selection changes (keyed by value). */}
           <Each of={artistSel() != null ? [artistSel()!] : []}>{(key) => <ArtistDetail groupKey={key()} />}</Each>
         </If>
       </If>
@@ -248,7 +248,7 @@ function ArtistDetail(props: { groupKey: string }) {
             onBack={() => setArtistSel(null)}
             onPlay={() => playList(untracked(ids), 0)}
           >
-            {/* 详情列表与音乐库同列（序号 / 大小）。 */}
+            {/* Detail list shares Library columns (index / size). */}
             <TrackColumns cols={COLUMNS_LIBRARY} sort={sort} style={{ marginHorizontal: -12 }} />
           </Hero>
         }
@@ -257,9 +257,9 @@ function ArtistDetail(props: { groupKey: string }) {
   );
 }
 
-// --- 专辑 ---------------------------------------------------------------------
+// --- Albums ---------------------------------------------------------------------
 
-/** 专辑网格；选中时是专辑详情。 */
+/** Albums grid; shows album detail when selected. */
 export function AlbumsPage() {
   const groups = groupsOf("albums");
   return (
@@ -344,9 +344,9 @@ function AlbumDetail(props: { groupKey: string }) {
   );
 }
 
-// --- 标签 ---------------------------------------------------------------------
+// --- Tags -----------------------------------------------------------------------
 
-/** 标签页：选中的标签（默认第一个）的曲目，页头与列头固定在顶部。 */
+/** Tags page: tracks for the selected tag (defaults to first), with pinned page and column headers. */
 export function GenresPage() {
   const groups = groupsOf("genres");
   const current = computed(() => {
@@ -355,7 +355,7 @@ export function GenresPage() {
     const sel = genreSel();
     return list.find((g) => g.key === sel) ?? null;
   });
-  // 没选或选中的标签已不在：选第一个。
+  // Select the first tag if none is selected or the selected tag no longer exists.
   effect(() => {
     const list = groups();
     if (list.length > 0 && current() == null) untracked(() => setGenreSel(list[0].key));

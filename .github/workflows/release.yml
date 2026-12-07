@@ -1,11 +1,12 @@
 name: Release
 
-# 打 v* tag（或 Actions → Release → Run workflow 手动跑）：macOS / Windows
-# 各打包一份，nsh update-manifest 生成更新清单 latest.json，建 GitHub
-# Release 并上传全部资产。设置 →「关于」的自更新查的就是这个 release 的
-# releases/latest/download/latest.json（nsh.json `updater.github`）。
-# 手动跑的 tag 自动取 nsh.json 的 version；该 tag 已存在就在 tag 提交上
-# 打包，不存在就打当前 ref（发布步把 tag 建在 GITHUB_SHA 上）。
+# On `v*` tag push (or manual Actions -> Release -> Run workflow): builds macOS
+# and Windows packages, runs `nsh update-manifest` to generate `latest.json`,
+# creates the GitHub Release, and uploads all assets. Settings -> About checks
+# `releases/latest/download/latest.json` (`nsh.json` `updater.github`).
+# On manual runs the tag defaults to `nsh.json` `version`; if that tag already
+# exists, it builds at the tag commit, otherwise at the current ref (the release
+# step creates the tag on `GITHUB_SHA`).
 on:
   push:
     tags: ["v*"]
@@ -27,10 +28,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      # 发行 tag：tag 推送走 GITHUB_REF_NAME，手动跑取 nsh.json 的 version。
-      # tag 已存在就再 checkout 到 tag 提交，保证产物和 release 指向的代码
-      # 一致（否则产物是手动选的那个 ref 的）。setup 在切换之后跑，本地
-      # action 与 nsh.json / setup.iss 也都取 tag 的版本。
+      # Release tag: tag pushes use `GITHUB_REF_NAME`, manual runs use `nsh.json`
+      # `version`. If the tag already exists, check out the tag commit so the
+      # artifacts match the code the release points to (otherwise they'd come
+      # from the manually selected ref). `setup` runs after switching so local
+      # actions, `nsh.json`, and `setup.iss` all match the tag version.
       - name: Resolve release tag
         id: tag
         shell: bash
@@ -49,12 +51,14 @@ jobs:
         with:
           ref: ${{ steps.tag.outputs.tag }}
       - uses: ./.github/actions/setup
-      # 图标按平台由 nsh.json 的 icon 对象给（Windows 满幅，见 AGENTS.md「应用图标」）。
+      # Icons are provided per platform via `nsh.json`'s `icon` object (full-bleed on Windows; see AGENTS.md "App Icons").
       - run: nsh package . --target ${{ matrix.target }}
-      # OTA 代码包：只含界面 TSX 的签名包（约 1 MB），已装上的应用下次检查更新时
-      # 先拿它、重启即生效，不必整包下载。release key 由 root key 认证（keys/release.cert，
-      # 已提交），secret 在仓库 secret `RELEASE_SECRET`；信任的 root 在 nsh.json 的
-      # `updater.packages.roots`。每次发版 nsh.json 的 `build` 必须递增。
+      # OTA code package: signed bundle containing only the TSX UI (~1 MB).
+      # Installed apps fetch this first on update check and apply on restart,
+      # avoiding a full download. The release key is certified by the root key
+      # (`keys/release.cert`, committed); the secret is in repo secret
+      # `RELEASE_SECRET`; trusted roots live in `nsh.json`
+      # `updater.packages.roots`. Increment `build` in `nsh.json` on every release.
       - name: OTA code package (macOS)
         if: runner.os == 'macOS'
         env:
@@ -66,9 +70,10 @@ jobs:
           rm -f "$RUNNER_TEMP/release.secret"
       - name: DMG (macOS)
         if: runner.os == 'macOS'
-        # 用户下载的安装镜像：拖 .app 到 Applications。更新归档
-        # ZeoPlayer-<ver>-macos-*.tar.gz 是 `nsh package` 按 updater 配置
-        # 写的（文件名带版本 + 平台三元组，update-manifest 靠它认平台）。
+        # User-facing installer image: drag `.app` to Applications. The update
+        # archive `ZeoPlayer-<ver>-macos-*.tar.gz` is written by `nsh package`
+        # per the updater config (filename includes version + platform triple,
+        # which `update-manifest` uses to identify the platform).
         run: |
           brew install create-dmg
           create-dmg --volname "Zeo Player" --window-size 640 400 \
@@ -76,8 +81,8 @@ jobs:
             --hide-extension "ZeoPlayer.app" --app-drop-link 470 190 \
             --no-internet-enable \
             ".nsh/out/ZeoPlayer-macOS.dmg" ".nsh/out/ZeoPlayer.app" || \
-          { # create-dmg 的 Finder 布局脚本在 CI 上偶发失败：退而求其次
-            # 出一个普通 UDZO（无窗口布局，内容一样）。
+          { # `create-dmg`'s Finder layout script occasionally fails on CI: fall
+            # back to a plain UDZO (no window layout, identical contents).
             hdiutil create -volname "Zeo Player" -srcfolder ".nsh/out/ZeoPlayer.app" \
               -ov -format UDZO ".nsh/out/ZeoPlayer-macOS.dmg"; }
       - name: Setup exe (Windows)
@@ -89,8 +94,9 @@ jobs:
           $src = (Get-Item ".nsh/out/ZeoPlayer").FullName
           $out = (New-Item -ItemType Directory -Force ".nsh/out").FullName
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/O$out" "/DAppVersion=$v" "/DSourceDir=$src" scripts/setup.iss
-      # archive: false：产物就是 zip / tar.gz / dmg / exe 本身，不再套一层
-      # 压缩；产物名取文件名。这种模式下每步只能传一个文件，所以按产物拆步。
+      # `archive: false`: artifacts are the zip/tar.gz/dmg/exe files themselves,
+      # without an extra wrapper archive; artifact names come from filenames.
+      # In this mode each step can only upload one file, so split per artifact.
       - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with:
@@ -122,11 +128,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # 同 package 的 tag 解析：手动跑用 nsh.json 的 version 选 tag，已存在
-      # 则切到 tag 提交，--entry . 读的 updater 配置与被打包的代码一致。
-      # 注意 setup 要在切 tag 之前跑：本地 action 按执行时的工作区取，
-      # 切到 tag 后会用 tag 里的旧 action（比如还没 Linux 装 nsh 的版本），
-      # 这个 job 在 ubuntu 上跑，旧 action 装不上 nsh。
+      # Same tag resolution as `package`: manual runs pick the tag from `nsh.json`
+      # `version`, switching to the tag commit if it exists so `--entry .` reads
+      # the updater config matching the packaged code. Note `setup` must run
+      # before checking out the tag: local actions are resolved from the current
+      # workspace, and older tags may lack the Linux `nsh` install step needed
+      # for this Ubuntu job.
       - name: Resolve release tag
         id: tag
         shell: bash
@@ -145,7 +152,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && steps.tag.outputs.exists == 'true'
         with:
           ref: ${{ steps.tag.outputs.tag }}
-      # 产物是文件本身：保持文件形态（解压会改掉压缩包的位）。
+      # Artifacts are raw files: keep them as-is (extracting alters archive bits).
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -157,11 +164,12 @@ jobs:
         env:
           UPDATE_SECRET: ${{ secrets.UPDATE_SECRET }}
         run: |
-          # 只喂「版本 + 平台」命名的更新归档；用户整包（ZeoPlayer-macOS /
-          # Windows.zip，无版本段）不能进清单。资产 URL 默认解析在清单
-          # 旁边——清单本身放在 release 资产里即 releases/latest/download/。
-          # 清单用 update key 签名（nsh.json 的 updater.publicKey），--package 把
-          # OTA 代码包挂进清单（checkForPackage 查的就是它）。
+          # Only feed `<version>-<platform>` update archives; user-facing full
+          # bundles (`ZeoPlayer-macOS` / `Windows.zip` without version) must not
+          # enter the manifest. Asset URLs resolve next to the manifest by default
+          # (i.e. `releases/latest/download/`). The manifest is signed with the
+          # update key (`nsh.json` `updater.publicKey`), and `--package` attaches
+          # the OTA code bundle (what `checkForPackage` queries).
           printf '%s' "$UPDATE_SECRET" > "$RUNNER_TEMP/update.secret"
           nsh update-manifest dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip \
             --package dist/ZeoPlayer-code-*.nshpkg --key "$RUNNER_TEMP/update.secret" --entry . --out dist \

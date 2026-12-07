@@ -1,11 +1,11 @@
-//! CUE 分轨：解析 `.cue`（编码自动识别），把「整轨镜像 + CUE」展开成
-//! 虚拟曲目。虚拟曲目的路径是 `<cue 路径>#<音轨号>`（如
-//! `/音乐/专辑.cue#3`）：同目录、同前缀，文件夹视图 / 移动 / 删记录按前缀
-//! 处理都照常工作；读标签、解码、封面、指纹等底层入口经 [`split`] 认出
-//! 虚拟路径后转到被引用的音频文件。
+//! CUE sheet splitting: parses `.cue` (auto-detecting encoding) and expands "image + CUE"
+//! into virtual tracks. A virtual track path is `<cue path>#<track number>` (e.g.
+//! `/music/album.cue#3`): same directory and prefix, so folder view, moves, and record deletion
+//! work by prefix as usual; low-level tag, decode, cover, and fingerprint entry points detect
+//! virtual paths via [`split`] and redirect to the referenced audio file.
 //!
-//! 只展开一个 FILE 下有两条及以上音轨的分组（整轨镜像）；一曲一文件的
-//! CUE 不展开，那些音频文件照常作为普通曲目入库。
+//! Only expands `FILE` groups with two or more tracks (single-image sheets); one-track-per-file
+//! CUE sheets are not expanded, and those audio files are indexed normally.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,21 +13,21 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::{MetaInfo, ReplayGain, file_stamp};
 
-/// 对虚拟曲目重命名时的报错。
-pub const READ_ONLY: &str = "CUE 分轨曲目不支持重命名";
+/// Error message when attempting to rename a virtual track.
+pub const READ_ONLY: &str = "CUE split tracks cannot be renamed";
 
-/// CUE 分轨曲目对某个标签字段的可写作用域。
+/// Writable scope of a tag field for a CUE split track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CueFieldScope {
-    /// 单曲级字段（只写当前 `TRACK` 块）。
+    /// Track-level field (writes only to the current `TRACK` block).
     Track,
-    /// 专辑级字段（写文件头，同步影响同一 `.cue` 下的全部音轨）。
+    /// Album-level field (writes to file header, affecting all tracks in the same `.cue`).
     Album,
-    /// CUE 格式不支持写回。
+    /// Not writable in CUE format.
     ReadOnly,
 }
 
-/// 判断字段在 CUE 分轨曲目中的可写作用域。
+/// Determine the writable scope of a field for a CUE split track.
 pub fn field_scope(field: crate::write::TagField) -> CueFieldScope {
     use crate::write::TagField;
     match field {
@@ -56,26 +56,26 @@ pub fn field_scope(field: crate::write::TagField) -> CueFieldScope {
     }
 }
 
-/// 字段在 CUE 分轨曲目中是否可写。
+/// Whether a field is writable for a CUE split track.
 pub fn is_field_editable(field: crate::write::TagField) -> bool {
     field_scope(field) != CueFieldScope::ReadOnly
 }
 
-/// 字段在 CUE 分轨曲目中是否属于专辑级（修改会影响同 `.cue` 全部音轨）。
+/// Whether a field is album-level for a CUE split track (editing affects all tracks in the same `.cue`).
 pub fn is_album_field(field: crate::write::TagField) -> bool {
     field_scope(field) == CueFieldScope::Album
 }
 
-/// CUE 时间码每秒的帧数（`mm:ss:ff`）。
+/// Frames per second in CUE timecodes (`mm:ss:ff`).
 const CUE_FPS: f64 = 75.0;
 
-/// 引用的音频文件不在时按同名换这些扩展名找（EAC 生成的 CUE 常写
-/// `.wav`，转成 FLAC 后没改）。
+/// Fallback extensions when the referenced audio file is missing (EAC often writes `.wav` in CUE
+/// even after converting to FLAC).
 const FALLBACK_EXTS: &[&str] = &[
     "flac", "ape", "wv", "wav", "m4a", "mp3", "ogg", "opus", "aiff", "aif",
 ];
 
-/// 一份解析好的 CUE。
+/// A parsed CUE sheet.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CueSheet {
     pub title: String,
@@ -91,50 +91,50 @@ pub struct CueSheet {
     pub files: Vec<CueFile>,
 }
 
-/// CUE 里的一个 FILE 分组（已解析成绝对路径）。
+/// A `FILE` group in a CUE sheet (resolved to an absolute path).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CueFile {
     pub path: PathBuf,
     pub tracks: Vec<CueTrack>,
 }
 
-/// 一条音轨。
+/// A single track.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CueTrack {
     pub number: u32,
     pub title: String,
     pub performer: String,
     pub songwriter: String,
-    /// `INDEX 01` 的位置（秒）。
+    /// Position of `INDEX 01` (seconds).
     pub start: f64,
     pub track_gain: Option<f32>,
     pub track_peak: Option<f32>,
 }
 
 impl CueSheet {
-    /// 需要展开的 FILE 分组：两条及以上音轨（整轨镜像）。
+    /// `FILE` groups that should be expanded: two or more tracks (single-image sheet).
     pub fn split_files(&self) -> impl Iterator<Item = &CueFile> {
         self.files.iter().filter(|f| f.tracks.len() >= 2)
     }
 
-    /// 全部可展开的音轨数（`track_total`）。
+    /// Total number of expandable tracks (`track_total`).
     fn split_track_count(&self) -> u32 {
         self.split_files().map(|f| f.tracks.len() as u32).sum()
     }
 }
 
-/// 是否 `.cue` 文件路径（大小写不敏感）。
+/// Whether the path is a `.cue` file (case-insensitive).
 pub fn is_cue_file(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("cue"))
 }
 
-/// 虚拟曲目路径：`<cue>#<音轨号>`。
+/// Virtual track path: `<cue>#<track_number>`.
 pub fn virtual_path(cue: &Path, number: u32) -> String {
     format!("{}#{number}", cue.to_string_lossy())
 }
 
-/// 拆虚拟曲目路径：`(cue 路径, 音轨号)`；普通路径为 `None`。
+/// Split a virtual track path into `(cue_path, track_number)`; `None` for normal paths.
 pub fn split(path: &Path) -> Option<(PathBuf, u32)> {
     let s = path.to_str()?;
     let (cue, num) = s.rsplit_once('#')?;
@@ -148,19 +148,19 @@ pub fn split(path: &Path) -> Option<(PathBuf, u32)> {
     Some((cue.to_path_buf(), num.parse().ok()?))
 }
 
-/// 是否 CUE 虚拟曲目路径。
+/// Whether the path is a CUE virtual track path.
 pub fn is_virtual(path: &Path) -> bool {
     split(path).is_some()
 }
 
-/// 判断「文件在不在」、取文件系统属性时用的真实路径：虚拟曲目用它的
-/// `.cue`，普通路径原样返回。
+/// Real backing path for existence checks and filesystem attributes: `.cue` for virtual tracks,
+/// original path otherwise.
 pub fn backing_path(path: &Path) -> PathBuf {
     split(path).map_or_else(|| path.to_path_buf(), |(cue, _)| cue)
 }
 
-/// 曲目（普通文件或虚拟曲目）在不在：虚拟曲目要求 CUE 还在且仍能
-/// 解析到这条音轨与它的音频文件。
+/// Whether a track (normal file or virtual track) exists: virtual tracks require the CUE to
+/// exist and still resolve to the track and its audio file.
 pub fn exists(path: &Path) -> bool {
     if is_virtual(path) {
         resolve(path).is_some_and(|r| r.audio.is_file())
@@ -169,8 +169,8 @@ pub fn exists(path: &Path) -> bool {
     }
 }
 
-/// 曲目指纹与修改时间（Unix 秒）：普通文件取自身；虚拟曲目把 CUE 与
-/// 音频文件两份指纹混在一起——任一改动都会失效。
+/// Track fingerprint and modification time (Unix seconds): normal files use themselves; virtual
+/// tracks combine CUE and audio file fingerprints so a change to either invalidates the cache.
 pub fn stamp(path: &Path) -> Option<(u64, u64)> {
     let secs = |m: &std::fs::Metadata| {
         m.modified()
@@ -195,21 +195,21 @@ pub fn stamp(path: &Path) -> Option<(u64, u64)> {
     }
 }
 
-/// 解析后的一条虚拟曲目。
+/// A resolved virtual track.
 #[derive(Debug, Clone)]
 pub struct Resolved {
     pub sheet: Arc<CueSheet>,
-    /// 被引用的音频文件。
+    /// Referenced audio file.
     pub audio: PathBuf,
     pub track: CueTrack,
-    /// 起点（秒）。
+    /// Start position (seconds).
     pub start: f64,
-    /// 终点（秒）；最后一轨为 `None`（到文件结尾）。
+    /// End position (seconds); `None` for the last track (until end of file).
     pub end: Option<f64>,
 }
 
-/// 解析虚拟曲目路径；CUE 读不到、没有这条音轨、或它所在的 FILE 不
-/// 展开（单轨）时为 `None`。
+/// Resolve a virtual track path; returns `None` if CUE is unreadable, track is missing, or its
+/// `FILE` is not expanded (single-track).
 pub fn resolve(path: &Path) -> Option<Resolved> {
     let (cue, number) = split(path)?;
     let sheet = load(&cue)?;
@@ -237,12 +237,13 @@ fn cue_cache() -> &'static CueCache {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// 写回 `.cue` 后立即失效内存解析缓存（避免同秒内同字节数改动命中旧缓存）。
+/// Invalidate the in-memory parse cache immediately after writing `.cue` (prevents same-second
+/// same-byte-count edits from hitting stale cache).
 pub(crate) fn invalidate_cache(cue: &Path) {
     cue_cache().lock().unwrap().remove(cue);
 }
 
-/// 读并解析 `.cue`（按文件指纹缓存：扫描时每条虚拟曲目都要查一次）。
+/// Read and parse `.cue` (cached by file fingerprint: every virtual track queries this on scan).
 pub fn load(cue: &Path) -> Option<Arc<CueSheet>> {
     let cache = cue_cache();
     let stamp = file_stamp(&std::fs::metadata(cue).ok()?);
@@ -262,8 +263,8 @@ pub fn load(cue: &Path) -> Option<Arc<CueSheet>> {
     Some(sheet)
 }
 
-/// 一份 CUE 展开出的虚拟曲目路径，以及被它们取代（不再单独入库）的
-/// 音频文件。音频文件不存在的分组跳过。
+/// Expand virtual track paths from a CUE sheet, plus the audio files they supersede (excluded from
+/// standalone indexing). Groups whose audio file does not exist are skipped.
 pub fn expand(cue: &Path) -> (Vec<String>, Vec<PathBuf>) {
     let Some(sheet) = load(cue) else {
         return (Vec::new(), Vec::new());
@@ -280,10 +281,10 @@ pub fn expand(cue: &Path) -> (Vec<String>, Vec<PathBuf>) {
     (tracks, audio)
 }
 
-/// 虚拟曲目的元数据：音频文件的技术参数 + CUE 的曲目信息；第二项为
-/// 本轨占整个文件时长的比例（估算大小用）。
+/// Metadata for a virtual track: audio technical specs + CUE track info; second item is
+/// this track's fraction of total file duration (used to estimate file size).
 pub(crate) fn read_meta(path: &Path) -> Result<(MetaInfo, f64), String> {
-    let r = resolve(path).ok_or_else(|| "CUE: 找不到音轨或音频文件".to_owned())?;
+    let r = resolve(path).ok_or_else(|| "CUE: track or audio file not found".to_owned())?;
     let base = crate::read::read_meta(&r.audio)?;
     let total = base.duration;
     let end = r.end.unwrap_or(total).min(total.max(r.start));
@@ -328,7 +329,7 @@ pub(crate) fn read_meta(path: &Path) -> Result<(MetaInfo, f64), String> {
         comment: (!sheet.comment.trim().is_empty())
             .then(|| sheet.comment.trim().to_owned())
             .or(base.comment.clone()),
-        // 整轨文件的歌词对不上单轨。
+        // Whole-disc image lyrics do not match individual tracks.
         lyrics: None,
         replaygain: ReplayGain {
             track_gain: t.track_gain,
@@ -351,7 +352,7 @@ fn parse_year(s: &str) -> Option<u32> {
     (digits.len() == 4).then(|| digits.parse().ok()).flatten()
 }
 
-/// `mm:ss:ff` → 秒。
+/// `mm:ss:ff` -> seconds.
 fn parse_time(s: &str) -> Option<f64> {
     let mut parts = s.trim().split(':');
     let m: f64 = parts.next()?.trim().parse().ok()?;
@@ -360,7 +361,7 @@ fn parse_time(s: &str) -> Option<f64> {
     Some(m * 60.0 + sec + f / CUE_FPS)
 }
 
-/// 一行切成词：双引号内为一个词（引号不闭合时取到行尾）。
+/// Split a line into tokens: double-quoted text is a single token (runs to EOL if unclosed).
 pub(crate) fn tokens(line: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
@@ -392,14 +393,14 @@ pub(crate) fn tokens(line: &str) -> Vec<String> {
     out
 }
 
-/// 「关键字之后的全部内容」：带引号的取引号内，否则取剩余原文。
+/// Everything after the keyword: quoted content if quoted, otherwise remaining text.
 fn rest_value(tokens: &[String], skip: usize) -> String {
     tokens[skip.min(tokens.len())..].join(" ")
 }
 
-/// FILE 里的文件名 → 实际路径：原样不在时按同名换常见音频扩展名找。
+/// Filename in `FILE` -> actual path: if missing as-is, try same stem with common audio extensions.
 fn resolve_audio(dir: &Path, name: &str) -> PathBuf {
-    // CUE 在 Windows 上生成时可能用反斜杠。
+    // CUE files generated on Windows may use backslashes.
     let name = name.replace(['\\', '/'], std::path::MAIN_SEPARATOR_STR);
     let direct = dir.join(&name);
     if direct.is_file() {
@@ -417,7 +418,7 @@ fn resolve_audio(dir: &Path, name: &str) -> PathBuf {
     direct
 }
 
-/// 解析 CUE 文本；`dir` 是 CUE 所在目录（FILE 相对它）。
+/// Parse CUE text; `dir` is the CUE's directory (`FILE` paths are relative to it).
 pub fn parse(text: &str, dir: &Path) -> CueSheet {
     let mut sheet = CueSheet::default();
     let mut track: Option<CueTrack> = None;
@@ -428,7 +429,7 @@ pub fn parse(text: &str, dir: &Path) -> CueSheet {
                   audio: bool,
                   index00: &mut Option<f64>| {
         if let Some(mut t) = track.take() {
-            // 没有 INDEX 01 时退用 INDEX 00。
+            // Fall back to INDEX 00 when INDEX 01 is absent.
             if t.start < 0.0 {
                 t.start = index00.unwrap_or(0.0);
             }
@@ -446,7 +447,7 @@ pub fn parse(text: &str, dir: &Path) -> CueSheet {
         match key.as_str() {
             "FILE" => {
                 finish(&mut sheet, &mut track, track_is_audio, &mut index00);
-                // FILE "name" TYPE：类型可省略。
+                // FILE "name" TYPE: type may be omitted.
                 let name = if toks.len() >= 3 {
                     toks[1..toks.len() - 1].join(" ")
                 } else {
@@ -600,7 +601,7 @@ FILE \"a.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\nTRACK 03 AUDIO\nINDEX 0
         assert_eq!(split(Path::new("/m/a.cue#")), None);
         assert_eq!(split(Path::new("/m/a.cue")), None);
         assert_eq!(backing_path(Path::new(&p)), PathBuf::from("/m/a #1.CUE"));
-        // 侧车封面 / 文件夹按 stem、parent 找：stem 去掉的是「.cue#N」。
+        // Sidecar covers/folders look up by stem/parent: stem strips `.cue#N`.
         assert_eq!(Path::new("/m/Album.cue#3").file_stem().unwrap(), "Album");
     }
 

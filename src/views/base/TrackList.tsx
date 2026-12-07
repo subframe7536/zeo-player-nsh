@@ -1,4 +1,4 @@
-// 曲目列表（虚拟化）与详情页头、空曲库态（原 ui-views-base 的 lib.rs）。
+// Virtualized track list, detail page hero header, and empty library state (formerly ui-views-base's lib.rs).
 import { computed, List, type ListRef, signal, Text, untracked, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Button } from "nsh/base";
@@ -26,7 +26,7 @@ import {
 import { openSettings, playback, playList } from "../../store";
 import { TrackMenu } from "./TrackMenu";
 
-/** 曲库为空时：去设置添加文件夹。 */
+/** Shown when the library is empty: directs user to Settings to add folders. */
 export function NoLibrary() {
   return (
     <EmptyState
@@ -44,20 +44,19 @@ export function NoLibrary() {
 export interface TrackListProps {
   ids: () => number[];
   cols: Columns;
-  /** 随内容滚动的页头（不给：页头在列表外，固定在顶部）。 */
+  /** Scrollable header inside the list (omit for a fixed header outside the list). */
   header?: JSX.Element;
-  /** 当前所在的手动歌单（右键菜单可从中移除）。 */
+  /** Current manual playlist ID (context menu can remove tracks from it). */
   from?: number | null;
-  /** 列表的 ref（定位到当前播放用）。 */
+  /** List ref (used to scroll to the currently playing track). */
   listRef?: (ref: ListRef) => void;
-  /** 视口里可见的行区间。 */
+  /** Visible row index range in the viewport. */
   onViewable?: (first: number, last: number) => void;
-  /** 列表为空时显示。 */
+  /** Shown when the list is empty. */
   empty?: JSX.Element;
 }
 
-/** 曲目列表（虚拟化）：行双击播放、右键菜单；序号列显示列表位置（`cols.number`
- * 时显示标签曲目号）。 */
+/** Virtualized track list: double-click to play, context menu; index column shows list position (or track tag number when `cols.number` is set). */
 export function TrackList(props: TrackListProps) {
   return (
     <List
@@ -97,8 +96,8 @@ export function TrackList(props: TrackListProps) {
   );
 }
 
-/** 整页曲目列表（音乐库、标签页共用）：`header`（页头 + 列头）固定在顶部，下面
- * 是虚拟化列表；正在播放的曲目滚出视野时右下角浮出「定位到当前播放」。 */
+/** Full-page track list (shared by Library and Tags): `header` (page header + column headers) is pinned at the top above
+ * the virtualized list; shows a floating "Locate playing" button at bottom-right when the active track scrolls out of view. */
 export function PinnedTrackList(props: {
   header: JSX.Element;
   ids: () => number[];
@@ -135,11 +134,11 @@ export function PinnedTrackList(props: {
         <View
           role="button"
           accessibilityLabel={t("trackList.locatePlaying")}
-          // 与浮动播放条同款底色：半透明 + 背景模糊（Windows 不画模糊）。
+          // Same surface style as the floating player bar: translucent + backdrop blur (Windows skips blur).
           class="shadow-md transition-colors backdrop-blur-[24px]"
           onPress={() => {
             const i = untracked(currentIndex);
-            // 0.5 把当前行放到视口中央。
+            // 0.5 centers the current row in the viewport.
             if (i >= 0) list?.scrollToIndex({ index: i, viewPosition: 0.5, animated: true });
           }}
           hoverStyle={{ backgroundColor: hover() }}
@@ -167,18 +166,18 @@ export function PinnedTrackList(props: {
 
 export interface HeroProps {
   eyebrow: string;
-  /** 封面或头像（「在列表中显示封面」关掉时不给）。 */
+  /** Cover or avatar (omitted when "Show covers in lists" is off). */
   art?: JSX.Element;
   title: string;
   subtitle: string;
   meta: string;
   onBack: () => void;
   onPlay: () => void;
-  /** 页头下面（列头）。 */
+  /** Below the header (column headers). */
   children?: JSX.Element;
 }
 
-/** 详情页的大头部：封面（或头像）、类别、标题、说明、播放按钮。 */
+/** Large detail page header: cover/avatar, eyebrow, title, subtitle, meta, and play button. */
 export function Hero(props: HeroProps) {
   return (
     <View desktop={{ windowDrag: true }} style={{ paddingHorizontal: PAGE_X, paddingBottom: PAGE_HEADER_PB, gap: 16 }}>

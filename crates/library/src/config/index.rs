@@ -15,8 +15,9 @@ impl LibraryStore {
         *self.dirs.write().unwrap() = Arc::new(dirs);
     }
 
-    /// 从索引里移除 `path`（界面「删除记录」）；元数据行与界面信号由
-    /// 调用方清，文件不碰。文件仍在时下次扫描会重新入库。
+    /// Remove `path` from the index (UI "Remove from Library"); metadata rows and
+    /// UI signals are cleared by the caller, and the file is untouched. It will
+    /// be re-indexed on the next scan if still present.
     pub fn remove_track(&self, path: &str) {
         let current = self.tracks();
         if !current.iter().any(|t| t.path == path) {
@@ -26,7 +27,7 @@ impl LibraryStore {
         *self.tracks.write().unwrap() = Arc::new(kept);
     }
 
-    /// 批量从索引里移除多条路径（合并为一次克隆与写锁更新）。
+    /// Batch-remove multiple paths from the index (single clone and write-lock update).
     pub fn remove_tracks(&self, paths: &[String]) {
         if paths.is_empty() {
             return;
@@ -44,9 +45,9 @@ impl LibraryStore {
         *self.tracks.write().unwrap() = Arc::new(kept);
     }
 
-    /// 移除 `path` 下（含自身）的全部索引与元数据记录（文件夹已删，
-    /// 或根目录被摘掉）：索引、标签缓存、数据库、待写队列一起清；歌
-    /// 单条目与根目录配置由调用方按语义处理。
+    /// Remove all index and metadata records at or under `path` (folder deleted
+    /// or root removed): clears index, tag cache, DB, and pending write queue;
+    /// playlist entries and root config are handled by the caller.
     pub fn remove_under(&self, path: &str) {
         let sep = std::path::MAIN_SEPARATOR;
         let trimmed = path.trim_end_matches(sep);
@@ -78,10 +79,10 @@ impl LibraryStore {
         MetaCache::global().remove_under(trimmed);
     }
 
-    /// `src`（文件或文件夹）移 / 改名到 `dest`：索引里命中它或以
-    /// `src/` 为前缀的曲目路径换前缀，根目录配置、标签缓存与数据库
-    /// 跟着换键（内容没变，指纹只按新路径重算——不重读标签）。
-    /// 在调用方的线程上同步执行（一条曲目一次 stat）。
+    /// Move/rename `src` (file or folder) to `dest`: re-prefix matching index
+    /// tracks, root config, tag cache, and DB keys (content is unchanged, so
+    /// only recompute stamps at the new path without re-reading tags).
+    /// Runs synchronously on the caller's thread (one stat per track).
     pub fn move_path(&self, src: &str, dest: &str) {
         let sep = std::path::MAIN_SEPARATOR;
         let (src, dest) = (
@@ -92,8 +93,8 @@ impl LibraryStore {
             return;
         }
         let under = format!("{src}{sep}");
-        // 曲库根本身（或装着根的上级目录）被移走：根配置换前缀、
-        // 保存并让监视器重新对齐。
+        // Library root itself (or an ancestor folder) was moved: update root
+        // config prefix, save, and re-sync the watcher.
         let moved_root = {
             let mut guard = self.config.lock().unwrap();
             let mut config = (**guard).clone();
@@ -117,8 +118,8 @@ impl LibraryStore {
         if moved_root {
             crate::provider::local::watcher::sync();
         }
-        // 索引：每条命中路径换新前缀，指纹 / 修改时间按新路径重算
-        // （rename 改了 ctime，不重算会让下次扫描误判内容变了）。
+        // Index: re-prefix matched paths and recompute stamp/modified at the new
+        // path (rename changes ctime, which would otherwise look modified on next scan).
         let current = self.tracks();
         let mut rows: Vec<(String, String, u64, u64)> = Vec::new();
         let updated: Vec<TrackEntry> = current
@@ -137,11 +138,11 @@ impl LibraryStore {
                 } else {
                     format!("{dest}{sep}{rest}")
                 };
-                // 普通文件取自身指纹；CUE 虚拟曲目混合 CUE 与音频文件。
+                // Regular files use their own stamp; CUE virtual tracks combine CUE + audio file.
                 let (stamp, modified) = zeo_metadata::cue::stamp(std::path::Path::new(&path))
                     .unwrap_or((t.stamp, t.modified));
                 rows.push((t.path.clone(), path.clone(), stamp, modified));
-                // 文件改名后 file_name 也要换（排序 / 搜索用它）。
+                // Update file_name after rename (used by sorting and search).
                 let file_name = std::path::Path::new(&path)
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
@@ -185,7 +186,8 @@ impl LibraryStore {
         zeo_db::later(move || zeo_db::move_meta(&rows));
     }
 
-    /// 批量移动 / 重命名多对 `(src, dest)`：合并为一次索引与目录重建、单次缓存换键和单个 SQLite 事务。
+    /// Batch-move/rename `(src, dest)` pairs: merges into one index/dir rebuild,
+    /// one cache re-key, and a single SQLite transaction.
     pub fn move_paths(&self, pairs: &[(String, String)]) {
         if pairs.is_empty() {
             return;
@@ -259,7 +261,7 @@ impl LibraryStore {
                 let Some(path) = mapped else {
                     return t.clone();
                 };
-                // 普通文件取自身指纹；CUE 虚拟曲目混合 CUE 与音频文件。
+                // Regular files use their own stamp; CUE virtual tracks combine CUE + audio file.
                 let (stamp, modified) = zeo_metadata::cue::stamp(std::path::Path::new(&path))
                     .unwrap_or((t.stamp, t.modified));
                 rows.push((t.path.clone(), path.clone(), stamp, modified));
@@ -308,11 +310,11 @@ impl LibraryStore {
         zeo_db::later(move || zeo_db::move_meta(&rows));
     }
 
-    /// 标签刚被写过的路径：按新文件指纹重读元数据（`MetaCache::entry`
-    /// 指纹变了自动重读并把新条目排进数据库待写队列）、原地换索引
-    /// 条目并重排。读不出来 / 文件没了的路径从索引里摘走（同扫描
-    /// 语义）；不在索引里的路径不加（可能在根目录外或被过滤）。
-    /// 不触发整库重扫。
+    /// Re-read metadata for paths whose tags were just written (`MetaCache::entry`
+    /// detects the new stamp, re-reads, and queues a DB write), update index entries
+    /// in place, and re-sort. Unreadable or missing paths are dropped (same as scan);
+    /// paths not already in the index are ignored (may be outside roots or filtered).
+    /// Does not trigger a full-library rescan.
     pub fn refresh_paths(&self, paths: &[String]) {
         if paths.is_empty() {
             return;
@@ -374,7 +376,7 @@ impl LibraryStore {
         }
     }
 
-    /// 改流派分隔符：保存，并用已缓存的标签重新拆分（不重读文件、不触发 stat）。
+    /// Update genre separators: persist and re-split from cached tags (no file I/O or stat).
     pub fn set_separators(&self, separators: &[String]) -> Vec<String> {
         let clean = clean_separators(separators);
         self.update_config(|c| c.genre_separators.clone_from(&clean));
@@ -391,7 +393,7 @@ impl LibraryStore {
         clean
     }
 
-    /// 改艺术家分隔符：保存，并用已缓存的标签重新拆分（不重读文件、不触发 stat）。
+    /// Update artist separators: persist and re-split from cached tags (no file I/O or stat).
     pub fn set_artist_separators(&self, separators: &[String]) -> Vec<String> {
         let clean = clean_separators(separators);
         self.update_config(|c| c.artist_separators.clone_from(&clean));
@@ -408,13 +410,14 @@ impl LibraryStore {
         clean
     }
 
-    /// 同步所有源的曲目并重建索引（在调用方的工作线程上运行）。目前只有
-    /// `local`；多源时在这里逐个同步、合并写回，`progress` 随之推进。
+    /// Sync all track sources and rebuild the index (runs on the caller's worker
+    /// thread). Currently only `local`; multiple sources will sync sequentially
+    /// and merge back, advancing `progress`.
     pub fn scan(&self) -> usize {
         crate::provider::sync(self)
     }
 
-    /// 重建：丢掉标签缓存与封面缩略图，从文件重新读取全部曲目。
+    /// Rebuild: discard tag cache and cover thumbnails, and re-read all tracks from disk.
     pub fn rebuild(&self) -> usize {
         crate::provider::rebuild(self)
     }

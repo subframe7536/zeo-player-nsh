@@ -1,6 +1,6 @@
 /**
- * 官网入口：处理整站深浅色主题切换（同步驱动 Zeo Player 交互演示的明暗主题）
- * 并挂载交互式 Zeo Player 界面。
+ * Website entry point: handles site-wide light/dark theme switching (driving
+ * the Zeo Player interactive demo theme in sync) and mounts the interactive UI.
  */
 
 import { mountZeoApp } from "./app.js";

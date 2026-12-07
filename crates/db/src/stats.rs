@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::conn::with;
 
-// --- 每曲歌词偏移 -------------------------------------------------------------
+// --- Per-track lyrics offset -------------------------------------------------
 
 pub(crate) fn lyrics_offset_on(conn: &Connection, path: &str) -> rusqlite::Result<i64> {
     conn.query_row(
@@ -32,22 +32,22 @@ pub(crate) fn set_lyrics_offset_on(
     Ok(())
 }
 
-/// `path` 的手动歌词偏移（毫秒）；没有为 0。
+/// Manual lyrics offset for `path` (ms); 0 if absent.
 pub fn lyrics_offset(path: &str) -> i64 {
-    with("读歌词偏移", |conn| lyrics_offset_on(conn, path)).unwrap_or(0)
+    with("read lyrics offset", |conn| lyrics_offset_on(conn, path)).unwrap_or(0)
 }
 
-/// 设置 `path` 的手动歌词偏移（毫秒，正值 = 提前）；0 删除该行。
+/// Set manual lyrics offset for `path` (ms; positive = earlier); 0 deletes the row.
 pub fn set_lyrics_offset(path: &str, offset_ms: i64) {
-    with("写歌词偏移", |conn| {
+    with("write lyrics offset", |conn| {
         set_lyrics_offset_on(conn, path, offset_ms)
     });
 }
 
-// --- 波形缓存 -----------------------------------------------------------------
+// --- Waveform cache ----------------------------------------------------------
 
-/// `path`（指纹 `stamp`）缓存的波形竖条（小端 f32 序列）；没有行或
-/// 指纹不符为 `None`，blob 长度不是 4 的倍数也视为没有。
+/// Cached waveform bars for `path` (with fingerprint `stamp`, little-endian f32 sequence);
+/// returns `None` if no row or fingerprint mismatch, or if blob length is not a multiple of 4.
 pub(crate) fn waveform_bars_on(
     conn: &Connection,
     path: &str,
@@ -83,19 +83,19 @@ pub(crate) fn set_waveform_bars_on(
     Ok(())
 }
 
-/// `path`（指纹 `stamp`）缓存的波形竖条；没有或指纹不符为 `None`。
+/// Cached waveform bars for `path` (with fingerprint `stamp`); `None` if absent or fingerprint mismatch.
 pub fn waveform_bars(path: &str, stamp: u64) -> Option<Vec<f32>> {
-    with("读波形", |conn| waveform_bars_on(conn, path, stamp)).flatten()
+    with("read waveform", |conn| waveform_bars_on(conn, path, stamp)).flatten()
 }
 
-/// 写入 `path`（指纹 `stamp`）的波形竖条缓存。
+/// Write waveform bars cache for `path` (with fingerprint `stamp`).
 pub fn set_waveform_bars(path: &str, stamp: u64, bars: &[f32]) {
-    with("写波形", |conn| {
+    with("write waveform", |conn| {
         set_waveform_bars_on(conn, path, stamp, bars)
     });
 }
 
-// --- 播放记录 -----------------------------------------------------------------
+// --- Play records ------------------------------------------------------------
 
 pub(crate) fn record_play_on(
     conn: &Connection,
@@ -110,20 +110,20 @@ pub(crate) fn record_play_on(
     Ok(())
 }
 
-/// 记一次播放（`played_at` 为 Unix 秒，`listened` 为实际播出的秒数）。
-/// 引擎在越过统计阈值的那一刻写一行；文件移动 / 改名跟随 `move_meta`，
-/// 删除与重建曲库不清（历史保留）。
+/// Record a play (`played_at` in Unix seconds, `listened` in actual playback seconds).
+/// Written by the engine when crossing the stats threshold; follows file move/rename via `move_meta`,
+/// preserved on deletion and library rebuild (history kept).
 pub fn record_play(path: &str, played_at: u64, listened: f64) {
-    with("写播放记录", |conn| {
+    with("record play", |conn| {
         record_play_on(conn, path, played_at, listened)
     });
 }
 
-// --- 收藏时间 -----------------------------------------------------------------
+// --- Like timestamps ---------------------------------------------------------
 
-/// 记一次喜欢（`liked_at` 为 Unix 秒；重新收藏视为新喜欢）。
+/// Record a like (`liked_at` in Unix seconds; re-liking counts as a new like).
 pub fn record_like(path: &str, liked_at: u64) {
-    with("写收藏时间", |conn| {
+    with("write like timestamp", |conn| {
         conn.execute(
             "INSERT OR REPLACE INTO likes (path, liked_at) VALUES (?1, ?2)",
             params![path, liked_at as i64],
@@ -132,20 +132,20 @@ pub fn record_like(path: &str, liked_at: u64) {
     });
 }
 
-/// 取消喜欢。
+/// Remove a like.
 pub fn remove_like(path: &str) {
-    with("删收藏时间", |conn| {
+    with("remove like timestamp", |conn| {
         conn.execute("DELETE FROM likes WHERE path = ?1", params![path])?;
         Ok(())
     });
 }
 
-/// 把升级前已存在的收藏路径补进表（`liked_at = 0`：有记录但不计新增）。
+/// Backfill pre-upgrade liked paths into the table (`liked_at = 0`: recorded, not counted as new).
 pub fn backfill_likes(paths: &[String]) {
     if paths.is_empty() {
         return;
     }
-    with("补收藏时间", |conn| {
+    with("backfill like timestamps", |conn| {
         let tx = conn.transaction()?;
         {
             let mut stmt =
@@ -158,20 +158,20 @@ pub fn backfill_likes(paths: &[String]) {
     });
 }
 
-// --- 入库时间 -----------------------------------------------------------------
+// --- Added timestamps --------------------------------------------------------
 
-/// `added` 表的代次：首页据它重读「新添加」（写是 `db::later` 异步的）。
+/// Generation counter of the `added` table: home reloads "Recently Added" when it changes (`db::later` writes asynchronously).
 static ADDED_GEN: AtomicU64 = AtomicU64::new(0);
 
-/// `added` 表变过几次。
+/// Number of times the `added` table has changed.
 pub fn added_generation() -> u64 {
     ADDED_GEN.load(Ordering::Relaxed)
 }
 
-/// 扫描结束对账：表里没有的路径以 `now` 记（第一次见到才算入库），不在
-/// `paths` 里的行清掉（文件删了再加算重新加入）。在 `db::later` 上跑。
+/// Post-scan reconciliation: paths not yet in the table are recorded with `now` (only first sight counts as added),
+/// and rows not in `paths` are removed (re-adding a deleted file counts as newly added). Runs on `db::later`.
 pub fn reconcile_added(paths: &[String], now: u64) {
-    let done = with("对账入库时间", |conn| {
+    let done = with("reconcile added timestamps", |conn| {
         let tx = conn.transaction()?;
         {
             let mut ins =
@@ -202,13 +202,13 @@ pub fn reconcile_added(paths: &[String], now: u64) {
     }
 }
 
-/// 升级前的老曲目回填：用文件修改时间当入库时间的近似（`INSERT OR
-/// IGNORE`——已经记过的不动）。`entries = (路径, 文件修改时间)`。
+/// Backfill pre-upgrade tracks using file mtime as an approximate added timestamp (`INSERT OR IGNORE`
+/// leaves already-recorded tracks untouched). `entries = (path, file_modified)`.
 pub fn backfill_added(entries: &[(String, u64)]) {
     if entries.is_empty() {
         return;
     }
-    let done = with("补入库时间", |conn| {
+    let done = with("backfill added timestamps", |conn| {
         let tx = conn.transaction()?;
         {
             let mut stmt =
@@ -224,10 +224,10 @@ pub fn backfill_added(entries: &[(String, u64)]) {
     }
 }
 
-/// 单条的入库时间（元数据面板「音频参数」用；没记过返回 `None`——
-/// `optional` 让无行不进错误日志）。
+/// Added timestamp for a single track (used in metadata panel "Audio Info"; returns `None` if unrecorded —
+/// `optional` prevents missing rows from logging errors).
 pub fn added_at(path: &str) -> Option<u64> {
-    with("读入库时间", |conn| {
+    with("read added timestamp", |conn| {
         conn.query_row("SELECT added_at FROM added WHERE path = ?1", [path], |r| {
             r.get::<_, i64>(0)
         })
@@ -237,36 +237,36 @@ pub fn added_at(path: &str) -> Option<u64> {
     .map(|v| v.max(0) as u64)
 }
 
-/// 播放统计摘要（首页用）。
+/// Play statistics summary (for Home).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlayStats {
-    /// 全部播放次数（含曲库已没有的历史记录）。
+    /// Total play count (including historical records for tracks no longer in the library).
     pub total: u64,
-    /// `played_at` 大于 `since` 的播放次数。
+    /// Play count with `played_at > since`.
     pub since: u64,
-    /// （路径，次数）按次数降序，只统计曲库里还在的曲目；零播放的
-    /// 按入库时间排在末位（0 次也上榜）。
+    /// `(path, count)` sorted descending by count, only for tracks still in the library;
+    /// zero-play tracks are ordered at the end by added time (0-play tracks still appear).
     pub top_tracks: Vec<(String, u64)>,
-    /// （艺术家标签原文，播放次数，最近播放时间）按标签原文排序：`artist`
-    /// 是标签原文，可能是 `A; B` 这样的组合——按原文分组，不拆分；
-    /// `last` 是组内最大 `played_at`，零播放为 0。首页「热门艺术家」
-    /// 自己按分隔符拆开再合并排名。
+    /// `(raw artist tag, play count, last played_at)` sorted by raw artist tag: `artist`
+    /// is the raw tag string (may be combined like `A; B` — grouped by raw string without splitting);
+    /// `last` is the max `played_at` in the group, or 0 for zero plays. Home "Top Artists"
+    /// splits by separators and merges rankings itself.
     pub artist_plays: Vec<(String, u64, u64)>,
-    /// 最近播放的路径（去重，最新在前），只统计曲库里还在的曲目；
-    /// 零播放的曲目按入库时间排在末位。
+    /// Recently played paths (deduplicated, newest first), only for tracks still in the library;
+    /// zero-play tracks are ordered at the end by added time.
     pub recent: Vec<String>,
-    /// `played_at >= week_start` 的实际播出总秒数。
+    /// Total actual playback seconds with `played_at >= week_start`.
     pub week_secs: f64,
-    /// `liked_at >= week_start` 的收藏数（`liked_at = 0` 的老收藏不算）。
+    /// Likes count with `liked_at >= week_start` (legacy likes with `liked_at = 0` are excluded).
     pub week_likes: u64,
-    /// 连续收听天数（本地日）：今天没听时算到昨天为止的连续段。
+    /// Consecutive listening days (local calendar days): if not listened today, counts streak up to yesterday.
     pub streak: u64,
-    /// 最新入库的路径（`added_at` 倒序，只统计曲库里还在的曲目）。
+    /// Most recently added paths (`added_at` descending, only for tracks still in the library).
     pub new_added: Vec<String>,
 }
 
-/// 连续天数：本地日序号倒序（去重）从 `today`（或它没听时的昨天）往回
-/// 数，断档即停。`days` 为 DESC 序。
+/// Consecutive days: descending deduplicated local day indices counted backward from `today`
+/// (or yesterday if nothing played today), stopping at the first gap. `days` is DESC.
 #[cfg(test)]
 pub(crate) fn streak_days(days: &[i64], today: i64) -> u64 {
     let mut expected = if days.first().is_some_and(|&d| d >= today) {
@@ -277,7 +277,7 @@ pub(crate) fn streak_days(days: &[i64], today: i64) -> u64 {
     let mut n = 0u64;
     for &d in days {
         if d > expected {
-            continue; // 未来时间戳（时钟回拨）跳过
+            continue; // Skip future timestamps (clock skew).
         }
         if d < expected {
             break;
@@ -312,7 +312,7 @@ pub(crate) fn play_stats_on(
         [week_start as i64],
         |r| r.get::<_, i64>(0),
     )? as u64;
-    // 利用 plays_time 索引逆序流式迭代计算连续收听天数，遇到断档立即停止。
+    // Stream-iterate plays_time index in reverse to compute consecutive listening days, stopping at the first gap.
     let today = zeo_types::config::local_day(zeo_types::config::unix_now(), offset);
     let streak = {
         let mut stmt =
@@ -342,8 +342,8 @@ pub(crate) fn play_stats_on(
             })?
             .collect()
     };
-    // 三个榜都含零播放的（LEFT JOIN）：播放过的按次数 / 时间在前，
-    // 零播放的按入库时间在末。
+    // All three lists include zero-play tracks (LEFT JOIN): played tracks are ordered by count/time first,
+    // zero-play tracks are ordered at the end by added time.
     let top_tracks = ranked(
         "SELECT t.path, COUNT(p.id) c FROM tracks t \
          LEFT JOIN plays p ON p.path = t.path \
@@ -352,7 +352,7 @@ pub(crate) fn play_stats_on(
          ORDER BY c DESC, MAX(p.played_at) DESC, COALESCE(a.added_at, 0) DESC, t.path \
          LIMIT ?1",
     )?;
-    // 艺术家播放明细不截断（首页拆分合并后自己取前 N）：全量按原文排序。
+    // Artist play breakdown is not truncated (Home splits and merges before taking top N): return all sorted by raw tag.
     let artist_plays = conn
         .prepare(
             "SELECT t.artist, COUNT(p.id), COALESCE(MAX(p.played_at), 0) \
@@ -398,13 +398,13 @@ pub(crate) fn play_stats_on(
     })
 }
 
-/// 播放统计摘要（`since` / `week_start` 为 Unix 秒，`offset` 为本地时区
-/// 偏移秒，`limit` 为各排行条数）；数据库不可用时全零。
+/// Play statistics summary (`since` / `week_start` in Unix seconds, `offset` in local timezone
+/// offset seconds, `limit` for per-list entry cap); returns all zeros if DB is unavailable.
 pub fn play_stats(since: u64, week_start: u64, offset: i64, limit: usize) -> PlayStats {
-    with("读播放统计", |conn| {
+    with("read play stats", |conn| {
         play_stats_on(conn, since, week_start, offset, limit)
     })
     .unwrap_or_default()
 }
 
-// --- 播放状态 -----------------------------------------------------------------
+// --- Playback state ----------------------------------------------------------

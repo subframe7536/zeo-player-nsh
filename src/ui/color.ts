@@ -1,6 +1,6 @@
-// 颜色运算：CSS 颜色解析、HSL 互转、输出 `#rrggbbaa`。与 nsh-core 的
-// `Rgba` / `Hsla` 同口径（色相 0..1、各分量夹在 0..1、按字节四舍五入），
-// 主题色 / 封面染色在 TS 里算出的值与旧 Rust 界面逐字节一致。
+// Color math: CSS color parsing, HSL conversion, `#rrggbbaa` formatting. Matches
+// nsh-core's `Rgba` / `Hsla` (hue 0..1, components clamped to 0..1, rounded per byte)
+// so accent and cover-tint colors computed in TS match the old Rust UI byte-for-byte.
 
 export interface Rgba {
   r: number;
@@ -10,7 +10,7 @@ export interface Rgba {
 }
 
 export interface Hsla {
-  /** 色相 0..1。 */
+  /** Hue 0..1. */
   h: number;
   s: number;
   l: number;
@@ -19,12 +19,12 @@ export interface Hsla {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-/** `0xRRGGBB` → 不透明 `Rgba`。 */
+/** `0xRRGGBB` -> opaque `Rgba`. */
 export function rgb(hex: number): Rgba {
   return { r: ((hex >> 16) & 0xff) / 255, g: ((hex >> 8) & 0xff) / 255, b: (hex & 0xff) / 255, a: 1 };
 }
 
-/** 解析主题里出现的 CSS 颜色：`#rgb`、`#rrggbb`、`#rrggbbaa`、`rgb(r g b / a)`、`rgba(r,g,b,a)`。 */
+/** Parse CSS colors used in theme tokens: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r g b / a)`, `rgba(r,g,b,a)`. */
 export function parseColor(css: string): Rgba {
   const s = css.trim();
   if (s.startsWith("#")) {
@@ -60,7 +60,7 @@ export function toHsla(c: Rgba): Hsla {
   return { h, s, l, a: c.a };
 }
 
-/** nsh-core 的 `hsla()`：各分量夹在 0..1。 */
+/** nsh-core `hsla()`: clamps each component to 0..1. */
 export function hsla(h: number, s: number, l: number, a: number): Hsla {
   return { h: clamp01(h), s: clamp01(s), l: clamp01(l), a: clamp01(a) };
 }
@@ -76,19 +76,19 @@ export function toRgba(c: Hsla): Rgba {
 const byte = (v: number) => Math.round(clamp01(v) * 255);
 const hex2 = (v: number) => byte(v).toString(16).padStart(2, "0");
 
-/** `#rrggbbaa`（token() 的口径）。 */
+/** `#rrggbbaa` (matching `token()`). */
 export function css(c: Rgba | Hsla): string {
   const rgba = "h" in c ? toRgba(c) : c;
   return `#${hex2(rgba.r)}${hex2(rgba.g)}${hex2(rgba.b)}${hex2(rgba.a)}`;
 }
 
-/** 同一颜色换透明度（乘上 `factor`）。 */
+/** Scale the alpha of a color by `factor`. */
 export function withAlpha(color: string, factor: number): string {
   const c = parseColor(color);
   return css({ ...c, a: c.a * clamp01(factor) });
 }
 
-/** 明暗两态的颜色（旧 Rust 的 `AdaptiveColor`）。 */
+/** Light/dark adaptive color (formerly Rust `AdaptiveColor`). */
 export interface Adaptive {
   light: string;
   dark: string;

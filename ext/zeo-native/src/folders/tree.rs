@@ -11,7 +11,7 @@ pub(crate) struct Folder {
     pub(crate) name: String,
     pub(crate) children: BTreeMap<String, Folder>,
     pub(crate) tracks: Vec<usize>,
-    /// 子树曲目数、字节数、时长（秒）。
+    /// Subtree track count, byte size, and duration (seconds).
     pub(crate) total: usize,
     pub(crate) bytes: u64,
     pub(crate) seconds: f64,
@@ -50,7 +50,7 @@ impl Folder {
         self.children.values().find_map(|c| c.find(path))
     }
 
-    /// 文件夹内（递归）的曲目，按显示顺序：子文件夹在前。
+    /// Tracks in this folder (recursively), in display order (subfolders first).
     pub(crate) fn subtree(&self, out: &mut Vec<usize>) {
         for child in self.children.values() {
             child.subtree(out);
@@ -78,7 +78,7 @@ pub(crate) fn build_tree_with(
         })
         .collect();
     for (index, track) in tracks.iter().enumerate() {
-        // 根可能以分隔符结尾（`C:\\`）。
+        // Root may end with a separator (e.g. `C:\`).
         let Some(node) = nodes.iter_mut().find(|n| {
             let root = n.path.trim_end_matches(sep);
             track.path.starts_with(root) && track.path[root.len()..].starts_with(sep)
@@ -101,8 +101,9 @@ pub(crate) fn build_tree_with(
         }
         current.tracks.push(index);
     }
-    // 曲目推不出的空文件夹（本次会话新建 / 移进来的）也挂进树，按同
-    // 样的路径逐级保证链存在（已有的不重挂）。
+    // Also attach empty folders not reachable from tracks (created or moved in
+    // during this session), ensuring each path segment exists without
+    // duplicating existing nodes.
     for dir in extra {
         let Some(node) = nodes.iter_mut().find(|n| {
             let root = n.path.trim_end_matches(sep);
@@ -135,8 +136,9 @@ pub(crate) fn compare_key(name: &str) -> String {
     format!("{}\u{0}{name}", name.to_lowercase())
 }
 
-/// 右侧显示的位置：`path` 为实际显示的文件夹（选中项失效或还没选时回
-/// 退到第一个根文件夹；没有根目录为 `None`，由 `no_library` 接住）。
+/// Right-hand pane location: `path` is the displayed folder (falls back to
+/// the first root if the selection is stale or unset; `None` if there are no
+/// roots, handled by `no_library`).
 #[derive(Clone, PartialEq)]
 pub(crate) struct Place {
     pub(crate) path: Option<String>,
@@ -145,7 +147,7 @@ pub(crate) struct Place {
     pub(crate) folders: usize,
     pub(crate) tracks: usize,
     pub(crate) bytes: u64,
-    /// 子树全部曲目（列表、「播放全部」与点播队列；子文件夹在前）。
+    /// All tracks in the subtree (for list, "Play All", and queue; subfolders first).
     pub(crate) all: Rc<Vec<usize>>,
 }
 
@@ -160,7 +162,7 @@ pub(crate) fn place_with(tree: &[Folder], at: Option<&str>, sep: char) -> Place 
     let Some(node) = node else {
         return Place {
             path: None,
-            title: zeo_types::prefs::tr("文件夹", "Folders").into(),
+            title: String::new(),
             trail: String::new(),
             folders: 0,
             tracks: 0,
@@ -197,7 +199,7 @@ pub(crate) fn place_with(tree: &[Folder], at: Option<&str>, sep: char) -> Place 
     }
 }
 
-/// 树里可见的一行（折叠状态已算进列表）。
+/// A visible row in the folder tree (flattened with expand state applied).
 #[derive(Clone, PartialEq)]
 pub(crate) struct TreeRow {
     pub(crate) path: String,
@@ -208,7 +210,7 @@ pub(crate) struct TreeRow {
     pub(crate) count: usize,
 }
 
-/// 展开 `path` 的所有父级祖先目录。
+/// Expands all ancestor directories of `path`.
 pub(crate) fn expand_ancestors(expanded: &mut BTreeSet<String>, path: &str, sep: char) {
     let mut current = path.trim_end_matches(sep);
     while let Some(idx) = current.rfind(sep) {
@@ -220,7 +222,7 @@ pub(crate) fn expand_ancestors(expanded: &mut BTreeSet<String>, path: &str, sep:
     }
 }
 
-/// `expanded` 里的文件夹展开。
+/// Flattens the tree with folders in `expanded` opened.
 pub(crate) fn flatten_with(tree: &[Folder], expanded: &BTreeSet<String>) -> Vec<TreeRow> {
     pub(crate) fn walk(
         node: &Folder,

@@ -1,7 +1,7 @@
 /**
- * 「元数据」视图：参照 crates/ui-view-metadata/src/{lib,columns,table/table,panel/single,panel/batch}.rs。
- * 包含筛选框、显示列下拉（24 字段 4 分组）、批量工具栏按钮、全选/取消选择、
- * 固定文件名列与可拖宽列头的标签大表，以及右侧单选/批量编辑面板。
+ * "Metadata" view: filter input, visible-columns dropdown (24 fields in 4 groups),
+ * batch toolbar buttons, select/deselect all, pinned filename column,
+ * resizable column headers, and right-hand single/batch edit panel.
  */
 
 import { DEFAULT_VISIBLE_COLUMNS, METADATA_COLUMNS, formatBytes, formatTime } from "../data.js";
@@ -274,7 +274,7 @@ function renderInspector(displayed) {
     `;
   }
 
-  // 多选批量编辑面板
+  // Multi-select batch edit panel
   const selectedTracks = selIds.map((id) => getTrack(id)).filter(Boolean);
   const sharedVal = (key) => {
     const first = selectedTracks[0]?.[key] ?? "";
@@ -461,9 +461,10 @@ export function bindMetadataEvents(container) {
     }
   });
 
-  // 「显示列」弹层：点击弹层与触发按钮之外的任意位置收起。
-  // 用 click 而非 pointerdown，避免在点击行之前重建 DOM 吞掉行选择；
-  // 弹层内点击触发重渲染后 target 已脱离文档，但其祖先链仍保留，closest 依然命中。
+  // "Columns" popover: close when clicking anywhere outside the popover and trigger.
+  // Use `click` rather than `pointerdown` so rebuilding the DOM before row click
+  // doesn't swallow row selection; even if an inner click detaches `target`,
+  // its ancestor chain stays intact so `closest` still matches.
   document.addEventListener("click", (e) => {
     if (!state.metaColSelectorOpen || e.target.closest(".z-col-selector-wrap")) return;
     state.metaColSelectorOpen = false;
@@ -625,7 +626,7 @@ export function bindMetadataEvents(container) {
     }
   });
 
-  // 应用侧列宽拖拽（对应 AGENTS.md：header handle + guide_line_x，松手提交）
+  // App-side column width drag (header handle + guide line, committed on mouse-up)
   container.addEventListener("pointerdown", (e) => {
     const handle = e.target.closest("[data-meta-resize]");
     if (!handle) return;

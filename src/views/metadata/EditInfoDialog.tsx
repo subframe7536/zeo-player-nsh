@@ -1,6 +1,7 @@
-// 「编辑元数据」弹窗（原 ui-view-edit-info）：单曲目的标签编辑，一个滚动表单放文件
-// 卡片（封面 + 文件信息 + 封面保存目标）、在线匹配卡片、标签字段与歌词；保存走
-// `Tags.save`（原子写回 + 索引刷新 + 当前曲重载）。
+// "Edit Metadata" dialog (formerly ui-view-edit-info): single-track tag editor with a
+// scrollable form containing the file card (cover + file info + cover save target),
+// online match card, tag fields, and lyrics; saving goes through `Tags.save`
+// (atomic write-back + index refresh + reload current track).
 import { cleanup, computed, Scroll, signal, type Signal, Text, untracked, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Button, Collapsible } from "nsh/base";
@@ -17,22 +18,23 @@ import { matchPrefs, SOURCES, updateMatchPrefs } from "../base/MatchPrefs";
 import { CandidateRow } from "./BatchMatchDialog";
 import { GenreInput } from "./GenreInput";
 import { allValid, type CoverChange, type Fields, FIELD_IDS } from "./SinglePanel";
+import { formatBatchError } from "./widgets";
 
 interface TagDraft {
   path: string;
   original: Fields;
   values: Fields;
-  /** 内嵌封面改动。 */
+  /** Embedded cover change. */
   cover: CoverChange | null;
-  /** 同名图片已存在。 */
+  /** Sidecar image with the same stem already exists. */
   artExists: boolean;
-  /** 封面写到同名图片文件（true）还是内嵌（false）。 */
+  /** Write cover to sidecar image file (true) or embed in tags (false). */
   coverTarget: boolean;
-  /** 图片文件目标的封面改动。 */
+  /** Cover change targeting the sidecar image file. */
   coverFile: CoverChange | null;
-  /** 同名 `.lrc` 已存在。 */
+  /** Sidecar `.lrc` with the same stem already exists. */
   lrcExists: boolean;
-  /** 歌词写到 `.lrc`（true）还是内嵌（false）。 */
+  /** Write lyrics to `.lrc` (true) or embed in tags (false). */
   lrcTarget: boolean;
   lrcOriginal: string;
   lrcText: string;
@@ -54,14 +56,14 @@ function resetFields(d: TagDraft, ids: string[]): TagDraft {
   return { ...d, values, error: null };
 }
 
-/** 数字字段的本地校验（音轨 / 碟号正整数，年份 u16；空合法）。 */
+/** Local validation for numeric fields (positive integers for track/disc, u16 for year; empty is valid). */
 function valid(d: TagDraft): boolean {
   return allValid(
     Object.fromEntries(["Year", "Track", "TrackTotal", "Disc", "DiscTotal"].map((id) => [id, d.values[id] ?? ""])),
   );
 }
 
-/** 草稿 → 写回改动：没动的省略、改空的 clear；歌词按目标只走一条道。 */
+/** Draft -> write-back edits: omit unchanged fields, "clear" emptied ones; lyrics write only to the chosen target. */
 function editsJson(d: TagDraft): string {
   const cue = Tags.isCue(d.path);
   const fields: [string, unknown][] = [];
@@ -87,7 +89,7 @@ function editsJson(d: TagDraft): string {
   });
 }
 
-/** 「编辑元数据」弹窗。 */
+/** "Edit Metadata" dialog. */
 export function EditInfoDialog(props: { path: string }) {
   const info = MetaTools.editInfo(props.path);
   const values: Fields = {};
@@ -109,7 +111,7 @@ export function EditInfoDialog(props: { path: string }) {
     saving: false,
     error: null,
   });
-  // 回填 / 还原后让非受控输入框按新值重挂的代次。
+  // Generation counters to remount uncontrolled inputs with new values after fill / reset.
   const formGen = signal(0);
   const lyricsGen = signal(0);
   const close = () => closeEditInfo();
@@ -128,7 +130,7 @@ export function EditInfoDialog(props: { path: string }) {
           <DialogHeader title={t("meta.editInfo.title")} />
           <IconButton name="close" size={16} label={t("common.close")} tint={mutedFg()} onPress={close} />
         </View>
-        {/* 单个滚动表单：固定 560 高，窗口太矮时收缩；内容内缩 4pt 免得聚焦环被裁。 */}
+        {/* Single scrollable form: fixed 560pt tall, shrinks on short windows; 4pt inner padding prevents focus-ring clipping. */}
         <Scroll style={{ height: 560, minHeight: 160, flexShrink: 1 }}>
           <View style={{ padding: 4, gap: 20 }}>
             <FileCard draft={draft} info={info} />
@@ -175,7 +177,7 @@ export function EditInfoDialog(props: { path: string }) {
   );
 }
 
-/** 字段已修改的小徽章：「已修改」+ 还原图标钮（保存中不响应）。 */
+/** Small badge for modified fields: "Modified" + reset icon button (ignored while saving). */
 function ModifiedBadge(props: { draft: Signal<TagDraft>; field: string; onReset: () => void }) {
   return (
     <View
@@ -208,7 +210,7 @@ function ModifiedBadge(props: { draft: Signal<TagDraft>; field: string; onReset:
   );
 }
 
-/** 「标签在上、控件在下」的一格：改过时标签旁显示「已修改」。 */
+/** "Label above, control below" cell: shows "Modified" next to the label when dirty. */
 function Labeled(props: {
   draft: Signal<TagDraft>;
   label: string;
@@ -229,7 +231,7 @@ function Labeled(props: {
   );
 }
 
-/** 标签字段区：文本字段 + 流派输入 + 数字行（标签都在输入框上方）。 */
+/** Tag fields section: text fields + genre input + numeric rows (labels above inputs). */
 function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> }) {
   const draft = props.draft;
   const dirty = (...ids: string[]) => () => ids.some((id) => fieldDirty(draft(), id));
@@ -303,7 +305,7 @@ function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> })
   );
 }
 
-/** 「保存到」行：标签 + 目标下拉（同名文件 / 内嵌标签）。 */
+/** "Save to" row: label + target dropdown (sidecar file / embedded tags). */
 function TargetRow(props: { label: string; file: boolean; fileName: string; set: (file: boolean) => void }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -321,7 +323,7 @@ function TargetRow(props: { label: string; file: boolean; fileName: string; set:
   );
 }
 
-/** 文件卡片：96px 封面预览 + 文件名、目录与技术参数 + 更换 / 删除封面与「保存到」目标。 */
+/** File card: 96px cover preview + filename, folder & technical info + replace / remove cover and "Save to" target. */
 function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof MetaTools.editInfo> }) {
   const draft = props.draft;
   const info = props.info;
@@ -332,7 +334,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
     const edit = d.coverTarget ? d.coverFile : d.cover;
     if (edit?.kind === "replace") return edit.src;
     if (edit?.kind === "remove") return null;
-    // 目标的现有封面：图片文件 = 同名侧车；内嵌 = 内嵌封面缩略图。
+    // Existing cover for the selected target: image file = sidecar; embedded = embedded cover thumbnail.
     return d.coverTarget ? (info.sidecar ?? null) : (info.embedded ?? null);
   };
   const setCover = (c: CoverChange) =>
@@ -397,7 +399,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>{info.tech}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 }}>
           <TextButton variant="outline" size="sm" label={t("meta.editInfo.changeCover")} onPress={() => void pick()} />
-          {/* 危险操作：ghost 外壳 + destructive 文字色。 */}
+          {/* Destructive action: ghost shell + destructive text color. */}
           <ButtonShell
             variant="ghost"
             size="sm"
@@ -426,8 +428,8 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
   );
 }
 
-/** 「歌词」块：「从文件导入」与「保存到」目标（`.lrc` 或内嵌），提示 + 多行输入；
- * 两种目标的草稿互不影响，保存时只写选中的那处。 */
+/** Lyrics block: "Import from file" + "Save to" target (`.lrc` or embedded), hint + multiline input;
+ * drafts for both targets are independent, and only the selected target is written on save. */
 function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }) {
   const draft = props.draft;
   const cue = Tags.isCue(untracked(draft).path);
@@ -455,7 +457,7 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
       );
       props.remount.update((r) => r + 1);
     } catch (e) {
-      draft.update((d) => ({ ...d, error: String(e instanceof Error ? e.message : e) }));
+      draft.update((d) => ({ ...d, error: formatBatchError(String(e instanceof Error ? e.message : e)) }));
     }
   };
   const hint = () =>
@@ -516,8 +518,8 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
   );
 }
 
-/** 单曲「在线匹配」卡片：关键词 + 平台下拉 +「匹配」，候选在卡片内展开；点候选回填文本
- * 字段，再异步下载封面与歌词，由用户确认后点「保存」。 */
+/** Single-track "Online Match" card: keyword + source dropdown + "Match", candidates expand inline;
+ * clicking a candidate fills text fields, then fetches cover and lyrics asynchronously for user review before "Save". */
 function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; lyricsGen: Signal<number> }) {
   const draft = props.draft;
   const d0 = untracked(draft);
@@ -598,7 +600,7 @@ function MatchCard(props: { draft: Signal<TagDraft>; formGen: Signal<number>; ly
     });
   };
   const reset = () => {
-    // 取消在途的封面下载与歌词拉取，免得重置后被旧回调覆盖。
+    // Cancel in-flight cover download and lyrics fetch so stale callbacks don't overwrite after reset.
     lyricToken++;
     draft.update((d) => ({
       ...d,

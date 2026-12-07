@@ -1,4 +1,4 @@
-// 歌单页、侧栏歌单区与「新建歌单」菜单（原 ui-view-playlists 的 page.rs / menus.rs）。
+// Playlist page, sidebar playlists section, and "New Playlist" menu (formerly ui-view-playlists's page.rs / menus.rs).
 import { computed, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { ContextMenu, Menu } from "nsh/base";
@@ -24,7 +24,7 @@ import {
 import { PinnedTrackList } from "../base/TrackList";
 import { Item, popupStyle, Separator } from "../base/TrackMenu";
 
-/** 「新建歌单」菜单（侧栏歌单区表头「+」的弹层）。 */
+/** "New Playlist" menu (popover for "+" in the sidebar playlists header). */
 export function AddPlaylistButton() {
   return (
     <Menu
@@ -50,7 +50,7 @@ export function AddPlaylistButton() {
   );
 }
 
-/** 侧栏歌单列表（滚动区）。「我喜欢」固定在最前，其余按创建顺序。 */
+/** Sidebar playlists list (scrollable). "Favorites" is pinned first; others follow creation order. */
 export function PlaylistsSidebarList() {
   return (
     <Scroll style={{ flex: 1 }}>
@@ -72,7 +72,7 @@ export function PlaylistsSidebarList() {
                 />
               </View>
             );
-            // 「我喜欢」不能改名或删除：没有右键菜单。
+            // "Favorites" cannot be renamed or deleted: no context menu.
             if (favorite) return row;
             return (
               <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(180)} trigger={row}>
@@ -93,7 +93,7 @@ export function PlaylistsSidebarList() {
   );
 }
 
-/** 歌单页：头部（名称、种类与曲目数、播放 / 编辑 / 删除）+ 曲目列表。 */
+/** Playlist page: header (name, kind & track count, play / edit / delete) + track list. */
 export function PlaylistPage(props: { id: number }) {
   const id = props.id;
   const list = computed(() => playlists().find((p) => p.id === id) ?? null);
@@ -102,7 +102,7 @@ export function PlaylistPage(props: { id: number }) {
     list();
     return Browse.playlistIds(id);
   });
-  // 列头排序：只改显示 / 播放顺序，不动歌单本身的顺序。
+  // Column sort: changes display/playback order only, without mutating playlist order.
   const sort = signal<TrackSort | null>(null);
   const ids = sortedIds(base, sort);
   const smart = () => list()?.kind === "smart";
@@ -144,7 +144,7 @@ export function PlaylistPage(props: { id: number }) {
                   <If when={ids().length > 0}>
                     <PillButton glyph="play" label={t("common.play")} onPress={() => playList(untracked(ids), 0)} />
                   </If>
-                  {/* 「我喜欢」只有「播放」，不能改名或删除。 */}
+                  {/* "Favorites" only has "Play", cannot be renamed or deleted. */}
                   <If when={!favorite()}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <OutlineButton glyph="edit" label={smart() ? t("playlistsView.editRule") : t("common.rename")} onPress={() => editPlaylist(id)} />

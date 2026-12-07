@@ -4,50 +4,50 @@ use rusqlite::{Connection, params};
 
 use crate::conn::with;
 
-/// 保留最近多少个写回批次（更早的连同快照一起删）。封面快照可能不小，
-/// 所以不留无限历史。
+/// How many recent write-back batches to keep (older ones are deleted along with their snapshots).
+/// Cover snapshots can be large, so history is bounded.
 pub const KEEP_BATCHES: usize = 30;
 
-/// 一个文件在某次写回之前的标签快照：只含这次动过的字段的旧值（空串 =
-/// 原本没有）；封面只在这次动过封面时才存。字段键是调用方自定的稳定字符串
-/// （库不认 `TagField`）。
+/// Tag snapshot for a file before a write-back: contains only the old values of fields
+/// touched in that batch (empty string = previously absent); cover is stored only if touched.
+/// Field keys are caller-defined stable strings (the DB does not know `TagField`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TagSnapshot {
     pub path: String,
     pub fields: Vec<(String, String)>,
-    /// `None` = 这次没动封面；`Some(None)` = 动了、原本没有内嵌封面；
-    /// `Some(Some((字节, MIME)))` = 动了、原来的内嵌封面。
+    /// `None` = cover not touched; `Some(None)` = touched, had no embedded cover;
+    /// `Some(Some((bytes, MIME)))` = touched, previous embedded cover.
     pub cover: Option<Option<(Vec<u8>, String)>>,
 }
 
-/// 一个写回批次（历史列表的一行）。
+/// A write-back batch (one row in the history list).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TagBatch {
     pub id: i64,
-    /// Unix 秒。
+    /// Unix seconds.
     pub created_at: u64,
     pub summary: String,
-    /// 批次里每个文件的路径（算「涉及所选几首」用）。
+    /// Path of each file in the batch (used to compute "affects N selected tracks").
     pub paths: Vec<String>,
 }
 
-/// 单条快照的轻量明细（不读取封面二进制，仅用于标签历史展示、搜索与多选还原）。
+/// Lightweight detail of a single snapshot (omits cover binary; used for tag history display, search, and multi-select revert).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagSnapshotSummary {
     pub path: String,
-    /// `(字段 ID, 写回前旧值)`；空串表示原本没有值。
+    /// `(field ID, old value before write-back)`; empty string means previously absent.
     pub fields: Vec<(String, String)>,
-    /// 本次写回是否改动了封面。
+    /// Whether the cover was modified in this write-back.
     pub cover_touched: bool,
-    /// 动过封面时，写回前原本是否有内嵌封面。
+    /// When cover was touched, whether an embedded cover existed before write-back.
     pub had_cover: bool,
 }
 
-/// 带逐曲字段旧值明细的写回批次。
+/// Write-back batch with per-track old field value details.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagBatchDetail {
     pub id: i64,
-    /// Unix 秒。
+    /// Unix seconds.
     pub created_at: u64,
     pub summary: String,
     pub snapshots: Vec<TagSnapshotSummary>,
@@ -80,7 +80,7 @@ pub(crate) fn add_tag_batch_on(
             insert.execute(params![batch, snap.path, fields, touched, cover, mime])?;
         }
     }
-    // 只留最近 KEEP_BATCHES 个批次。
+    // Keep only the most recent KEEP_BATCHES batches.
     tx.execute(
         "DELETE FROM tag_snapshots WHERE batch NOT IN \
          (SELECT id FROM tag_batches ORDER BY id DESC LIMIT ?1)",
@@ -163,12 +163,12 @@ pub(crate) fn tag_snapshots_on(
     Ok(out)
 }
 
-/// 记一个写回批次（`created_at` 为 Unix 秒）；返回批次号。没有快照不记。
+/// Record a write-back batch (`created_at` in Unix seconds); returns the batch ID. Skips if `snaps` is empty.
 pub fn add_tag_batch(summary: &str, created_at: u64, snaps: &[TagSnapshot]) -> Option<i64> {
     if snaps.is_empty() {
         return None;
     }
-    with("写标签历史", |conn| {
+    with("write tag history", |conn| {
         add_tag_batch_on(conn, summary, created_at, snaps)
     })
 }
@@ -227,19 +227,22 @@ pub(crate) fn tag_batch_details_on(conn: &Connection) -> rusqlite::Result<Vec<Ta
     Ok(batches)
 }
 
-/// 最近的写回批次（新的在前，带各自涉及的路径）。
+/// Recent write-back batches (newest first, with affected paths).
 pub fn tag_batches() -> Vec<TagBatch> {
-    with("读标签历史", |conn| tag_batches_on(conn)).unwrap_or_default()
+    with("read tag history", |conn| tag_batches_on(conn)).unwrap_or_default()
 }
 
-/// 最近的写回批次及逐曲字段旧值明细（新的在前，不含封面二进制）。
+/// Recent write-back batches with per-track old field details (newest first, without cover binary).
 pub fn tag_batch_details() -> Vec<TagBatchDetail> {
-    with("读标签历史明细", |conn| tag_batch_details_on(conn)).unwrap_or_default()
+    with("read tag history details", |conn| {
+        tag_batch_details_on(conn)
+    })
+    .unwrap_or_default()
 }
 
-/// 批次里属于 `only` 的文件的快照（还原用）。
+/// Snapshots in `batch` belonging to files in `only` (for revert).
 pub fn tag_snapshots(batch: i64, only: &HashSet<String>) -> Vec<TagSnapshot> {
-    with("读标签快照", |conn| {
+    with("read tag snapshots", |conn| {
         tag_snapshots_on(conn, batch, only)
     })
     .unwrap_or_default()

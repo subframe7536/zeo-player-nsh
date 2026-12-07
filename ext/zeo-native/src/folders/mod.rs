@@ -1,7 +1,8 @@
-//! 「文件夹」页的领域部分（原 ui-view-folders 的 tree / ops / drag）：曲库根目录
-//! 的目录树（只列文件夹）、所选文件夹的曲目与统计、条件筛选，以及文件操作——
-//! 新建 / 重命名 / 删除文件夹、文件改名、拖动移动、外部拖入加进曲库。界面状态
-//! （选中、展开、拖动、弹窗）在 TS（`src/store/folders.ts`）。
+//! Domain layer for the Folders view: directory tree of library roots
+//! (folders only), tracks and stats for the selected folder, condition
+//! filtering, and file operations (create / rename / delete folders, rename
+//! files, drag-and-drop moves, external drop to add to library). UI state
+//! (selection, expand, drag, dialogs) lives in TS (`src/store/folders.ts`).
 
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,7 @@ pub(crate) use tree::*;
 use crate::ids;
 use crate::library::index;
 
-/// 路径分隔符：曲库路径来自文件系统，Windows 上是 `\\`。
+/// Path separator: library paths come from the filesystem (`\` on Windows).
 pub(crate) const SEP: char = std::path::MAIN_SEPARATOR;
 
 pub(crate) fn compare(a: &str, b: &str) -> std::cmp::Ordering {
@@ -34,30 +35,28 @@ pub(crate) fn by_disc_track(a: &TrackEntry, b: &TrackEntry) -> std::cmp::Orderin
         .then_with(|| compare(&a.title, &b.title))
 }
 
-/// 路径最后一段（文件夹名）；`C:\\` 这样的盘符根本身即名字。
+/// Last path segment (folder name); drive roots like `C:\` return themselves.
 pub(crate) fn last_segment(path: &str) -> &str {
     path.rsplit(['/', '\\'])
         .find(|s| !s.is_empty())
         .unwrap_or(path)
 }
 
-// --- 名字与路径 -----------------------------------------------------------------
+// --- Names & paths --------------------------------------------------------------
 
-/// 新建 / 重命名的目标名：非空、不含路径分隔符、不是 `.` / `..`。
+/// Target name for create / rename: non-empty, no path separators, not `.` or `..`.
 pub(crate) fn valid_name(name: &str) -> Result<&str, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(zeo_types::prefs::tr("名字不能为空", "Name cannot be empty").into());
+        return Err("empty".into());
     }
     if name == "." || name == ".." || name.contains('/') || name.contains('\\') {
-        return Err(
-            zeo_types::prefs::tr("名字里不能含 / 或 \\", "Name cannot contain / or \\").into(),
-        );
+        return Err("separator".into());
     }
     Ok(name)
 }
 
-/// `path` 的父目录（去掉尾部分隔符再取前缀）；根路径没有父目录。
+/// Parent directory of `path` (after trimming trailing separator); `None` for root paths.
 pub(crate) fn parent_dir(path: &str, sep: char) -> Option<String> {
     let trimmed = path.trim_end_matches(sep);
     trimmed.rfind(sep).map(|i| {
@@ -72,7 +71,7 @@ pub(crate) fn parent_dir(path: &str, sep: char) -> Option<String> {
     })
 }
 
-/// 重命名输入框的初值：文件夹是整个名字，文件只给主名。
+/// Default value for rename input: full name for folders, file stem for files.
 pub(crate) fn rename_default(path: &str, dir: bool) -> String {
     let file = last_segment(path);
     if dir {
@@ -84,14 +83,12 @@ pub(crate) fn rename_default(path: &str, dir: bool) -> String {
         .unwrap_or_else(|| file.to_owned())
 }
 
-/// 重命名的目标路径：文件夹整个名字换掉；文件只改主名、扩展名沿用（输入已带相同
-/// 扩展名时不重复拼）。
+/// Target path for rename: replaces full name for folders; replaces only the
+/// stem for files and keeps the extension (without duplicating if already present).
 pub(crate) fn rename_dest(path: &str, dir: bool, name: &str, sep: char) -> Result<String, String> {
     let name = valid_name(name)?;
     let Some(parent) = parent_dir(path, sep) else {
-        return Err(
-            zeo_types::prefs::tr("磁盘根目录不能重命名", "Cannot rename a drive root").into(),
-        );
+        return Err("drive_root".into());
     };
     let file_name = if dir {
         name.to_owned()
@@ -113,8 +110,9 @@ pub(crate) fn rename_dest(path: &str, dir: bool, name: &str, sep: char) -> Resul
     Ok(format!("{}{sep}{file_name}", parent.trim_end_matches(sep)))
 }
 
-/// `source` 能不能落到 `target` 文件夹：不能落到自身、原来的父目录（等于没动），
-/// 文件夹也不能进自己或自己的子树。
+/// Whether `source` can be dropped into `target`: rejects dropping onto itself
+/// or its current parent (no-op), and rejects dropping a folder into itself or
+/// its subtree.
 pub(crate) fn drop_ok(source: &str, dir: bool, target: &str, sep: char) -> bool {
     let src = source.trim_end_matches(sep);
     let dst = target.trim_end_matches(sep);
@@ -131,37 +129,28 @@ pub(crate) fn drop_ok(source: &str, dir: bool, target: &str, sep: char) -> bool 
     true
 }
 
-/// 把 `source` 移进 `target` 目录，返回新路径；目标里已有同名项、或文件系统拒绝
-/// （如跨磁盘 rename）时报错。
+/// Moves `source` into `target`, returning the new path; errors on name
+/// collision or filesystem refusal (e.g. cross-volume rename).
 pub(crate) fn move_into(source: &str, target: &str, sep: char) -> Result<String, String> {
     let name = last_segment(source);
     let dest = format!("{}{sep}{name}", target.trim_end_matches(sep));
     if Path::new(&dest).exists() {
-        return Err(if zeo_types::prefs::is_zh() {
-            format!("{target} 里已有 {name}")
-        } else {
-            format!("{name} already exists in {target}")
-        });
+        return Err(format!("move_exists:{name}\t{target}"));
     }
-    std::fs::rename(source, &dest).map_err(|e| {
-        if zeo_types::prefs::is_zh() {
-            format!("移动 {name} 失败：{e}")
-        } else {
-            format!("Failed to move {name}: {e}")
-        }
-    })?;
+    std::fs::rename(source, &dest).map_err(|e| format!("move_failed:{name}\t{e}"))?;
     Ok(dest)
 }
 
-/// `src` 移 / 改名到 `dest`：曲库根、曲目索引与标签缓存 / 数据库、手动歌单一起换
-/// 前缀——内容没变，不重读标签也不重扫。
+/// Updates path prefixes across library roots, track index, tag cache / DB, and
+/// manual playlists after moving/renaming `src` to `dest`—content is
+/// unchanged so tags are not re-read and no rescan is needed.
 pub(crate) fn move_refs(src: &str, dest: &str) {
     let (src, dest) = (src.trim_end_matches(SEP), dest.trim_end_matches(SEP));
     library_store().move_path(src, dest);
     zeo_db::playlists_move_path(src, dest);
 }
 
-/// `path` 下（含自身）的曲库根摘掉、索引与元数据记录清掉、歌单条目移除。
+/// Removes library roots, index/metadata records, and playlist entries under `path` (inclusive).
 pub(crate) fn remove_refs_under(path: &str) {
     let trimmed = path.trim_end_matches(SEP);
     let under = format!("{trimmed}{SEP}");
@@ -176,8 +165,8 @@ pub(crate) fn remove_refs_under(path: &str) {
     lib.remove_under(trimmed);
 }
 
-/// 正在播的曲目在 `path` 里（含自身）就先停掉：文件马上要被移走或删掉，Windows
-/// 上解码器还握着文件会移不动。
+/// Stops playback if the playing track is under `path` (inclusive): files about
+/// to be moved or deleted may be locked by the decoder on Windows.
 pub(crate) fn stop_if_playing_under(path: &str) {
     let trimmed = path.trim_end_matches(SEP);
     let under = format!("{trimmed}{SEP}");
@@ -193,8 +182,9 @@ pub(crate) fn stop_if_playing_under(path: &str) {
     }
 }
 
-/// 从曲库移除这些记录：索引、元数据缓存与数据库、封面缓存文件、各手动歌单（含
-/// 「我喜欢」）都清掉；文件不碰。正在播放其中一首就停掉。
+/// Removes library records for `paths` (index, metadata cache/DB, cover cache,
+/// manual playlists including Favorites) without touching files on disk. Stops
+/// playback if any of them is currently playing.
 pub(crate) fn remove_records(paths: &[String]) {
     if paths.is_empty() {
         return;
@@ -219,7 +209,7 @@ pub(crate) fn remove_records(paths: &[String]) {
     library_store().remove_tracks(paths);
 }
 
-/// `dir` 是否已在某个曲库根目录下（含根本身）。
+/// Whether `dir` is inside any library root (inclusive).
 pub(crate) fn under_root(dir: &str, roots: &[String]) -> bool {
     roots.iter().any(|r| {
         let root = r.trim_end_matches(SEP);
@@ -227,8 +217,8 @@ pub(crate) fn under_root(dir: &str, roots: &[String]) -> bool {
     })
 }
 
-/// `file://` URL → 路径（百分号解码）。Windows 的 `file:///C:/Music` 去掉盘符前的
-/// `/`，并换成 `\\`。
+/// Converts a `file://` URL to a local path (percent-decoded). Strips the
+/// leading `/` before Windows drive letters (`file:///C:/Music`) and converts `/` to `\`.
 pub(crate) fn url_to_path(uri: &str) -> String {
     let rest = uri.strip_prefix("file://").unwrap_or(uri);
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
@@ -256,63 +246,74 @@ pub(crate) fn url_to_path(uri: &str) -> String {
     path
 }
 
-// --- TSX 接口 -------------------------------------------------------------------
+// --- TSX bindings ---------------------------------------------------------------
 
-/// 目录树里可见的一行。
+/// A visible row in the folder tree.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TreeRowJs {
-    /// 文件夹路径。
+    /// Folder path.
     pub path: String,
-    /// 名字。
+    /// Folder name.
     pub name: String,
-    /// 层级（根为 0）。
+    /// Depth in tree (0 for roots).
     pub depth: u32,
-    /// 有子文件夹。
+    /// Whether the folder has child folders.
     pub has_children: bool,
-    /// 展开着。
+    /// Whether the folder is expanded.
     pub open: bool,
-    /// 子树曲目数。
+    /// Subtree track count.
     pub count: u32,
 }
 
-/// 右侧显示的位置（选中项失效或还没选时回退到第一个根文件夹）。
+/// Right-hand pane location (falls back to the first root if selection is stale or unset).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct PlaceJs {
-    /// 实际显示的文件夹（没有根目录为 `null`）。
+    /// Displayed folder path (`null` if no roots exist).
     pub path: Option<String>,
-    /// 标题（文件夹名）。
+    /// Title (folder name).
     pub title: String,
-    /// 从根起的路径（`根 / 子 / 孙`）。
+    /// Breadcrumb trail from root (`root / child / grandchild`).
     pub trail: String,
-    /// 直属子文件夹数。
+    /// Direct child folder count.
     pub folders: u32,
-    /// 子树曲目数。
+    /// Subtree track count.
     pub tracks: u32,
-    /// 子树字节数。
+    /// Subtree byte size.
     pub bytes: f64,
-    /// 子树全部曲目（子文件夹在前）。
+    /// All tracks in the subtree (subfolders first).
     pub ids: Vec<u32>,
 }
 
-/// 拖动移动的结果。
+/// Result of a drag-and-drop move.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct MoveResult {
-    /// 移动成功的个数。
+    /// Number of items moved successfully.
     pub moved: u32,
-    /// 最后一个成功项的新路径。
+    /// Destination path of the last moved item.
     pub last_dest: Option<String>,
-    /// 最后一个失败的原因。
+    /// Last failure reason.
     pub error: Option<String>,
 }
 
-/// 外部拖入的结果。
+/// Structured status note for one dropped item.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct DropNote {
+    /// `"added"` | `"already_in_library"` | `"drive_root"` | `"not_dir"` | `"access_error"` | `"error"`.
+    pub kind: String,
+    /// Relevant path.
+    pub path: String,
+    /// Optional OS error detail.
+    pub detail: String,
+}
+
+/// Result of an external file/folder drop.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct DropResult {
-    /// 每项一行说明（「已添加 …」「已在曲库中 …」）。
-    pub notes: Vec<String>,
-    /// 第一个可定位的目录。
+    /// One status note per dropped item.
+    pub notes: Vec<DropNote>,
+    /// First navigable directory.
     pub dir: Option<String>,
-    /// 有新加的根目录（要重扫）。
+    /// Whether a new root was added (triggers a rescan).
     pub added: bool,
 }
 
@@ -340,14 +341,14 @@ fn ids_of_indices(indices: &[usize]) -> Vec<u32> {
     )
 }
 
-/// 文件夹页的目录树、筛选与文件操作。
+/// Directory tree, filtering, and file operations for the Folders view.
 #[module]
 pub struct Folders;
 
 #[module]
 impl Folders {
-    /// 可见的树行：`expanded` 里的文件夹展开；`extra` 是本次会话新建、还没曲目的
-    /// 空文件夹（磁盘上已没了的跳过）。
+    /// Visible tree rows: folders in `expanded` are opened; `extra` holds empty
+    /// folders created in this session (skipping any no longer on disk).
     pub fn rows(expanded: Vec<String>, extra: Vec<String>) -> Vec<TreeRowJs> {
         let tree = tree_now(&extra);
         let expanded: BTreeSet<String> = expanded.into_iter().collect();
@@ -364,7 +365,7 @@ impl Folders {
             .collect()
     }
 
-    /// 右侧显示的位置（`at` 为选中的文件夹）。
+    /// Right-hand pane location (`at` is the selected folder).
     pub fn place(at: Option<String>, extra: Vec<String>) -> PlaceJs {
         let tree = tree_now(&extra);
         let p = place(&tree, at.as_deref());
@@ -379,7 +380,7 @@ impl Folders {
         }
     }
 
-    /// 展开 `path` 的所有祖先目录：返回新的展开集合（含 `path` 自己）。
+    /// Expands all ancestors of `path`: returns the updated expanded set (including `path`).
     pub fn expand_to(expanded: Vec<String>, path: String) -> Vec<String> {
         let mut set: BTreeSet<String> = expanded.into_iter().collect();
         set.insert(path.clone());
@@ -387,8 +388,8 @@ impl Folders {
         set.into_iter().collect()
     }
 
-    /// 按条件筛选曲目（`conditions` 是 `Condition` 的 JSON 数组；不完整的条件忽略，
-    /// 全不完整时原样返回）。
+    /// Filters tracks by `conditions` (`Condition` JSON array; incomplete
+    /// conditions are ignored, and if all are incomplete `ids` is returned unchanged).
     pub fn filter(ids: Vec<u32>, conditions: String, match_all: bool) -> Vec<u32> {
         let Ok(conditions) = serde_json::from_str::<Vec<Condition>>(&conditions) else {
             return ids;
@@ -414,52 +415,40 @@ impl Folders {
             .collect()
     }
 
-    /// 重命名输入框的初值（文件夹是整个名字，文件只给主名）。
+    /// Default value for the rename input (full name for folders, stem for files).
     pub fn rename_default(path: String, dir: bool) -> String {
         rename_default(&path, dir)
     }
 
-    /// `source` 能不能拖到 `target` 文件夹。
+    /// Whether `source` can be dropped into `target`.
     pub fn drop_ok(source: String, dir: bool, target: String) -> bool {
         drop_ok(&source, dir, &target, SEP)
     }
 
-    /// 新建子文件夹：校验名字、建目录；返回新路径或错误文案。
+    /// Creates a subfolder: validates name, creates directory, and returns the new path or error message.
     pub fn create_dir(parent: String, name: String) -> Result<String, String> {
         let name = valid_name(&name)?.to_owned();
         let path = format!("{}{SEP}{name}", parent.trim_end_matches(SEP));
         if Path::new(&path).exists() {
-            return Err(zeo_types::prefs::tr(
-                "已存在同名的文件或文件夹",
-                "A file or folder with that name already exists",
-            )
-            .into());
+            return Err("exists".into());
         }
-        std::fs::create_dir(&path).map_err(|e| {
-            if zeo_types::prefs::is_zh() {
-                format!("创建失败：{e}")
-            } else {
-                format!("Failed to create: {e}")
-            }
-        })?;
+        std::fs::create_dir(&path).map_err(|e| format!("create_failed:{e}"))?;
         Ok(path)
     }
 
-    /// 重命名的目标路径（校验名字；名字没变时为原路径）；目标已存在时报错。
+    /// Computes the target path for rename (validates name; returns original
+    /// path if unchanged); errors if destination exists.
     pub fn rename_target(path: String, dir: bool, name: String) -> Result<String, String> {
         let dest = rename_dest(&path, dir, &name, SEP)?;
         if dest != path.trim_end_matches(SEP) && Path::new(&dest).exists() {
-            return Err(zeo_types::prefs::tr(
-                "已存在同名的文件或文件夹",
-                "A file or folder with that name already exists",
-            )
-            .into());
+            return Err("exists".into());
         }
         Ok(dest)
     }
 
-    /// 改名（后台）：正在播的先停掉，文件可能被解码器握着（Windows）就多试几次；
-    /// 成功后修曲库与歌单引用。返回是否成功。
+    /// Renames a file or folder (background): stops playback if active, retries
+    /// in case the decoder still holds the file (Windows), and updates library
+    /// and playlist references on success. Returns whether it succeeded.
     pub async fn rename(src: String, dest: String) -> bool {
         blocking(move || {
             stop_if_playing_under(&src);
@@ -479,8 +468,9 @@ impl Folders {
         .unwrap_or(false)
     }
 
-    /// 删除文件夹（后台；回收站 / 直接删按「删除文件」设置）：成功后摘掉其中的曲库
-    /// 根、曲目记录与歌单条目。返回是否成功。
+    /// Deletes a folder (background; trash or permanent per setting): removes
+    /// contained library roots, track records, and playlist entries on success.
+    /// Returns whether it succeeded.
     pub async fn delete_dir(path: String) -> bool {
         blocking(move || {
             stop_if_playing_under(&path);
@@ -506,7 +496,8 @@ impl Folders {
         .unwrap_or(false)
     }
 
-    /// 把这些文件 / 文件夹移进 `target`（拖动落下）：正在播的先停掉，成功的修引用。
+    /// Moves files/folders into `target` (drag drop): stops playback if active and
+    /// updates references for successful moves.
     pub fn move_into(sources: Vec<String>, target: String) -> MoveResult {
         let mut out = MoveResult::default();
         for src in &sources {
@@ -523,14 +514,16 @@ impl Folders {
         out
     }
 
-    /// 文件夹从曲库移除（只摘配置与记录，文件不动；歌单条目保留）。
+    /// Removes a folder from the library (drops config and records only; leaves
+    /// files on disk and keeps playlist entries).
     pub fn remove_root(path: String) {
         library_store().remove_root(&path);
         library_store().remove_under(&path);
     }
 
-    /// 外部拖进来的文件 / 文件夹进曲库：已在某个根目录下的只定位过去，否则它（或它
-    /// 所在的目录）加为新根；磁盘根目录不加。不重扫（`added` 时调用方重扫）。
+    /// Adds externally dropped files/folders to the library: navigates to
+    /// items already under a root, otherwise adds the folder (or parent folder)
+    /// as a new root; drive roots are skipped. Does not rescan (caller rescans when `added`).
     pub fn add_dropped(uris: Vec<String>) -> DropResult {
         let mut out = DropResult::default();
         let lib = library_store();
@@ -540,10 +533,10 @@ impl Folders {
             let canonical = match dunce::canonicalize(&trimmed) {
                 Ok(c) => c,
                 Err(error) => {
-                    out.notes.push(if zeo_types::prefs::is_zh() {
-                        format!("无法访问 {trimmed}: {error}")
-                    } else {
-                        format!("Cannot access {trimmed}: {error}")
+                    out.notes.push(DropNote {
+                        kind: "access_error".into(),
+                        path: trimmed,
+                        detail: error.to_string(),
                     });
                     continue;
                 }
@@ -554,10 +547,10 @@ impl Folders {
                 match canonical.parent() {
                     Some(p) => p.to_path_buf(),
                     None => {
-                        out.notes.push(if zeo_types::prefs::is_zh() {
-                            format!("{trimmed} 不是目录")
-                        } else {
-                            format!("{trimmed} is not a directory")
+                        out.notes.push(DropNote {
+                            kind: "not_dir".into(),
+                            path: trimmed,
+                            detail: String::new(),
                         });
                         continue;
                     }
@@ -565,45 +558,50 @@ impl Folders {
             };
             let dir = dir.to_string_lossy().into_owned();
             if under_root(&dir, &lib.roots()) {
-                out.notes.push(if zeo_types::prefs::is_zh() {
-                    format!("已在曲库中 {dir}")
-                } else {
-                    format!("Already in library: {dir}")
+                out.notes.push(DropNote {
+                    kind: "already_in_library".into(),
+                    path: dir.clone(),
+                    detail: String::new(),
                 });
                 out.dir.get_or_insert(dir);
                 continue;
             }
             if Path::new(&dir).parent().is_none() {
-                out.notes.push(if zeo_types::prefs::is_zh() {
-                    format!("{dir} 是磁盘根目录，不加入曲库")
-                } else {
-                    format!("{dir} is a drive root and cannot be added")
+                out.notes.push(DropNote {
+                    kind: "drive_root".into(),
+                    path: dir,
+                    detail: String::new(),
                 });
                 continue;
             }
             match lib.add_root(&dir) {
                 Ok(_) => {
-                    out.notes.push(if zeo_types::prefs::is_zh() {
-                        format!("已添加 {dir}")
-                    } else {
-                        format!("Added {dir}")
+                    out.notes.push(DropNote {
+                        kind: "added".into(),
+                        path: dir.clone(),
+                        detail: String::new(),
                     });
                     out.added = true;
                     out.dir.get_or_insert(dir);
                 }
-                Err(error) => out.notes.push(error),
+                Err(error) => out.notes.push(DropNote {
+                    kind: "error".into(),
+                    path: dir,
+                    detail: error,
+                }),
             }
         }
         out
     }
 
-    /// 从曲库删除这些曲目的记录（文件不动）。
+    /// Removes track records from the library (leaves files on disk).
     pub fn remove_records(paths: Vec<String>) {
         remove_records(&paths);
     }
 
-    /// 删除文件（后台；回收站 / 直接删按「删除文件」设置）：正在播的先停，解码器
-    /// 可能还握着文件（Windows）就多试几次；删掉的再移除曲库记录。返回删掉的个数。
+    /// Deletes files (background; trash or permanent per setting): stops
+    /// playback if active, retries if the decoder still holds the file (Windows),
+    /// and removes library records for deleted files. Returns the deleted count.
     pub async fn delete_files(paths: Vec<String>) -> u32 {
         blocking(move || {
             let permanent = library_store().delete_permanently();
@@ -620,7 +618,7 @@ impl Folders {
             let mut gone_paths = Vec::new();
             for p in &paths {
                 let path = Path::new(p);
-                // 删文件前先清封面缓存（删完 cache_key 无法命中）。
+                // Evict cover cache before deleting (cache_key won't match once deleted).
                 zeo_metadata::covers::evict(path);
                 let mut gone = !path.exists();
                 for _ in 0..10 {
@@ -644,17 +642,17 @@ impl Folders {
         .unwrap_or(0)
     }
 
-    /// 父目录（根路径为 `null`）。
+    /// Parent directory (`null` for root paths).
     pub fn parent(path: String) -> Option<String> {
         parent_dir(&path, SEP)
     }
 
-    /// 路径最后一段。
+    /// Last path segment.
     pub fn name_of(path: String) -> String {
         last_segment(&path).to_owned()
     }
 
-    /// 「删除文件」设置：直接删（不经过回收站）。
+    /// "Delete files permanently" setting (skip trash).
     pub fn delete_permanently() -> bool {
         library_store().delete_permanently()
     }

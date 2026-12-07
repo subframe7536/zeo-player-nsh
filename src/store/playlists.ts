@@ -1,5 +1,6 @@
-// 歌单状态：从 SQLite（Rust `Playlists`）读出，存储版本变了重读；「我喜欢」
-// 置顶补建、喜欢 / 取消喜欢、加入 / 移除（原 ui-store 的 playlists.rs）。
+// Playlist state: loaded from SQLite (Rust `Playlists`), reloaded on storage version
+// change; ensures Favorites is first, handles like/unlike and add/remove (formerly
+// ui-store playlists.rs).
 import { computed, signal, untracked } from "nsh";
 import { t } from "nsh/i18n";
 import { AlertDialog } from "nsh/base";
@@ -30,7 +31,7 @@ function toJs(p: Playlist): PlaylistJs {
   };
 }
 
-/** 读出全部歌单，保证「我喜欢」在最前（补建了就写回）。 */
+/** Load all playlists, ensuring Favorites is first (persisting if newly created). */
 function load(): Playlist[] {
   const lists = Playlists.all().map(fromJs);
   const fixed = ensureFavorites(lists);
@@ -40,82 +41,82 @@ function load(): Playlist[] {
   return fixed;
 }
 
-/** 全部歌单（侧栏顺序；存储版本变了重读）。 */
+/** All playlists in sidebar order (reloads on storage version change). */
 export const playlists = computed<Playlist[]>(() => {
   version();
   return untracked(load);
 });
 
-/** 「我喜欢」歌单当前的曲目路径集合（O(1) 查找）。 */
+/** Track path set of the Favorites playlist (O(1) lookup). */
 export const likedSet = computed<ReadonlySet<string>>(() => {
   const fav = playlists().find((p) => p.favorite);
   return new Set(fav && fav.kind === "manual" ? fav.tracks : []);
 });
 
-/** 按 id 取歌单。 */
+/** Look up a playlist by ID. */
 export function playlist(id: number): Playlist | undefined {
   return untracked(playlists).find((p) => p.id === id);
 }
 
-/** `path` 在「我喜欢」里（读取即订阅）。 */
+/** Whether `path` is in Favorites (subscribes caller). */
 export function isLiked(path: string): boolean {
   return likedSet().has(path);
 }
 
-/** 喜欢 / 取消喜欢 `path`：加到「我喜欢」最前面，或从中移除。 */
+/** Toggle favorite for `path`: prepends to Favorites or removes from it. */
 export function toggleLike(path: string): void {
   Playlists.toggleLike(path);
 }
 
-/** 当前曲目在「我喜欢」里（读取即订阅）。 */
+/** Whether the current track is in Favorites (subscribes caller). */
 export function currentLiked(): boolean {
   const path = currentPath();
   return path != null && isLiked(path);
 }
 
-/** 喜欢 / 取消喜欢当前曲目（没有曲目时什么也不做）。 */
+/** Toggle favorite for the current track (no-op if none). */
 export function toggleLikeCurrent(): void {
   const path = untracked(currentPath);
   if (path != null) toggleLike(path);
 }
 
-/** 把曲目加到手动歌单末尾（已在里面的不重复加）。 */
+/** Append tracks to a manual playlist (skips tracks already present). */
 export function addToPlaylist(id: number, paths: string[]): void {
   Playlists.addTracks(id, paths);
 }
 
-/** 从手动歌单里移除一首。 */
+/** Remove one track from a manual playlist. */
 export function removeFromPlaylist(id: number, path: string): void {
   Playlists.removeTracks(id, [path]);
 }
 
-/** 歌单弹窗的草稿。 */
+/** Playlist editor dialog draft. */
 export interface Draft {
-  /** 编辑的歌单（新建为 `null`）。 */
+  /** Playlist ID being edited (`null` when creating). */
   id: number | null;
   name: string;
-  /** 智能歌单的规则（手动歌单为 `null`）。 */
+  /** Smart playlist rule (`null` for manual playlists). */
   rule: Rule | null;
-  /** 新建手动歌单时加入的曲目。 */
+  /** Tracks to add when creating a new manual playlist. */
   add: string[];
 }
 
-/** 新建 / 编辑歌单弹窗的草稿（有草稿时弹窗显示）。 */
+/** Active draft for the create/edit playlist dialog (dialog opens when non-null). */
 export const editor = signal<Draft | null>(null);
 
-/** 打开新建弹窗（`smart`：智能歌单；`add`：建好后加入的曲目）。 */
+/** Open the create-playlist dialog (`smart`: smart playlist; `add`: tracks to add on save). */
 export function newPlaylist(smart: boolean, add: string[] = []): void {
   editor.set({ id: null, name: smart ? t("playlists.newSmart") : t("playlists.newManual"), rule: smart ? defaultRule() : null, add });
 }
 
-/** 打开编辑弹窗（「我喜欢」不能改名）。 */
+/** Open the edit-playlist dialog (Favorites cannot be renamed). */
 export function editPlaylist(id: number): void {
   const p = playlist(id);
   if (!p || p.favorite) return;
   editor.set({ id, name: p.name, rule: p.kind === "smart" ? p.rule : null, add: [] });
 }
 
-/** 保存弹窗里的草稿；新建的歌单会打开。返回歌单 id。 */
+/** Save dialog draft; newly created playlists are opened. Returns playlist ID. */
 export function saveDraft(draft: Draft): number {
   const trimmed = draft.name.trim();
   const name = trimmed !== "" ? trimmed : draft.rule ? t("playlists.newSmart") : t("playlists.newManual");
@@ -137,7 +138,7 @@ export function saveDraft(draft: Draft): number {
   return id;
 }
 
-/** 删除歌单（正看着它时回到首页）。「我喜欢」不能删除。 */
+/** Delete a playlist (returns to home if currently viewing it). Favorites cannot be deleted. */
 export function deletePlaylist(id: number): void {
   const p = playlist(id);
   if (!p || p.favorite) return;
@@ -146,7 +147,7 @@ export function deletePlaylist(id: number): void {
   if (now.page === "playlist" && now.playlistId === id) navigate("home");
 }
 
-/** 删除前确认（系统对话框）。 */
+/** Confirm before deleting (system dialog). */
 export function confirmDelete(id: number): void {
   const p = playlist(id);
   if (!p) return;

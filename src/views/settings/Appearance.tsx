@@ -1,5 +1,5 @@
-// 设置 →「外观」各节（原 ui-view-settings 的 appearance.rs）：外观、主题色（欢迎指南
-// 也复用）、字体。
+// Settings -> Appearance sections (formerly ui-view-settings's appearance.rs): appearance, accent color
+// (reused by Welcome Guide), and font.
 import { setColorScheme, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { ColorArea, ColorField, ColorPicker, ColorSlider, Combobox, Popover } from "nsh/base";
@@ -25,7 +25,7 @@ const LANGUAGES: [Language, "system" | "en" | "zhCn"][] = [
   ["zh-cn", "zhCn"],
 ];
 
-/** 语言：跟随系统 / English / 简体中文。 */
+/** Language: Follow System / English / Simplified Chinese. */
 export function LanguageSection() {
   const cur = () => LANGUAGES.find(([l]) => l === config().language) ?? LANGUAGES[0];
   return (
@@ -55,13 +55,13 @@ export function LanguageSection() {
   );
 }
 
-/** 换外观：立即换色板并保存。 */
+/** Switch appearance: apply color scheme immediately and save. */
 function setAppearance(mode: string): void {
   setColorScheme(mode as "system" | "light" | "dark");
   setConfig("appearance", mode);
 }
 
-/** 外观：跟随系统 / 固定浅色 / 固定深色。 */
+/** Appearance: Follow System / Light / Dark. */
 export function AppearanceSection() {
   const cur = () => APPEARANCES.find(([m]) => m === config().appearance) ?? APPEARANCES[0];
   return (
@@ -83,11 +83,11 @@ export function AppearanceSection() {
 
 const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
 const parseHex = (s: string) => Number.parseInt(s.replace(/^#/, "").slice(0, 6), 16);
-/** 配置里的主题色（预设名或 `#rrggbb`）→ RGB；黑白 / 封面为 `null`。 */
+/** Configured theme color (preset name or `#rrggbb`) -> RGB; `null` for neutral / cover. */
 const NAMED: Record<string, number> = { red: 0xe5263f, orange: 0xea580c, green: 0x16a34a, blue: 0x2563eb, purple: 0x9333ea };
 const rgbOf = (v: string): number | null => (v in NAMED ? NAMED[v] : v.startsWith("#") ? parseHex(v) : null);
 
-/** 主题色：「黑白」/「封面」/「自定义」卡片；选中「自定义」时标题右侧的色块打开取色器。 */
+/** Accent color: Neutral / Cover / Custom cards; swatch on the right opens color picker when Custom is selected. */
 export function AccentSection() {
   const theme = () => config().theme_color;
   const isCustom = () => rgbOf(theme()) != null;
@@ -107,8 +107,8 @@ export function AccentSection() {
   );
 }
 
-/** 「自定义」取色器：色块触发器 + 弹层（HSB 区域 + 色相条 + HEX 字段）。拖动中只改强调色
- * 预览（不写配置），松手才保存。 */
+/** "Custom" color picker: swatch trigger + popover (HSB area + hue slider + hex field).
+ * Live-updates accent preview while dragging without writing config; saves on release. */
 function CustomPicker(props: { last: { (): number; set: (v: number) => void } }) {
   const thumb = { width: 14, height: 14, borderRadius: 9999, borderWidth: 2, borderColor: "#ffffff" } as const;
   return (
@@ -177,7 +177,7 @@ function CustomPicker(props: { last: { (): number; set: (v: number) => void } })
 
 const SYSTEM = "system-ui";
 
-/** 字体：系统字体或任一已安装字体（打开弹层才枚举，带搜索与逐字体预览）。 */
+/** Font: system font or any installed font (enumerated on popover open, with search and per-font preview). */
 export function FontSection() {
   const current = () => config().font ?? null;
   const installed = signal<string[] | null>(null);

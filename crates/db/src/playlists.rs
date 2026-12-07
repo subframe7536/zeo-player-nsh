@@ -1,6 +1,7 @@
-//! 歌单存储（原 `playlists.json`）：歌单与手动歌单的曲目。歌单的逻辑（「我喜欢」
-//! 置顶、去重、草稿、规则编辑）在上层；智能歌单的规则在这里只是 JSON 原文。
-//! 每次写入 [`playlists_version`] +1，界面据此重读。
+//! Playlist storage (replacing `playlists.json`): playlists and manual playlist tracks.
+//! Playlist logic ("Favorites" pinned, deduplication, drafts, rule editing) lives in the
+//! upper layer; smart playlist rules are stored here as raw JSON.
+//! Every write increments [`playlists_version`] by 1 so the UI can reload.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,18 +10,18 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::conn::with;
 
-/// 一个歌单（存储形态）。
+/// A playlist (storage representation).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaylistRow {
     pub id: u64,
     pub name: String,
-    /// 智能歌单（否则手动）。
+    /// Smart playlist (otherwise manual).
     pub smart: bool,
-    /// 固定的「我喜欢」歌单。
+    /// Pinned "Favorites" playlist.
     pub favorite: bool,
-    /// 智能歌单的规则（JSON 原文）。
+    /// Smart playlist rule (raw JSON).
     pub rule: Option<String>,
-    /// 手动歌单的曲目路径（按加入顺序）。
+    /// Manual playlist track paths (in insertion order).
     pub tracks: Vec<String>,
 }
 
@@ -30,7 +31,7 @@ fn bump() {
     VERSION.fetch_add(1, Ordering::AcqRel);
 }
 
-/// 歌单存储的版本：任何写入都 +1。
+/// Playlist storage version: incremented by 1 on every write.
 pub fn playlists_version() -> u64 {
     VERSION.load(Ordering::Acquire)
 }
@@ -59,9 +60,9 @@ pub(crate) fn load(conn: &Connection) -> rusqlite::Result<Vec<PlaylistRow>> {
     Ok(lists)
 }
 
-/// 全部歌单（侧栏顺序）。
+/// All playlists (in sidebar order).
 pub fn playlists() -> Vec<PlaylistRow> {
-    with("读取歌单", |conn| load(conn)).unwrap_or_default()
+    with("load playlists", |conn| load(conn)).unwrap_or_default()
 }
 
 fn write_tracks(conn: &Connection, id: u64, tracks: &[String]) -> rusqlite::Result<()> {
@@ -100,15 +101,15 @@ pub(crate) fn replace_in(conn: &mut Connection, lists: &[PlaylistRow]) -> rusqli
     tx.commit()
 }
 
-/// 整体替换全部歌单（顺序即侧栏顺序）。
+/// Replace all playlists (order is sidebar order).
 pub fn replace_playlists(lists: &[PlaylistRow]) {
-    with("保存歌单", |conn| replace_in(conn, lists));
+    with("save playlists", |conn| replace_in(conn, lists));
     bump();
 }
 
-/// 新建歌单，排在最后；返回 id（比现有的都大）。
+/// Create a new playlist at the end; returns its id (greater than all existing ones).
 pub fn create_playlist(name: &str, smart: bool, rule: Option<&str>, tracks: &[String]) -> u64 {
-    let id = with("新建歌单", |conn| {
+    let id = with("create playlist", |conn| {
         let tx = conn.transaction()?;
         let (max_id, max_pos): (i64, i64) = tx.query_row(
             "SELECT COALESCE(MAX(id), 0), COALESCE(MAX(position), -1) FROM playlists",
@@ -131,9 +132,9 @@ pub fn create_playlist(name: &str, smart: bool, rule: Option<&str>, tracks: &[St
     id
 }
 
-/// 改名。
+/// Rename a playlist.
 pub fn rename_playlist(id: u64, name: &str) {
-    with("歌单改名", |conn| {
+    with("rename playlist", |conn| {
         conn.execute(
             "UPDATE playlists SET name = ?2 WHERE id = ?1",
             params![id as i64, name],
@@ -142,9 +143,9 @@ pub fn rename_playlist(id: u64, name: &str) {
     bump();
 }
 
-/// 改智能歌单的规则（JSON 原文）。
+/// Update a smart playlist's rule (raw JSON).
 pub fn set_playlist_rule(id: u64, rule: &str) {
-    with("修改歌单规则", |conn| {
+    with("update playlist rule", |conn| {
         conn.execute(
             "UPDATE playlists SET rule = ?2 WHERE id = ?1 AND kind = 'smart'",
             params![id as i64, rule],
@@ -153,9 +154,9 @@ pub fn set_playlist_rule(id: u64, rule: &str) {
     bump();
 }
 
-/// 删除歌单（连同曲目）。
+/// Delete a playlist (along with its tracks).
 pub fn delete_playlist(id: u64) {
-    with("删除歌单", |conn| {
+    with("delete playlist", |conn| {
         let tx = conn.transaction()?;
         tx.execute(
             "DELETE FROM playlist_tracks WHERE playlist_id = ?1",
@@ -167,9 +168,9 @@ pub fn delete_playlist(id: u64) {
     bump();
 }
 
-/// 按 `ids` 的顺序重排（没列出的排在后面，保持原相对顺序）。
+/// Reorder playlists by `ids` (unlisted ones follow in their original relative order).
 pub fn reorder_playlists(ids: &[u64]) {
-    with("歌单排序", |conn| {
+    with("reorder playlists", |conn| {
         let tx = conn.transaction()?;
         let all: Vec<i64> = tx
             .prepare("SELECT id FROM playlists ORDER BY position, id")?
@@ -227,9 +228,9 @@ fn update_tracks(id: u64, what: &str, f: impl FnOnce(&mut Vec<String>)) {
     bump();
 }
 
-/// 把曲目加到手动歌单末尾（已在里面的不重复加）。
+/// Append tracks to the end of a manual playlist (skipping duplicates already present).
 pub fn add_playlist_tracks(id: u64, paths: &[String]) {
-    update_tracks(id, "歌单加曲目", |tracks| {
+    update_tracks(id, "add playlist tracks", |tracks| {
         for p in paths {
             if !tracks.contains(p) {
                 tracks.push(p.clone());
@@ -238,28 +239,28 @@ pub fn add_playlist_tracks(id: u64, paths: &[String]) {
     });
 }
 
-/// 把曲目放到手动歌单最前面（已在里面的先移除）。
+/// Insert a track at the front of a manual playlist (removing any existing occurrence first).
 pub fn insert_playlist_track_front(id: u64, path: &str) {
-    update_tracks(id, "歌单加曲目", |tracks| {
+    update_tracks(id, "insert playlist track at front", |tracks| {
         tracks.retain(|p| p != path);
         tracks.insert(0, path.to_owned());
     });
 }
 
-/// 从手动歌单里移除这些曲目。
+/// Remove tracks from a manual playlist.
 pub fn remove_playlist_tracks(id: u64, paths: &[String]) {
-    update_tracks(id, "歌单移除曲目", |tracks| {
+    update_tracks(id, "remove playlist tracks", |tracks| {
         tracks.retain(|p| !paths.contains(p));
     });
 }
 
-/// 整体替换一个手动歌单的曲目（顺序即显示顺序）。
+/// Replace all tracks in a manual playlist (order is display order).
 pub fn set_playlist_tracks(id: u64, paths: &[String]) {
-    update_tracks(id, "修改歌单曲目", |tracks| *tracks = dedup(paths));
+    update_tracks(id, "set playlist tracks", |tracks| *tracks = dedup(paths));
 }
 
-/// `src` 移 / 改名到 `dest`：手动歌单里等于它或以 `src` + 分隔符为前缀的路径
-/// 换成新前缀，曲目留在歌单里。
+/// `src` moved/renamed to `dest`: rewrite manual playlist paths equal to `src`
+/// or prefixed with `src` + separator to the new prefix, keeping tracks in playlists.
 pub fn playlists_move_path(src: &str, dest: &str) {
     let sep = std::path::MAIN_SEPARATOR;
     let (src, dest) = (src.trim_end_matches(sep), dest.trim_end_matches(sep));
@@ -267,7 +268,7 @@ pub fn playlists_move_path(src: &str, dest: &str) {
         return;
     }
     let under = format!("{src}{sep}");
-    with("歌单路径改名", |conn| {
+    with("rename playlist path", |conn| {
         let tx = conn.transaction()?;
         let rows: Vec<(i64, i64, String)> = tx
             .prepare("SELECT playlist_id, position, path FROM playlist_tracks")?
@@ -310,20 +311,20 @@ fn remove_where(what: &str, gone: impl Fn(&str) -> bool) {
     bump();
 }
 
-/// 删掉 `path` 下（含自身）的手动歌单条目（文件夹已删 / 记录被清）。
+/// Remove manual playlist entries under `path` (inclusive; folder deleted / records cleared).
 pub fn playlists_remove_under(path: &str) {
     let sep = std::path::MAIN_SEPARATOR;
     let trimmed = path.trim_end_matches(sep).to_owned();
     let under = format!("{trimmed}{sep}");
-    remove_where("歌单移除目录", move |p| {
+    remove_where("remove playlist folder", move |p| {
         p == trimmed || p.starts_with(&under)
     });
 }
 
-/// 从全部手动歌单里删掉这些路径。
+/// Remove these paths from all manual playlists.
 pub fn playlists_remove_paths(paths: &[String]) {
     let set: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
-    remove_where("歌单移除曲目", |p| set.contains(p));
+    remove_where("remove playlist tracks", |p| set.contains(p));
 }
 
 fn dedup(paths: &[String]) -> Vec<String> {
@@ -335,7 +336,7 @@ fn dedup(paths: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// 老版本的 `playlists.json` 解析成存储形态；坏文件为 `None`。
+/// Parse legacy `playlists.json` into storage rows; returns `None` if corrupt.
 pub(crate) fn parse_json(bytes: &[u8]) -> Option<Vec<PlaylistRow>> {
     let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let lists = value.get("playlists")?.as_array()?;
@@ -370,8 +371,9 @@ pub(crate) fn parse_json(bytes: &[u8]) -> Option<Vec<PlaylistRow>> {
     Some(out)
 }
 
-/// 一次性迁移：歌单表还是空的、老的 `playlists.json` 在时导进来（一个事务），
-/// 成功后把文件改名成 `playlists.json.bak`。坏文件不导、原样留着。重复调用无事。
+/// One-time migration: if the playlists table is empty and legacy `playlists.json` exists,
+/// import it in one transaction and rename the file to `playlists.json.bak` on success.
+/// Corrupt files are left untouched and not imported. Idempotent across repeated calls.
 pub(crate) fn import_json_once(conn: &Connection, file: &Path) -> bool {
     let empty = conn
         .query_row("SELECT COUNT(*) FROM playlists", [], |r| r.get::<_, i64>(0))
@@ -384,11 +386,11 @@ pub(crate) fn import_json_once(conn: &Connection, file: &Path) -> bool {
         return false;
     };
     let Some(lists) = parse_json(&bytes) else {
-        eprintln!("zeo-player: playlists.json 解析失败，未导入");
+        eprintln!("zeo-player: failed to parse playlists.json, skipping import");
         return false;
     };
-    // `replace_in` 要 `&mut`：迁移只在打开时跑一次，克隆一个同库连接不划算，
-    // 直接用事务语句。
+    // `replace_in` requires `&mut`; migration runs once at open, so opening a second handle
+    // is not worthwhile — run transaction statements directly.
     let result = (|| -> rusqlite::Result<()> {
         conn.execute_batch("BEGIN")?;
         for (pos, list) in lists.iter().enumerate() {
@@ -417,7 +419,7 @@ pub(crate) fn import_json_once(conn: &Connection, file: &Path) -> bool {
         }
         Err(err) => {
             let _ = conn.execute_batch("ROLLBACK");
-            eprintln!("zeo-player: 歌单导入失败: {err}");
+            eprintln!("zeo-player: failed to import playlists: {err}");
             false
         }
     }

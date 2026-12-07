@@ -1,8 +1,9 @@
-// 快捷键动作清单（原 `zeo-keybinds` 的 `KeyAction`）：动作的值就是落盘进
-// `library.json` 的 `keybinds` / `global_keybinds` 覆盖表的 id（别改名）。
+// Keybind action list (formerly `KeyAction` in `zeo-keybinds`): action values are
+// persisted as IDs in `library.json` under `keybinds` / `global_keybinds` overrides
+// (do not rename).
 import { t } from "nsh/i18n";
 
-/** 一个可自定义快捷键的动作（值即配置里的 id，落盘进配置，别改名）。 */
+/** A customizable keybind action (its value is the config ID persisted to disk; do not rename). */
 export type KeyAction =
   | "toggle"
   | "prev"
@@ -36,7 +37,7 @@ export type KeyAction =
   | "full_vol_down"
   | "full_vol_up";
 
-/** 全部动作（设置页的展示顺序；也是 Rust 里 `Ord` 的顺序）。 */
+/** All actions (display order in settings; also the `Ord` order in Rust). */
 export const ALL_ACTIONS: readonly KeyAction[] = [
   "toggle",
   "prev",
@@ -71,18 +72,18 @@ export const ALL_ACTIONS: readonly KeyAction[] = [
   "full_vol_up",
 ];
 
-/** 设置页的分组名（i18n 键）。 */
+/** Group name in settings (i18n key). */
 export type ActionGroupKey = "playback" | "ui" | "window" | "fullPlayer";
 export type ActionGroup = string;
 
 interface ActionInfo {
-  /** 设置页的分组键。 */
+  /** Group key in settings. */
   group: ActionGroupKey;
-  /** 默认键位（`nsh/keymap` 写法；空串 = 默认不绑）。 */
+  /** Default key (`nsh/keymap` syntax; empty string = unbound by default). */
   defaultKey: string;
-  /** 按住是否连发（快进 / 音量）。 */
+  /** Whether holding repeats the action (seek / volume). */
   hold: boolean;
-  /** 绑定挂在全屏播放页而不是主界面。 */
+  /** Bound in the full-screen player rather than the main window. */
   inFullPlayer: boolean;
 }
 
@@ -93,8 +94,8 @@ const info = (
   inFullPlayer = false,
 ): ActionInfo => ({ group, defaultKey, hold, inFullPlayer });
 
-// 「喜欢」与「循环模式」默认不绑：`mod+r` 是开发宿主的刷新键、裸 `mod+l`
-// 太冷门，需要的用户在设置里自己绑。
+// "Like" and "Loop mode" are unbound by default: `mod+r` is the dev host's
+// reload key and bare `mod+l` is too obscure; users who want them can bind them in settings.
 const INFO: Readonly<Record<KeyAction, ActionInfo>> = {
   toggle: info("playback", "space"),
   prev: info("playback", "mod+left"),
@@ -129,46 +130,47 @@ const INFO: Readonly<Record<KeyAction, ActionInfo>> = {
   full_vol_up: info("fullPlayer", "up", true, true),
 };
 
-/** 配置里的键（即动作的值本身）。 */
+/** Config key (the action value itself). */
 export function actionId(action: KeyAction): string {
   return action;
 }
 
-/** 由配置里的键找回动作；认不出的为 `undefined`。 */
+/** Look up an action by its config key; `undefined` if unrecognized. */
 export function actionOfId(id: string): KeyAction | undefined {
   return Object.hasOwn(INFO, id) ? (id as KeyAction) : undefined;
 }
 
-/** 设置页的动作名。 */
+/** Action display title in settings. */
 export function actionTitle(action: KeyAction): string {
   return t(`keybinds.actions.${action}`);
 }
 
-/** 设置页的分组名。 */
+/** Group display name in settings. */
 export function actionGroup(action: KeyAction): ActionGroup {
   return t(`keybinds.groups.${INFO[action].group}`);
 }
 
-/** 默认键位（`nsh/keymap` 写法；空串 = 默认不绑）。「喜欢」与「循环
- * 模式」默认不绑：`mod+r` 是开发宿主的刷新键、裸 `mod+l` 太冷门，
- * 需要的用户在设置里自己绑。 */
+/** Default key (`nsh/keymap` syntax; empty string = unbound by default).
+ * "Like" and "Loop mode" are unbound by default: `mod+r` is the dev host's
+ * reload key and bare `mod+l` is too obscure; users can bind them in settings. */
 export function defaultKey(action: KeyAction): string {
   return INFO[action].defaultKey;
 }
 
-/** 按住是否连发（快进 / 音量）。 */
+/** Whether holding repeats the action (seek / volume). */
 export function isHold(action: KeyAction): boolean {
   return INFO[action].hold;
 }
 
-/** 绑定挂在全屏播放页而不是主界面。 */
+/** Bound in the full-screen player rather than the main window. */
 export function inFullPlayer(action: KeyAction): boolean {
   return INFO[action].inFullPlayer;
 }
 
-/** 可全局绑定的动作（窗口外也生效，全局快捷键）：全屏播放页内的动作
- * （`inFullPlayer`）除外——它们只在全屏上下文有意义。媒体控制键
- * （⏯ / ⏮ / ⏭）上游的键位写法表达不了，不在键位候选里。 */
+/** Actions that can be bound globally (active outside the window): excludes
+ * `inFullPlayer` actions, which only make sense in full-screen context. Media
+ * keys (play/pause, prev, next) cannot be expressed in upstream keymap syntax
+ * and are omitted from candidates. */
 export const GLOBAL_ACTIONS: readonly KeyAction[] = [
   "toggle",
   "prev",
@@ -196,6 +198,6 @@ export const GLOBAL_ACTIONS: readonly KeyAction[] = [
   "toggle_window",
 ];
 
-/** 键位绑定的作用域：窗口内（`keymap.bind`）还是全局（全局快捷键）。
- * 设置页的捕获态按它分发写库。 */
+/** Keybind scope: in-window (`keymap.bind`) or global (global shortcut).
+ * Capture state in settings dispatches config writes based on this. */
 export type BindScope = "local" | "global";

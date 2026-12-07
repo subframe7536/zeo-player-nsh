@@ -15,7 +15,7 @@ pub(crate) fn corpus(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// 复制到独立临时目录（语料是共享文件，绝不能改写）。
+/// Copy to an isolated temp directory (corpus files are shared and must never be modified).
 pub(crate) fn scratch(source: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -29,7 +29,7 @@ pub(crate) fn scratch(source: &Path) -> PathBuf {
     dest
 }
 
-/// 目录里的 `.zeo-tmp` 文件（测试断言失败路径不留残局）。
+/// `.zeo-tmp` files in `dir` (tests assert failure paths leave no leftovers).
 pub(crate) fn temp_files(dir: &Path) -> Vec<PathBuf> {
     fs::read_dir(dir)
         .unwrap()
@@ -39,16 +39,16 @@ pub(crate) fn temp_files(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// `Source::open` 解码前 1 秒的帧数（写完的文件必须仍可读）。
+/// Number of frames decoded in the first 1 second by `Source::open` (written files must stay readable).
 pub(crate) fn decoded_frames(path: &Path) -> usize {
     let mut source = zeo_engine::codec::Source::open(path)
-        .unwrap_or_else(|e| panic!("写完的 {} 解码失败: {e}", path.display()));
+        .unwrap_or_else(|e| panic!("failed to decode written {}: {e}", path.display()));
     let mut frames = 0;
     while frames < source.sample_rate as usize {
         match source.next_block() {
             Ok(Some(block)) => frames += block.len() / source.channels.max(1),
             Ok(None) => break,
-            Err(e) => panic!("写完的 {} 解码出错: {e}", path.display()),
+            Err(e) => panic!("decode error on written {}: {e}", path.display()),
         }
     }
     frames

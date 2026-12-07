@@ -1,23 +1,23 @@
-use super::{MAX_NAME_BYTES, SEPARATOR_ERROR, Template, sanitize, truncate_bytes};
+use super::{MAX_NAME_BYTES, RenameError, Template, sanitize, truncate_bytes};
 use crate::write::TagField;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// 单条计划的状态。
+/// Status of a single rename plan.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
-    /// 可以改名。
+    /// Ready to rename.
     Ok,
-    /// 目标与源相同，无事可做。
+    /// Target matches source; nothing to do.
     Unchanged,
-    /// 目标名撞车（磁盘已有 / 批次内重复 / 侧车目标被占）。
-    Conflict(String),
-    /// 模板渲染出的名字不可用（如空名）。
-    Invalid(String),
+    /// Target name collides (exists on disk / duplicate in batch / sidecar target occupied).
+    Conflict(RenameError),
+    /// Rendered name is unusable (e.g. empty).
+    Invalid(RenameError),
 }
 
-/// 一条改名计划：`src` → `dest`（同一父目录）。
+/// A rename plan: `src` -> `dest` (same parent directory).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Planned {
     pub src: String,
@@ -25,8 +25,8 @@ pub struct Planned {
     pub status: Status,
 }
 
-/// 一批曲目的改名计划：目标一律落在源文件原父目录里，扩展名原样
-/// 保留；状态含批次内冲突与磁盘冲突预检。
+/// Plan renames for a batch of tracks: targets always stay in the source's parent directory,
+/// extensions are preserved as-is; statuses include in-batch and on-disk conflict prechecks.
 pub fn plan(items: &[(String, HashMap<TagField, String>)], template: &Template) -> Vec<Planned> {
     let mut planned: Vec<Planned> = items
         .iter()
@@ -39,9 +39,9 @@ pub fn plan(items: &[(String, HashMap<TagField, String>)], template: &Template) 
             plan_item(src, &name)
         })
         .collect();
-    // 批次内冲突：两条计划的目标名相同（不分大小写）→ 都标冲突；
-    // 已标错的不改（保留更具体的报错）。
-    // 按小写目标名分桶，线性扫一遍（成千上万首时不能两两比）。
+    // In-batch conflicts: two plans with the same target name (case-insensitive) -> mark both Conflict;
+    // preserve more specific errors on already-errored items.
+    // Bucket by lowercase target name in a linear pass (must not be O(n^2) for thousands of tracks).
     let mut first_of: HashMap<String, usize> = HashMap::new();
     for i in 0..planned.len() {
         let Some(&j) = first_of.get(&planned[i].dest.to_lowercase()) else {
@@ -50,34 +50,22 @@ pub fn plan(items: &[(String, HashMap<TagField, String>)], template: &Template) 
         };
         for k in [j, i] {
             if planned[k].status == Status::Ok {
-                planned[k].status = Status::Conflict(
-                    zeo_types::prefs::tr(
-                        "与批次内其他文件重名",
-                        "Conflicts with another file in batch",
-                    )
-                    .to_owned(),
-                );
+                planned[k].status = Status::Conflict(RenameError::BatchConflict);
             }
         }
     }
     planned
 }
 
-/// 直接输入的新文件名主干 → 单条计划（单选面板「文件名」行用，不经
-/// 模板）：先拦目录分隔符，再把顺手带上的「.原扩展名」剥掉（不分
-/// 大小写），清洗后交给 [`plan_item`] 的截断 / 落位 / 状态逻辑。
+/// Direct new filename stem -> single plan (for single-select "Filename" row, bypassing template):
+/// reject path separators first, strip trailing `.original_ext` if typed (case-insensitive),
+/// sanitize, then pass to [`plan_item`] for truncation, placement, and status checks.
 pub fn plan_name(src: &str, new_stem: &str) -> Planned {
     if new_stem.contains('/') || new_stem.contains('\\') {
         return Planned {
             src: src.to_owned(),
             dest: src.to_owned(),
-            status: Status::Invalid(
-                zeo_types::prefs::tr(
-                    SEPARATOR_ERROR,
-                    "Only filename renaming is supported; cannot contain path separators (/ or \\)",
-                )
-                .to_owned(),
-            ),
+            status: Status::Invalid(RenameError::Separator),
         };
     }
     let ext = Path::new(src)
@@ -86,8 +74,8 @@ pub fn plan_name(src: &str, new_stem: &str) -> Planned {
     let trimmed = new_stem.trim();
     let stem = match &ext {
         Some(e) => {
-            // 带上的恰好是原扩展名才剥（`name.flac` → `name`；别的不
-            // 算——`x.y` 对新名字是合法字符）。
+            // Only strip if it matches the original extension (`name.flac` -> `name`; others like `x.y`
+            // are valid characters in the new name).
             let suffix = format!(".{}", e.to_lowercase());
             if trimmed.to_lowercase().ends_with(&suffix) {
                 trimmed[..trimmed.len() - suffix.len()]
@@ -102,29 +90,22 @@ pub fn plan_name(src: &str, new_stem: &str) -> Planned {
     plan_item(src, &sanitize(&stem))
 }
 
-/// 由新主干（已清洗）造一条计划：主干截到 `stem + "." + ext` ≤
-/// [`MAX_NAME_BYTES`] 字节的余量，补回原扩展名，落在源文件原父目录，
-/// 交给 [`status_of`] 算状态。模板渲染（[`plan`]）与直接输入
-/// （[`plan_name`]）共用。
+/// Build a plan from a sanitized new stem: truncate stem to leave room for `"." + ext` within
+/// [`MAX_NAME_BYTES`], re-attach original extension, place in original parent directory, and
+/// compute status via [`status_of`]. Shared by template rendering ([`plan`]) and direct input ([`plan_name`]).
 fn plan_item(src: &str, new_stem: &str) -> Planned {
     let src_path = Path::new(src);
     if crate::cue::is_virtual(src_path) {
         return Planned {
             src: src.to_owned(),
             dest: src.to_owned(),
-            status: Status::Invalid(
-                zeo_types::prefs::tr(
-                    crate::cue::READ_ONLY,
-                    "CUE virtual tracks cannot be renamed",
-                )
-                .to_owned(),
-            ),
+            status: Status::Invalid(RenameError::CueReadOnly),
         };
     }
     let ext = src_path
         .extension()
         .map(|e| e.to_string_lossy().into_owned());
-    // 截断按 stem + "." + ext ≤ 255 字节留给扩展名的余量。
+    // Truncate leaving room for `"." + ext` within 255 bytes.
     let limit = MAX_NAME_BYTES.saturating_sub(ext.as_ref().map_or(0, |e| e.len() + 1));
     let name = truncate_bytes(new_stem, limit)
         .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
@@ -146,11 +127,11 @@ fn plan_item(src: &str, new_stem: &str) -> Planned {
     }
 }
 
-/// 单条计划的状态：空名 → Invalid；原地 → Unchanged；磁盘撞名 →
-/// Conflict；大小写差异的原地改名（`same_file` 命中）与全新名 → Ok。
+/// Status of a single plan: empty name -> Invalid; same path -> Unchanged; disk collision ->
+/// Conflict; case-only in-place rename (`same_file` hit) and brand-new names -> Ok.
 fn status_of(src: &str, dest: &str, name: &str) -> Status {
     if name.is_empty() {
-        return Status::Invalid(zeo_types::prefs::tr("文件名为空", "Filename is empty").to_owned());
+        return Status::Invalid(RenameError::EmptyFilename);
     }
     if dest == src {
         return Status::Unchanged;
@@ -158,32 +139,20 @@ fn status_of(src: &str, dest: &str, name: &str) -> Status {
     let src_path = Path::new(src);
     let dest_path = Path::new(dest);
     if same_file(dest_path, src_path) {
-        // 仅大小写不同（或别名指向同一文件）：允许，文件系统视为原地改名。
+        // Case-only difference (or alias to same file): allow, filesystem treats as in-place rename.
         return Status::Ok;
     }
     if dest_path.exists() {
-        return Status::Conflict(
-            zeo_types::prefs::tr(
-                "目录里已有同名文件",
-                "A file with that name already exists in the folder",
-            )
-            .to_owned(),
-        );
+        return Status::Conflict(RenameError::FileExists);
     }
     if sidecar_conflict(src_path, dest_path) {
-        return Status::Conflict(
-            zeo_types::prefs::tr(
-                "同名歌词 / 封面文件已存在",
-                "A matching lyrics or cover file already exists",
-            )
-            .to_owned(),
-        );
+        return Status::Conflict(RenameError::SidecarExists);
     }
     Status::Ok
 }
 
-/// 两个路径指向同一文件：先比路径本身，再比规范路径——大小写不敏感
-/// 文件系统上大小写变体解析到同一路径。
+/// Whether two paths refer to the same file: compare paths directly, then canonical paths
+/// (on case-insensitive filesystems, case variants resolve to the same canonical path).
 fn same_file(a: &Path, b: &Path) -> bool {
     if a == b {
         return true;
@@ -194,8 +163,8 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// 改名要联动的侧车目标是否已被占用（占用者不是这次要改的侧车自身，
-/// `same_file` 排除大小写变体命中自身的情况）。
+/// Whether a sidecar target needed by the rename is already occupied (by something other than
+/// the sidecar being renamed; `same_file` excludes case variants hitting itself).
 fn sidecar_conflict(src: &Path, dest: &Path) -> bool {
     let (Some(dir), Some(new_stem)) = (dest.parent(), dest.file_stem()) else {
         return false;
@@ -216,9 +185,9 @@ fn sidecar_conflict(src: &Path, dest: &Path) -> bool {
     false
 }
 
-/// 音频文件的侧车清单：同主干的 `.lrc` / `.LRC`（与 write.rs 的
-/// `write_lrc_sidecar` 同一组候选）加同名图片侧车；大小写变体指向
-/// 同一文件时按规范路径去重（与 `covers::sidecar_files` 同款处理）。
+/// Sidecar list for an audio file: same-stem `.lrc` / `.LRC` (same candidates as `write_lrc_sidecar`
+/// in write.rs) plus same-name image sidecars; deduplicated by canonical path when case variants
+/// point to the same file (matching `covers::sidecar_files`).
 pub(crate) fn sidecars_of(audio: &Path) -> Vec<PathBuf> {
     let mut all = Vec::new();
     if let (Some(dir), Some(stem)) = (audio.parent(), audio.file_stem()) {

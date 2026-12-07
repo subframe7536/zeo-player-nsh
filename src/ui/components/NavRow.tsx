@@ -1,19 +1,19 @@
-// 侧栏导航行：图标 + 文字，导航 / 设置 / 歌单共用外观。
+// Sidebar navigation row: icon + label, shared by navigation, settings, and playlists.
 import { split, Text, View, type ViewProps } from "nsh";
 import { Icon, type IconName } from "../icons/Icon";
 import { alpha, fg, primary, sidebarFg } from "../theme";
 
 export interface NavRowProps extends Omit<ViewProps, "children" | "onPress"> {
   glyph: IconName;
-  /** 文字，也是无障碍标签（导航是静态串，歌单是名字）。 */
+  /** Label text and accessibility label (static string for nav, playlist name for playlists). */
   label: string;
-  /** 是否是当前路由。 */
+  /** Whether this is the active route. */
   selected: boolean;
   onPress: () => void;
 }
 
-/** 侧栏里的一行：图标 + 文字。不是按钮——只指示当前路由：无按下反馈，
- * 连点同项不跳变。 */
+/** A row in the sidebar: icon + label. Not a button — only indicates the active
+ * route: no press feedback, and repeat clicks on the same item do not flicker. */
 export function NavRow(props: NavRowProps) {
   const [own, rest] = split(props, ["glyph", "label", "selected", "onPress", "style", "hoverStyle"] as const);
   return (
@@ -29,8 +29,8 @@ export function NavRow(props: NavRowProps) {
           height: 34,
           flexDirection: "row",
           alignItems: "center",
-          // 图标列中心固定在 30 pt（10 外边距 + 10 行内边距 + 半个
-          // 20 pt 图标格），与「曲库」小标题的左缘对齐。
+          // Icon center fixed at 30 pt (10 outer margin + 10 row padding + half of 20 pt
+          // icon box), aligning with the left edge of the Library section heading.
           paddingLeft: 10,
           paddingRight: 10,
           gap: 10,

@@ -1,6 +1,6 @@
-//! 曲目路径驻留表：进程内每个路径一个稳定的 `u32` id。TSX 里的曲目只是
-//! id（列表、队列、选择），行数据按需经 `Library.rows` 取——大列表的字符
-//! 串与对象不进 QuickJS。
+//! Track path interning table: assigns a stable `u32` id per path in-process.
+//! TSX only holds track ids (lists, queue, selection); row data is fetched on
+//! demand via `Library.rows` so large list strings and objects stay out of QuickJS.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -16,7 +16,7 @@ fn table() -> &'static Mutex<Table> {
     TABLE.get_or_init(Mutex::default)
 }
 
-/// 路径的 id（第一次见到时分配）。
+/// Returns the id for a path (allocating one on first sight).
 pub(crate) fn id_of(path: &str) -> u32 {
     let mut t = table().lock().unwrap();
     if let Some(&id) = t.ids.get(path) {
@@ -29,7 +29,7 @@ pub(crate) fn id_of(path: &str) -> u32 {
     id
 }
 
-/// 一批路径的 id。
+/// Returns ids for a batch of paths.
 pub(crate) fn ids_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<u32> {
     let mut t = table().lock().unwrap();
     paths
@@ -47,12 +47,12 @@ pub(crate) fn ids_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<u32> {
         .collect()
 }
 
-/// id 对应的路径（没分配过的 id 为 `None`）。
+/// Returns the path for an id (`None` if not yet allocated).
 pub(crate) fn path_of(id: u32) -> Option<Arc<str>> {
     table().lock().unwrap().paths.get(id as usize).cloned()
 }
 
-/// 一批 id 的路径（未知 id 跳过）。
+/// Returns paths for a batch of ids (skipping unknown ids).
 pub(crate) fn paths_of(ids: &[u32]) -> Vec<String> {
     let t = table().lock().unwrap();
     ids.iter()

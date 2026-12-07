@@ -3,11 +3,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use super::{CoverSrc, LARGE, cache_key, cover_source};
 
-/// `path` 的全屏大封面 `data:` URI：原图读到内存、缩到 [`LARGE`] 像素
-/// 以内、JPEG 编码、base64 成串，不落盘——只有全屏页显示 / 队尾预载
-/// 才实时读元数据；结果进小 LRU（播放位置附近几首），解码副本交给
-/// NSH 图片缓存（有自己的 LRU 上限）。`Arc` 共享：快照与界面信号克隆
-/// 它只加引用计数（轮询每 100ms 取一次快照，String 克隆就是每秒几 MB）。
+/// Fullscreen large cover `data:` URI for `path`: reads original image into memory, resizes within
+/// [`LARGE`] px, JPEG-encodes and base64-encodes without writing to disk — only reads metadata live
+/// when fullscreen page is shown or queue tail preloads; cached in a small LRU (a few tracks near
+/// playback position), with decoded copy managed by NSH image cache (which has its own LRU cap).
+/// Shared via `Arc`: snapshots and UI signals clone only refcount (polling every 100ms would
+/// otherwise clone MBs/s of String).
 pub fn artwork_uri(path: &Path) -> Option<Arc<str>> {
     let key = cache_key(path)?;
     let name = path.to_string_lossy().into_owned();
@@ -30,8 +31,9 @@ pub fn artwork_uri(path: &Path) -> Option<Arc<str>> {
     Some(uri)
 }
 
-/// `path` 的全屏大封面已在内存（LRU 命中才给）：引擎换曲时同步调它，
-/// 热封面直接进快照不露占位符；生成走 [`artwork_uri`]（工作线程）。
+/// Fullscreen large cover for `path` if already in memory (LRU hit only): called synchronously
+/// by the engine on track switch so hot covers enter the snapshot immediately without flashing
+/// a placeholder; generation goes through [`artwork_uri`] (worker thread).
 pub fn cached_artwork(path: &Path) -> Option<Arc<str>> {
     let key = cache_key(path)?;
     let name = path.to_string_lossy();
@@ -45,8 +47,9 @@ pub fn cached_artwork(path: &Path) -> Option<Arc<str>> {
     Some(uri)
 }
 
-/// 大封面 URI 的小缓存：只留播放位置附近的几首（当前曲目 + 队尾预载，
-/// 同歌词缓存的规模）；每条是一个 ~150KB 的 base64 串，供快照与信号共享。
+/// Small cache for large cover URIs: keeps only a few tracks near playback position (current track
+/// + queue tail preload, same scale as lyrics cache); each entry is a ~150 KB base64 string shared
+/// between snapshots and signals.
 const ART_CAP: usize = 8;
 type ArtCache = Mutex<Vec<(String, u64, Arc<str>)>>;
 
@@ -55,8 +58,8 @@ fn art_cache() -> &'static ArtCache {
     CACHE.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// 清空大图 LRU（隐藏到托盘时调）：当前曲目的大图 `Arc` 还被
-/// `NowPlaying` 信号持着不受影响，只放掉队尾预载；显示后按需重建。
+/// Clear large-image LRU (called when hiding to tray): the current track's `Arc` is still held by
+/// the `NowPlaying` signal unaffected, only releasing queue-tail preloads; rebuilt on demand when shown.
 pub fn clear_artwork() {
     art_cache().lock().unwrap().clear();
 }
@@ -83,8 +86,8 @@ pub(crate) fn cache_artwork_from_src(path: &Path, key: u64, src: CoverSrc) {
     }
 }
 
-/// 读封面源 → 缩到 [`LARGE`] → JPEG data URI（解不开的格式按原始字节
-/// 直接进 URI，交给系统解码，同 `cover_file` 的 Raw 分支）。
+/// Read cover source -> resize to [`LARGE`] -> JPEG data URI (unrecognized formats pass raw bytes
+/// straight into the URI for OS decoding, matching the `Raw` branch of `cover_file`).
 fn art_data_uri(path: &Path) -> Option<String> {
     art_data_uri_from_src(cover_source(path)?)
 }
@@ -114,7 +117,7 @@ fn art_data_uri_from_src(src: CoverSrc) -> Option<String> {
     }
 }
 
-/// RFC 4648 base64（data URI 用；不引入新依赖，几十行自实现）。
+/// RFC 4648 base64 (for data URIs; tiny self-contained implementation to avoid adding a dependency).
 fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

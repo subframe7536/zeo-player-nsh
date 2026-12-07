@@ -1,26 +1,27 @@
 use std::path::PathBuf;
 
-/// 扫描进度。
+/// Scan progress.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScanProgress {
     pub scanning: bool,
-    /// 已处理 / 总数（遍历目录阶段总数为 0）。
+    /// Processed / total (total is 0 during directory traversal).
     pub done: usize,
     pub total: usize,
-    /// 正在读取的文件名。
+    /// File name currently being read.
     pub current: String,
 }
 
-/// 应用数据目录（`ZEO_PLAYER_DATA_DIR` 可覆盖；开发构建写到仓库的
-/// `.nsh/dev-data`，不碰系统目录；正式包才用系统数据目录）。
+/// Application data directory (overridable via `ZEO_PLAYER_DATA_DIR`; debug builds
+/// write to `.nsh/dev-data` in the repo without touching system dirs; release builds
+/// use the OS data directory).
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("ZEO_PLAYER_DATA_DIR") {
         return PathBuf::from(dir);
     }
     if cfg!(debug_assertions) {
-        // CARGO_MANIFEST_DIR 是 crates/types：取两级父目录到仓库根。不拼
-        // `../..`：带 `..` 的路径 Windows `StorageFile` 不收（SMTC 封面
-        // 报 0x800700A1）。
+        // CARGO_MANIFEST_DIR is crates/types: go up two levels to the repo root.
+        // Avoid joining `../..` because Windows `StorageFile` rejects paths with `..`
+        // (SMTC artwork fails with 0x800700A1).
         let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let root = manifest.ancestors().nth(2).unwrap_or(manifest);
         return root.join(".nsh").join("dev-data");

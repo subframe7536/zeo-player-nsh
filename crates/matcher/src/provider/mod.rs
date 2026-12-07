@@ -1,4 +1,4 @@
-//! 音乐平台数据源抽象与通用 HTTP / 封面下载工具。
+//! Music provider trait and shared HTTP / cover download utilities.
 
 pub mod kugou;
 pub mod kuwo;
@@ -13,18 +13,18 @@ use zeo_types::config::MatchSource;
 
 use crate::model::MatchCandidate;
 
-/// 统一的数据源接口：搜索曲目与按平台 ID 拉取歌词。
+/// Unified provider interface: search tracks and fetch lyrics by platform ID.
 pub trait MetadataProvider: Send + Sync {
     fn source(&self) -> MatchSource;
 
-    /// 按关键词搜索候选曲目（最多返回 `limit` 条）。
+    /// Search candidate tracks by keyword (up to `limit` items).
     fn search(&self, keyword: &str, limit: usize) -> Result<Vec<MatchCandidate>, String>;
 
-    /// 根据候选的 `source_id` / `ext_id` 拉取 LRC 歌词（无歌词返回 `Ok(None)`）。
+    /// Fetch LRC lyrics by candidate `source_id` / `ext_id` (`Ok(None)` if unavailable).
     fn fetch_lyric(&self, candidate: &MatchCandidate) -> Result<Option<String>, String>;
 }
 
-/// 构造统一超时策略的 `ureq::Agent`（连接 5s，总超时 10s）。
+/// Build a `ureq::Agent` with unified timeouts (5s connect, 10s global).
 pub fn build_agent() -> ureq::Agent {
     let cfg = ureq::config::Config::builder()
         .timeout_connect(Some(Duration::from_secs(5)))
@@ -34,17 +34,17 @@ pub fn build_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(cfg)
 }
 
-/// URL query 编码。
+/// URL query encoding.
 pub fn encode_uri(s: &str) -> String {
     utf8_percent_encode(s, NON_ALPHANUMERIC).to_string()
 }
 
-/// 去除平台搜索高亮标签（`<em>...</em>`）。
+/// Strip search highlight tags (`<em>...</em>`) returned by providers.
 pub fn strip_em(s: &str) -> String {
     s.replace("<em>", "").replace("</em>", "")
 }
 
-/// 从 `YYYY-MM-DD` 或时间戳提取 4 位年份。
+/// Extract a 4-digit year from `YYYY-MM-DD` or similar date strings.
 pub fn extract_year(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.len() >= 4 && trimmed.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
@@ -56,12 +56,12 @@ pub fn extract_year(raw: &str) -> Option<String> {
     None
 }
 
-/// 从 Unix 毫秒时间戳估算年份（不引入额外日期库）。
+/// Estimate year from a Unix millisecond timestamp (avoids extra date crate).
 pub fn year_from_unix_ms(ms: i64) -> Option<String> {
     if ms <= 0 {
         return None;
     }
-    // 1970-01-01 起按公历闰年精确推进年份。
+    // Advance year from 1970-01-01 accounting for Gregorian leap years.
     let mut days = ms / 86_400_000;
     let mut year: i64 = 1970;
     loop {
@@ -80,7 +80,7 @@ pub fn year_from_unix_ms(ms: i64) -> Option<String> {
     }
 }
 
-/// 根据图片字节魔数判断 MIME 类型（只接受常见封面格式）。
+/// Detect image MIME type from magic bytes (accepts common cover formats only).
 pub fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
@@ -95,7 +95,7 @@ pub fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// MIME 类型 → 临时文件扩展名。
+/// MIME type -> temp file extension.
 pub fn mime_extension(mime: &str) -> &'static str {
     match mime {
         "image/png" => "png",
@@ -105,11 +105,11 @@ pub fn mime_extension(mime: &str) -> &'static str {
     }
 }
 
-/// 下载在线封面并返回 `(原始字节, MIME 类型)`，上限 10 MB。
+/// Download online cover and return `(raw_bytes, MIME_type)` (10 MB limit).
 pub fn download_cover_bytes(agent: &ureq::Agent, url: &str) -> Result<(Vec<u8>, String), String> {
     let url = url.trim();
     if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err("无效的封面 URL".to_owned());
+        return Err("Invalid cover URL".to_owned());
     }
     let mut resp = agent
         .get(url)
@@ -118,18 +118,18 @@ pub fn download_cover_bytes(agent: &ureq::Agent, url: &str) -> Result<(Vec<u8>, 
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
         )
         .call()
-        .map_err(|e| format!("下载封面失败: {e}"))?;
+        .map_err(|e| format!("Failed to download cover: {e}"))?;
     let status = resp.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(format!("下载封面失败: HTTP {status}"));
+        return Err(format!("Failed to download cover: HTTP {status}"));
     }
     let bytes = resp
         .body_mut()
         .with_config()
         .limit(10 * 1024 * 1024)
         .read_to_vec()
-        .map_err(|e| format!("读取封面数据失败: {e}"))?;
-    let mime =
-        detect_image_mime(&bytes).ok_or_else(|| "下载的封面不是有效的图片格式".to_owned())?;
+        .map_err(|e| format!("Failed to read cover data: {e}"))?;
+    let mime = detect_image_mime(&bytes)
+        .ok_or_else(|| "Downloaded cover is not a valid image format".to_owned())?;
     Ok((bytes, mime.to_owned()))
 }

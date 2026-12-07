@@ -1,6 +1,6 @@
-// 标题栏：透明，浮在侧栏与内容区顶部，图标与名称相对整个窗口居中；两侧留出同样
-// 宽的边距（取 macOS 交通灯与 Windows 窗口按钮里较宽的一侧），窄窗口时也不会压到
-// 它们。其余区域拖动窗口。
+// Title bar: transparent, floating over the sidebar and content area, centering icon and title
+// across the full window with equal horizontal padding (max of macOS traffic lights and Windows
+// caption buttons) so narrow windows don't overlap them. Remaining area drags the window.
 import { Image, Text, View } from "nsh";
 import { titleBar } from "nsh/desktop";
 import { Shell } from "zeo-native";

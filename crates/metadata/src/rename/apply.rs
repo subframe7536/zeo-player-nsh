@@ -4,26 +4,28 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-/// 执行一条计划：先 `fs::rename` 音频（文件可能被播放器 / 索引器
-/// 握着，重试 10 次 × 150ms，同 folders.rs 的后台改名），再把改名
-/// 前列出的侧车逐个换到新主干。返回全部已发生的 `(旧, 新)` 移动与
-/// 可选错误——音频已移走而侧车失败时，调用方仍能拿到前半的移动
-/// 记录去刷新曲库索引。
+/// Execute a single plan: `fs::rename` the audio file first (retries 10x150ms in case player/indexer
+/// holds a handle, matching folders.rs background rename), then rename each pre-listed sidecar to
+/// the new stem. Returns all `(old, new)` moves that occurred plus an optional error — if audio
+/// moved but a sidecar failed, the caller still gets the first half to update the library index.
 pub fn apply(item: &Planned) -> (Vec<(String, String)>, Option<String>) {
     match &item.status {
         Status::Unchanged => return (Vec::new(), None),
         Status::Ok => {}
-        Status::Conflict(message) | Status::Invalid(message) => {
-            return (Vec::new(), Some(message.clone()));
+        Status::Conflict(reason) | Status::Invalid(reason) => {
+            return (Vec::new(), Some(reason.to_string()));
         }
     }
     let src = Path::new(&item.src);
     let dest = Path::new(&item.dest);
-    // 侧车按旧主干找：先列清单，音频改名后旧主干就查不到了。
+    // Find sidecars by old stem before renaming audio (old stem won't match afterwards).
     let sidecars = sidecars_of(src);
     let mut moves = Vec::new();
     if let Err(e) = rename_retry(src, dest) {
-        return (moves, Some(format!("重命名 {} 失败: {e}", src.display())));
+        return (
+            moves,
+            Some(format!("Failed to rename {}: {e}", src.display())),
+        );
     }
     moves.push((item.src.clone(), item.dest.clone()));
     let Some(new_stem) = dest.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
@@ -45,7 +47,7 @@ pub fn apply(item: &Planned) -> (Vec<(String, String)>, Option<String>) {
             Err(e) => {
                 return (
                     moves,
-                    Some(format!("重命名 {} 失败: {e}", sidecar.display())),
+                    Some(format!("Failed to rename {}: {e}", sidecar.display())),
                 );
             }
         }
@@ -53,7 +55,7 @@ pub fn apply(item: &Planned) -> (Vec<(String, String)>, Option<String>) {
     (moves, None)
 }
 
-/// `fs::rename` 重试版（Windows 上文件句柄争用常见，同 folders.rs）。
+/// `fs::rename` with retries (file handle contention is common on Windows, matching folders.rs).
 fn rename_retry(src: &Path, dest: &Path) -> Result<(), String> {
     let mut last = String::new();
     for attempt in 0..10 {

@@ -1,7 +1,7 @@
 name: CI
 
-# push / pull_request: check and test only. 打包与发版在 release.yml
-#（v* tag 或手动跑）。
+# push / pull_request: check and test only. Packaging and releasing live in
+# release.yml (`v*` tag or manual trigger).
 on:
   push:
     paths:
@@ -33,11 +33,12 @@ on:
       - ".github/**"
 
 jobs:
-  # 只编译 / 测试 diff 到的 crate，绝不全量：scripts/ci-scope.sh 把改动文件
-  # 映射到 crate，再经 cargo metadata 算反向依赖闭包——改了的跑 cargo test，
-  # 依赖它的只跑 cargo check（API 破坏在 check 阶段就能抓到，不产生代码）。
-  # TSX 界面（App.tsx / src / tests）或它导入的 zeo-native 有改动时再跑
-  # `nsh check .`（类型检查）与 `nsh test`（无头界面测试）。
+  # Only build/test diffed crates, never the full workspace: `scripts/ci-scope.sh`
+  # maps changed files to crates, then computes the reverse-dependency closure via
+  # `cargo metadata` — changed crates run `cargo test`, while dependents only run
+  # `cargo check` (API breakage is caught at check time with no codegen).
+  # When TSX UI (`App.tsx` / `src` / `tests`) or its imported `zeo-native`
+  # changes, also run `nsh check .` (type check) and `nsh test` (headless UI tests).
   scope:
     runs-on: ubuntu-latest
     outputs:
@@ -51,14 +52,14 @@ jobs:
       - id: scope
         shell: bash
         env:
-          # push：上次推送的 commit；PR：base 分支的 merge-base。
+          # push: previous pushed commit; PR: merge-base of the base branch.
           BEFORE: ${{ github.event.before }}
           BASE_REF: ${{ github.base_ref }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             base="$(git merge-base "origin/$BASE_REF" HEAD)"
           elif [ -n "$BEFORE" ] && ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            # 新分支 / force-push 找不到 before：跟默认分支的 merge-base 比。
+            # New branch / force-push without `before`: compare against default branch's merge-base.
             base="$(git merge-base origin/HEAD HEAD || true)"
           else
             base="$BEFORE"

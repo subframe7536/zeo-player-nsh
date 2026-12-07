@@ -1,5 +1,5 @@
-// 曲目右键菜单的两个弹窗（原 ui-views-base 的 new_tag_dialog 与旧根组件的
-// delete_prompt）：「新建标签」与「删除文件」确认。
+// Track context menu dialogs (formerly ui-views-base's new_tag_dialog and root's delete_prompt):
+// "New Tag" and "Delete Files" confirmation.
 import { signal, Text, untracked } from "nsh";
 import { t } from "nsh/i18n";
 import { Folders, Library, Tags } from "zeo-native";
@@ -9,8 +9,7 @@ import { TextInput } from "../../ui/components/TextInput";
 import { mutedFg } from "../../ui/theme";
 import { deleteAsk, newTagPaths } from "../../store";
 
-/** 「新建标签」：输入名称，回车 /「添加」给这些曲目打上；与已有标签同名（不分大小写）
- * 时沿用已有写法。 */
+/** "New Tag": enter a name and press Enter / "Add" to tag tracks; reuses existing casing if matched case-insensitively. */
 export function NewTagDialog(props: { paths: string[] }) {
   const name = signal("");
   const close = () => newTagPaths.set(null);
@@ -45,12 +44,12 @@ export function NewTagDialog(props: { paths: string[] }) {
   );
 }
 
-/** 打开「删除文件」确认（删除方式按设置里的「删除文件」选项）。 */
+/** Open "Delete Files" confirmation (deletion mode follows the "Delete files" setting). */
 export function askDeleteFiles(paths: string[]): void {
   if (paths.length > 0) deleteAsk.set({ paths, permanent: Folders.deletePermanently() });
 }
 
-/** 「删除文件」确认：回收站 / 直接删（不可恢复）；确认后后台删，成功再删曲库记录。 */
+/** "Delete Files" confirmation: move to trash / delete permanently; deletes in background and removes library records on success. */
 export function DeleteFilesDialog(props: { paths: string[]; permanent: boolean }) {
   const cancel = () => deleteAsk.set(null);
   const name =

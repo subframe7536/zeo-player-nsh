@@ -1,9 +1,9 @@
-//! QM 数据源适配。
+//! QM provider adapter.
 //!
-//! 接口参考 `xhongc/music-tag-web` (`qm.py`) 与 `SPlayer-Dev/SPlayer-Next` (`qqmusic`)：
-//! - 搜索：`POST https://u.y.qq.com/cgi-bin/musicu.fcg`（`DoSearchForQQMusicDesktop`）
-//! - 歌词：`GET https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg`（Base64 解码）
-//! - 封面：`https://y.gtimg.cn/music/photo_new/T002R{size}x{size}M000{albumMid}.jpg`
+//! Endpoints referenced from `xhongc/music-tag-web` (`qm.py`) and `SPlayer-Dev/SPlayer-Next` (`qqmusic`):
+//! - Search: `POST https://u.y.qq.com/cgi-bin/musicu.fcg` (`DoSearchForQQMusicDesktop`)
+//! - Lyrics: `GET https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg` (Base64-decoded)
+//! - Cover: `https://y.gtimg.cn/music/photo_new/T002R{size}x{size}M000{albumMid}.jpg`
 
 use base64::Engine;
 use serde_json::{Value, json};
@@ -66,11 +66,11 @@ impl MetadataProvider for QQMusicProvider {
                 "QQ%E9%9F%B3%E4%B9%90/73222 CFNetwork/1406.0.3 Darwin/22.4.0",
             )
             .send(payload.to_string())
-            .map_err(|e| format!("QM 搜索失败: {e}"))?;
+            .map_err(|e| format!("QM search failed: {e}"))?;
         let text = resp
             .body_mut()
             .read_to_string()
-            .map_err(|e| format!("读取 QM 响应失败: {e}"))?;
+            .map_err(|e| format!("Failed to read QM response: {e}"))?;
         parse_search_response(&text)
     }
 
@@ -88,17 +88,18 @@ impl MetadataProvider for QQMusicProvider {
                 "QQ%E9%9F%B3%E4%B9%90/73222 CFNetwork/1406.0.2 Darwin/22.4.0",
             )
             .call()
-            .map_err(|e| format!("QM 歌词请求失败: {e}"))?;
+            .map_err(|e| format!("QM lyric request failed: {e}"))?;
         let text = resp
             .body_mut()
             .read_to_string()
-            .map_err(|e| format!("读取 QM 歌词响应失败: {e}"))?;
+            .map_err(|e| format!("Failed to read QM lyric response: {e}"))?;
         parse_lyric_response(&text)
     }
 }
 
 pub(crate) fn parse_search_response(body: &str) -> Result<Vec<MatchCandidate>, String> {
-    let v: Value = serde_json::from_str(body).map_err(|e| format!("解析 QM JSON 失败: {e}"))?;
+    let v: Value =
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse QM JSON: {e}"))?;
     let Some(list) = v
         .pointer("/music.search.SearchCgiService.DoSearchForQQMusicDesktop/data/body/song/list")
         .and_then(Value::as_array)
@@ -189,7 +190,7 @@ pub(crate) fn parse_search_response(body: &str) -> Result<Vec<MatchCandidate>, S
 
 pub(crate) fn parse_lyric_response(body: &str) -> Result<Option<String>, String> {
     let v: Value =
-        serde_json::from_str(body).map_err(|e| format!("解析 QM 歌词 JSON 失败: {e}"))?;
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse QM lyric JSON: {e}"))?;
     let Some(encoded) = v.get("lyric").and_then(Value::as_str) else {
         return Ok(None);
     };
@@ -198,7 +199,7 @@ pub(crate) fn parse_lyric_response(body: &str) -> Result<Option<String>, String>
     }
     let decoded = base64::engine::general_purpose::STANDARD
         .decode(encoded.trim())
-        .map_err(|e| format!("Base64 解码 QM 歌词失败: {e}"))?;
+        .map_err(|e| format!("Failed to Base64-decode QM lyric: {e}"))?;
     let text = String::from_utf8_lossy(&decoded).trim().to_owned();
     if text.is_empty() {
         Ok(None)

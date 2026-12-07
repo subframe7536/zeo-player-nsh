@@ -1,5 +1,5 @@
-// 命令面板（原 ui-view-command-palette）：浮动快捷搜索弹窗，可导航页面、执行常用
-// 操作（播放 / 暂停、下一首、设置等）、搜索艺术家与曲目并直接播放。
+// Command palette (formerly ui-view-command-palette): floating quick-search dialog for navigating pages,
+// running common actions (play/pause, next, settings, etc.), and searching/playing artists and tracks.
 import { computed, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
 import { Command, type CommandEntry, type CommandItem, Dialog } from "nsh/base";
@@ -19,7 +19,7 @@ import {
   shownPlaying,
 } from "../../store";
 
-/** 匹配：标签或任一关键词包含查询（不分大小写）。 */
+/** Match: label or any keyword contains query (case-insensitive). */
 function matches(q: string, label: string, keywords: string[]): boolean {
   if (q === "") return true;
   return label.toLowerCase().includes(q) || keywords.some((k) => k.toLowerCase().includes(q));
@@ -109,8 +109,7 @@ function IconTile(props: { glyph: IconName }) {
   );
 }
 
-/** 一行：曲目（图标 + 标题 / 艺术家 · 专辑 + 时长）或页面 / 操作 / 艺术家（图标 + 标签 +
- * 键位或分类徽标）。 */
+/** Item row: track (icon + title / artist · album + duration) or page / action / artist (icon + label + shortcut or badge). */
 function ItemView(props: { entry: CommandEntry }) {
   const e = props.entry;
   if (e.id.startsWith("track:")) {
@@ -178,7 +177,7 @@ function ItemView(props: { entry: CommandEntry }) {
   );
 }
 
-/** 命令面板弹窗（Esc / 点遮罩关闭）。 */
+/** Command palette dialog (dismisses on Esc or backdrop press). */
 export function CommandPalette() {
   const query = signal("");
   const close = () => setSearchOpen(false);

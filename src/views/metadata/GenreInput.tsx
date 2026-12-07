@@ -1,5 +1,6 @@
-// 流派（标签）输入：多选 combobox + 标签 chips（原 ui-view-metadata 的 panel/genre.rs，
-// 「编辑元数据」弹窗同款）。草稿里流派仍是 "a; b" 形式，写回格式不变。
+// Genre (tag) input: multi-select combobox + tag chips (formerly panel/genre.rs in
+// ui-view-metadata; shared with the "Edit Metadata" dialog). Stored as "a; b" in the
+// draft, keeping the write-back format unchanged.
 import { computed, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Combobox, type SelectEntry, type SelectItem } from "nsh/base";
@@ -10,7 +11,7 @@ import { Icon } from "../../ui/icons/Icon";
 import { border, card, faint, fg, hover, input, muted, mutedFg, popover } from "../../ui/theme";
 import { libraryVersion } from "../../store";
 
-/** `;` 分隔串 → 标签列表。 */
+/** `;`-delimited string -> tag list. */
 export function splitGenres(raw: string): string[] {
   return raw
     .split(";")
@@ -18,8 +19,9 @@ export function splitGenres(raw: string): string[] {
     .filter((s) => s !== "");
 }
 
-/** 下拉项：输入带首尾空白时把原始查询附在 `title` 里（列表按原始查询做子串过滤），
- * `value` 保持 trim 后的文本；渲染时由 `entryLabel` 还原干净文案。 */
+/** Dropdown item: when the input has leading/trailing whitespace, append the raw query to
+ * `title` (the list filters by substring against the raw query) while keeping `value` trimmed;
+ * `entryLabel` restores the clean text when rendering. */
 const ADD_PREFIX = "\0add:";
 
 export function buildGenreItems(rawQuery: string, known: string[]): SelectItem[] {
@@ -43,18 +45,18 @@ function entryLabel(e: SelectEntry): string {
 }
 
 export interface GenreInputProps {
-  /** 当前的流派串（"a; b"）。 */
+  /** Current genre string ("a; b"). */
   value: () => string;
-  /** 改了。 */
+  /** Called on change. */
   onChange: (raw: string) => void;
   disabled?: () => boolean;
-  /** 外层样式（单选面板里占满余宽；编辑弹窗里随列）。 */
+  /** Outer style (fills remaining width in single-edit panel; follows column in edit dialog). */
   style?: object;
-  /** 「编辑元数据」弹窗的 36 高版本（单选面板是 32 高的紧凑版）。 */
+  /** 36pt-tall variant for the "Edit Metadata" dialog (single-edit panel uses compact 32pt). */
   large?: boolean;
 }
 
-/** 流派输入：combobox（回车添加 / 从曲库已有标签里选）+ chips + 下方「流派：…」说明。 */
+/** Genre input: combobox (Enter to add / pick from existing library tags) + chips + "Genre: ..." summary below. */
 export function GenreInput(props: GenreInputProps) {
   const query = signal("");
   const genres = computed(() => splitGenres(props.value()));
@@ -164,7 +166,7 @@ export function GenreInput(props: GenreInputProps) {
   );
 }
 
-/** 一个流派 chip：文字 + × 按钮。 */
+/** A single genre chip: label + close button. */
 function GenreChip(props: { name: string; onRemove: () => void }) {
   return (
     <View

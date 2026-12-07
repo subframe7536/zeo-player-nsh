@@ -1,5 +1,5 @@
-//! 本地文件源：根目录持久化、遍历目录建索引（带进度），`watcher` 监视根
-//! 目录变化并触发重扫。
+//! Local file source: root persistence, directory traversal to build the index
+//! (with progress), and `watcher` to monitor root folders and trigger rescans.
 
 pub mod watcher;
 
@@ -12,13 +12,13 @@ use crate::config::{
 };
 use zeo_metadata::{CacheEntry, MetaCache};
 
-/// 支持的音频扩展名（不含 .mp4——可能是视频）。
+/// Supported audio file extensions (excluding .mp4, which may be video).
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "wav", "m4a", "aac", "ogg", "oga", "opus", "wv", "ape", "aif", "aiff",
 ];
 
-/// 用数据库里上次的元数据建初始索引，界面马上有曲库；随后的扫描只重读
-/// 变了的文件。
+/// Build initial index from cached DB metadata so the UI has a library
+/// immediately; subsequent scans only re-read modified files.
 pub(crate) fn initial_index(config: &LibraryConfig) -> Vec<TrackEntry> {
     let mut tracks: Vec<TrackEntry> = MetaCache::global()
         .entries()
@@ -36,7 +36,7 @@ pub(crate) fn initial_index(config: &LibraryConfig) -> Vec<TrackEntry> {
     tracks
 }
 
-/// 收集初始根目录下所有子目录。
+/// Collect all subdirectories under initial roots.
 pub(crate) fn initial_dirs(roots: &[String]) -> Vec<String> {
     let mut dirs = Vec::new();
     for root in roots {
@@ -56,8 +56,8 @@ pub(crate) fn initial_dirs(roots: &[String]) -> Vec<String> {
     dirs
 }
 
-/// 扫描所有根目录并重建索引：先遍历目录得到总数，再逐个读标签，
-/// `store.progress()` 随之推进。
+/// Scan all roots and rebuild the index: first walk directories to get total
+/// count, then read tags, advancing `store.progress()`.
 pub(crate) fn scan(store: &LibraryStore) -> usize {
     if store.scanning.swap(true, Ordering::AcqRel) {
         return store.tracks().len();
@@ -142,8 +142,8 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
 
     let mut entries = collected.into_inner().unwrap();
     cache.end_batch();
-    // 已不存在的文件从缓存和数据库里去掉；被过滤的保留元数据（阈值改回
-    // 就不用重读标签）。
+    // Drop missing files from cache and DB; keep metadata for filtered-out
+    // tracks so lowering thresholds doesn't require re-reading tags.
     let keep: std::collections::HashSet<String> = files
         .iter()
         .map(|(p, _)| p.to_string_lossy().into_owned())
@@ -151,7 +151,7 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     cache.retain(&keep);
     sort_tracks(&mut entries);
     let count = entries.len();
-    // 「新添加」对账：第一次见到路径才记入庫时间，已不在库的清掉。
+    // Reconcile "Recently Added": record added_at only on first sight, drop missing paths.
     let paths: Vec<String> = entries.iter().map(|t| t.path.clone()).collect();
     let now = crate::config::unix_now();
     zeo_db::later(move || zeo_db::reconcile_added(&paths, now));
@@ -161,7 +161,7 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     count
 }
 
-/// 重建：丢掉标签缓存与封面缩略图，从文件重新读取全部曲目。
+/// Rebuild: discard tag cache and cover thumbnails, and re-read all tracks from disk.
 pub(crate) fn rebuild(store: &LibraryStore) -> usize {
     if store.is_scanning() {
         return store.tracks().len();
@@ -173,9 +173,10 @@ pub(crate) fn rebuild(store: &LibraryStore) -> usize {
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
-/// 把 CUE 展开成虚拟曲目（`<cue>#<音轨号>`）加进待读列表，并去掉被它
-/// 们取代的整轨音频文件。多份 CUE 引用同一个音频文件时只认一份（与
-/// 音频同名的优先，其次按路径排序），免得重复入库。
+/// Expand CUE sheets into virtual tracks (`<cue>#<track_num>`) and remove the
+/// single-image audio files they replace. When multiple CUEs reference the same
+/// audio file, claim it once (preferring same-stem CUE, then path order) to avoid
+/// duplicate tracks.
 fn apply_cue_sheets(files: &mut Vec<(PathBuf, Option<std::fs::Metadata>)>, mut cues: Vec<PathBuf>) {
     if cues.is_empty() {
         return;
@@ -254,13 +255,13 @@ fn collect_audio_and_dirs(
     }
 }
 
-/// 时长 / 大小阈值内的音频才进索引（`0` 为不过滤）。
+/// Only audio within duration/size thresholds enters the index (`0` = no filter).
 fn passes(duration: f64, size_bytes: u64, config: &LibraryConfig) -> bool {
     duration >= f64::from(config.min_duration_secs)
         && size_bytes >= u64::from(config.min_size_kb) * 1024
 }
 
-/// 读一个文件的索引条目；读不出标签/属性的文件跳过。
+/// Read one file's index entry; skip files whose tags/properties fail to read.
 pub(crate) fn read_entry(path: &Path, config: &LibraryConfig) -> Option<TrackEntry> {
     let entry = MetaCache::global().entry(path).ok()?;
     Some(track_entry(
@@ -283,7 +284,7 @@ pub(crate) fn read_entry_with_meta(
     ))
 }
 
-/// 缓存条目 → 索引条目：标签 `Arc` 与元数据缓存共享，不复制字符串。
+/// Cache entry -> index entry: `Arc` tags are shared with metadata cache without copying strings.
 fn track_entry(path: String, entry: &CacheEntry, config: &LibraryConfig) -> TrackEntry {
     let meta = &entry.value;
     TrackEntry(Arc::new(TrackShared {
@@ -315,7 +316,7 @@ fn track_entry(path: String, entry: &CacheEntry, config: &LibraryConfig) -> Trac
     }))
 }
 
-/// 索引顺序：艺术家、专辑、碟号、音轨号、标题。
+/// Default index sort order: artist, album, disc, track, title.
 pub(crate) fn sort_tracks(entries: &mut [TrackEntry]) {
     entries.sort_by(|a, b| {
         a.display_artist()
@@ -327,8 +328,8 @@ pub(crate) fn sort_tracks(entries: &mut [TrackEntry]) {
     });
 }
 
-/// 把 `path` 移到回收站；`permanent` 时直接删除（不可恢复）。在调用方
-/// 的工作线程上运行（回收站 API 可能慢）。
+/// Move `path` to OS trash, or delete permanently when `permanent` is true.
+/// Runs on the caller's worker thread (trash APIs can be slow).
 pub fn delete_file(path: &Path, permanent: bool) -> std::io::Result<()> {
     if permanent {
         std::fs::remove_file(path)
@@ -337,8 +338,8 @@ pub fn delete_file(path: &Path, permanent: bool) -> std::io::Result<()> {
     }
 }
 
-/// 把文件夹（含其中全部内容）移到回收站；`permanent` 时直接删除（不可
-/// 恢复）。在调用方的工作线程上运行（回收站 API 可能慢）。
+/// Move directory (and all contents) to OS trash, or delete permanently when
+/// `permanent` is true. Runs on the caller's worker thread.
 pub fn delete_dir(path: &Path, permanent: bool) -> std::io::Result<()> {
     if permanent {
         std::fs::remove_dir_all(path)
@@ -347,9 +348,10 @@ pub fn delete_dir(path: &Path, permanent: bool) -> std::io::Result<()> {
     }
 }
 
-/// 回收站删除一项：macOS 用 `NSFileManager.trashItemAtURL`——不走
-/// `trash` 默认的 osascript / Finder 脚本（要辅助功能权限、起子进程、
-/// 有提示音）。代价是 Finder 的「放回原处」在部分系统上没有。
+/// Trash one item on macOS using `NSFileManager.trashItemAtURL`, avoiding
+/// `trash`'s default osascript/Finder path (requires Accessibility permission,
+/// spawns a subprocess, plays sound). Trade-off: Finder "Put Back" is unavailable
+/// on some systems.
 #[cfg(target_os = "macos")]
 fn trash_one(path: &Path) -> std::io::Result<()> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
@@ -359,7 +361,7 @@ fn trash_one(path: &Path) -> std::io::Result<()> {
         .map_err(|e| std::io::Error::other(e.to_string()))
 }
 
-/// 回收站删除一项（Windows）：`trash` 默认就走 `IFileOperation`，原生 API。
+/// Trash one item (Windows): `trash` uses native `IFileOperation` by default.
 #[cfg(not(target_os = "macos"))]
 fn trash_one(path: &Path) -> std::io::Result<()> {
     trash::delete(path).map_err(|e| std::io::Error::other(e.to_string()))
@@ -372,16 +374,19 @@ mod tests {
 
     #[test]
     fn filter_thresholds() {
-        let cfg = LibraryConfig::default(); // 10 秒 / 100 KB
+        let cfg = LibraryConfig::default(); // 10s / 100 KB
         assert!(passes(30.0, 500_000, &cfg));
-        assert!(!passes(5.0, 500_000, &cfg), "短于时长阈值");
-        assert!(!passes(30.0, 50_000, &cfg), "小于大小阈值");
+        assert!(
+            !passes(5.0, 500_000, &cfg),
+            "shorter than duration threshold"
+        );
+        assert!(!passes(30.0, 50_000, &cfg), "smaller than size threshold");
         assert!(!passes(5.0, 50_000, &cfg));
-        assert!(passes(10.0, 100 * 1024, &cfg), "恰好等于阈值放行");
+        assert!(passes(10.0, 100 * 1024, &cfg), "exact threshold passes");
         let mut open = cfg;
         open.min_duration_secs = 0;
         open.min_size_kb = 0;
-        assert!(passes(0.1, 1, &open), "阈值为 0 时全放行");
+        assert!(passes(0.1, 1, &open), "0 threshold allows all");
     }
 
     #[test]
@@ -395,9 +400,9 @@ mod tests {
         let two = "FILE \"Album.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
 TRACK 02 AUDIO\nINDEX 01 01:00:00\n";
         std::fs::write(dir.join("Album.cue"), two).unwrap();
-        // 第二份引用同一镜像的 CUE 不重复入库。
+        // Second CUE referencing the same image is not indexed twice.
         std::fs::write(dir.join("Album (copy).cue"), two).unwrap();
-        // 单轨 CUE 不展开，音频照常入库。
+        // Single-track CUE is not expanded; audio file is indexed normally.
         std::fs::write(
             dir.join("One.cue"),
             "FILE \"One.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n",
@@ -431,12 +436,12 @@ TRACK 02 AUDIO\nINDEX 01 01:00:00\n";
 mod real_library {
     use crate::config::library_store;
 
-    /// `cargo test -- --ignored scan_reports_progress`：用 ~/Music 真实曲库检查进度推进。
+    /// `cargo test -- --ignored scan_reports_progress`: verify progress updates against real ~/Music.
     #[test]
     #[ignore = "reads the real ~/Music library"]
     fn scan_reports_progress() {
         let music = dirs::audio_dir().expect("~/Music");
-        // SAFETY(测试): 只有本测试读写这个变量。
+        // SAFETY(test): only this test reads/writes this env var.
         unsafe { std::env::set_var("ZEO_PLAYER_DATA_DIR", "/tmp/zeo-player-test-data-progress") };
         let _ = std::fs::remove_dir_all("/tmp/zeo-player-test-data-progress");
         let store = library_store();
@@ -458,13 +463,17 @@ mod real_library {
         );
         assert!(
             seen.windows(2).all(|w| w[0] <= w[1]) && seen.len() >= 2,
-            "进度单调推进：{} 次采样",
+            "progress advances monotonically: {} samples",
             seen.len()
         );
         let started = std::time::Instant::now();
-        assert_eq!(store.rebuild(), count, "重建后曲目数不变");
+        assert_eq!(
+            store.rebuild(),
+            count,
+            "track count unchanged after rebuild"
+        );
         eprintln!(
-            "{count} 首，进度采样 {} 次，首个 {:?} 末个 {:?}，重建 {:?}",
+            "{count} tracks, {} progress samples, first {:?} last {:?}, rebuild {:?}",
             seen.len(),
             seen.first(),
             seen.last(),

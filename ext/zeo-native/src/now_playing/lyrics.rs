@@ -1,7 +1,11 @@
-//! 全屏播放的歌词滚动区（白名单 Rust 组件 `LyricsScroller`）：跟随时间滚动（当前行
-//! 停在 [`ANCHOR`] 处），用户滚动后保持手动位置，鼠标移出歌词区 3 秒后回到高亮行；
-//! 点击行 seek；离锚点附近的清晰带越远越模糊、上下边缘淡出（`blur`，按平台走原生
-//! 模糊 / 行级模糊 / shader）。歌词列的其余部分（载入提示、偏移栏）在 TSX。
+//! Full-screen lyrics scroller (whitelisted Rust component `LyricsScroller`):
+//! auto-scrolls with playback (active line rests at [`ANCHOR`]), holds manual
+//! scroll position after user interaction, and returns to the active line 3s
+//! after the pointer leaves the lyrics area. Clicking a line seeks. Lines
+//! blur progressively away from the clear band around the anchor and fade at
+//! top/bottom edges (`blur` uses native blur / per-line blur / shader per
+//! platform). The rest of the lyrics column (loading hint, offset bar) lives
+//! in TSX.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,29 +17,29 @@ use zeo_metadata::lyrics::LyricsOutput;
 
 use super::blur::*;
 
-/// 歌词列最大宽度。
+/// Maximum width of the lyrics column.
 pub(crate) const LYRICS: f32 = 520.0;
-/// 当前歌词行停在视口从上往下的这个比例处（偏上，下方留出更多后续歌词）。
+/// Viewport vertical fraction where the active line rests (slightly above center to show more upcoming lines).
 pub(crate) const ANCHOR: f32 = 0.35;
-/// 点击某行后，最多等这么久让高亮换到这一行（之后照常跟随）。
+/// Maximum time to wait for the active line to catch up after clicking a line before resuming normal follow.
 pub(crate) const PENDING_WAIT: Duration = Duration::from_millis(1500);
-/// 歌词原文字号；有译文时译文是它的 2/3。
+/// Original lyric font size; translation is 2/3 of this when present.
 pub(crate) const LYRIC_SIZE: f32 = 30.0;
-/// 译文字号。
+/// Translation font size.
 pub(crate) const TRANSLATION_SIZE: f32 = LYRIC_SIZE * 2.0 / 3.0;
-/// 未高亮原文的颜色（白色透明度）。
+/// Alpha for inactive original lines (white).
 pub(crate) const IDLE_ALPHA: f32 = 0.3;
-/// 高亮原文的颜色。
+/// Alpha for the active original line.
 pub(crate) const ACTIVE_ALPHA: f32 = 0.92;
-/// 译文的颜色，任何时候都不变，位于高亮与未高亮原文之间。
+/// Alpha for translation lines (constant, sitting between inactive and active original text).
 pub(crate) const TRANSLATION_ALPHA: f32 = 0.5;
-/// 鼠标移入 / 移出歌词区时，模糊去掉 / 恢复的过渡时长。
+/// Duration for removing/restoring blur on pointer enter/leave.
 #[cfg(not(target_os = "windows"))]
 pub(crate) const BLUR_FADE_MS: f32 = 300.0;
-/// 高亮过渡的时长：与程序滚动一致（NSH 滚动动画 300 ms）。
+/// Highlight transition duration: matches programmatic scroll (NSH scroll animation is 300 ms).
 pub(crate) const SCROLL_MS: f32 = 300.0;
 
-/// 白色（`alpha` 透明度）。
+/// White with `alpha` opacity.
 fn white_a(alpha: f32) -> AdaptiveColor {
     AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(alpha)
 }
@@ -50,7 +54,7 @@ fn format_time(seconds: f64) -> String {
     format!("{}:{:02}", total / 60, total % 60)
 }
 
-/// 歌词对齐。
+/// Lyrics alignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LyricsAlign {
     Left,
@@ -77,7 +81,7 @@ pub(crate) fn text_align(
     }
 }
 
-/// 原文的不透明度：高亮行 [`ACTIVE_ALPHA`]、其余 [`IDLE_ALPHA`]；无时间轴的歌词按高亮显示。
+/// Opacity for original text: [`ACTIVE_ALPHA`] for active line, [`IDLE_ALPHA`] otherwise; untimed lyrics render as active.
 pub(crate) fn original_opacity(timed: bool, active: bool) -> f32 {
     if active || !timed {
         ACTIVE_ALPHA
@@ -86,7 +90,7 @@ pub(crate) fn original_opacity(timed: bool, active: bool) -> f32 {
     }
 }
 
-/// 当前歌词行（提前 0.5 s，开头 1 s 内不提前）。
+/// Active lyric line index (leads by 0.5s after the first 1s).
 pub(crate) fn active_index(output: &LyricsOutput, time: f64) -> i64 {
     let target = time + if time > 1.0 { 0.5 } else { 0.0 };
     if target < 0.0 {
@@ -100,7 +104,7 @@ pub(crate) fn active_index(output: &LyricsOutput, time: f64) -> i64 {
     }
 }
 
-/// 滚动区读的输入（都由 props 派生）。
+/// Reactive inputs read by the scroller (all derived from props).
 #[derive(Clone, Copy)]
 struct Inputs {
     time: Signal<f64>,
@@ -108,32 +112,40 @@ struct Inputs {
     align: Memo<LyricsAlign>,
     timestamps: Memo<bool>,
     reveal: Memo<f64>,
+    jump_to_label: Memo<SharedString>,
+    no_timestamps_label: Memo<SharedString>,
 }
 
-/// `LyricsScroller` 的 props。
+/// Props for `LyricsScroller`.
 #[derive(Debug, Clone, PartialEq, Props)]
 pub struct LyricsScrollerProps {
-    /// 曲目路径（歌词由组件自己读，与 `Meta.lyrics` 同一份缓存）。
+    /// Track path (lyrics are loaded by the component, sharing the same cache as `Meta.lyrics`).
     #[prop(default)]
     pub path: Prop<Option<SharedString>>,
-    /// 生效的歌词偏移（毫秒，每曲 + 全局；正值提前）。
+    /// Effective lyrics offset (ms, per-track + global; positive = earlier).
     #[prop(default)]
     pub offset_ms: Prop<f64>,
-    /// 对齐：`"left"` / `"center"` / `"right"`。
+    /// Alignment: `"left"` / `"center"` / `"right"`.
     #[prop(default)]
     pub align: Prop<SharedString>,
-    /// 悬停歌词行显示该行时间。
+    /// Show line timestamp on hover.
     #[prop(default)]
     pub timestamps: Prop<bool>,
-    /// 渐进模糊。
+    /// Progressive blur.
     #[prop(default)]
     pub blur: Prop<bool>,
-    /// 每次打开全屏加一：已有的歌词回到高亮行。
+    /// Incremented each time full-screen opens: snaps existing lyrics back to the active line.
     #[prop(default)]
     pub reveal: Prop<f64>,
+    /// Accessibility label template for seeking to a line (e.g. `"Jump to {time}"`).
+    #[prop(default)]
+    pub jump_to_label: Prop<SharedString>,
+    /// Hint shown when lyrics have no timestamps (e.g. `"No timestamps in lyrics"`).
+    #[prop(default)]
+    pub no_timestamps_label: Prop<SharedString>,
 }
 
-/// 全屏播放的歌词滚动区。路径换了、模糊开关变了整个重建。
+/// Full-screen lyrics scroller. Rebuilds when track path or blur toggle changes.
 #[component]
 pub fn LyricsScroller(props: LyricsScrollerProps) -> impl IntoElement {
     let path = props.path;
@@ -142,12 +154,16 @@ pub fn LyricsScroller(props: LyricsScrollerProps) -> impl IntoElement {
     let timestamps = props.timestamps;
     let blur = props.blur;
     let reveal = props.reveal;
+    let jump_to_label = props.jump_to_label;
+    let no_timestamps_label = props.no_timestamps_label;
     let inputs = Inputs {
         time: crate::player::time_signal(),
         offset_ms: computed(move || offset_ms.get()),
         align: computed(move || align_of(&align.get())),
         timestamps: computed(move || timestamps.get()),
         reveal: computed(move || reveal.get()),
+        jump_to_label: computed(move || jump_to_label.get()),
+        no_timestamps_label: computed(move || no_timestamps_label.get()),
     };
     let loaded = signal(None::<(SharedString, Arc<LyricsOutput>)>);
     effect(move || {
@@ -177,11 +193,13 @@ pub fn LyricsScroller(props: LyricsScrollerProps) -> impl IntoElement {
     }))
 }
 
-/// 行级歌词：跟随时间滚动（当前行停在 [`ANCHOR`] 处），用户滚动后保持
-/// 手动位置，鼠标移出歌词区 3 s 后回到高亮行；点击行 seek；未高亮的行
-/// 更暗；开启模糊时用 [`blur_effect`]，关闭模糊或无时间轴时彻底绕开
-/// `shader_effect`（避免 macOS 每帧 `renderInContext:` 软光栅化），直接
-/// 走原生 `scroll` + `mask_linear` 边缘淡出。
+/// Line-by-line lyrics: auto-scrolls with playback (active line at [`ANCHOR`]),
+/// preserves manual scroll position, resumes following 3s after pointer leaves,
+/// seeks on line click, dims inactive lines, and applies progressive blur via
+/// [`blur_effect`] when enabled. When blur is off or lyrics are untimed,
+/// bypasses `shader_effect` (avoiding macOS per-frame `renderInContext:`
+/// software rasterization) in favor of native `scroll` + `mask_linear` edge
+/// fade.
 fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> View {
     let scroller = element_ref();
     let viewport = signal(0.0_f32);
@@ -192,12 +210,13 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
     let timed = lines.timed;
     let count = lines.lines.len();
     let use_blur = timed && blur_enabled;
-    // macOS 走原生 CoreAnimation `PlainBlur`；Windows 走原生 Direct2D 行级
-    // `st.blur` + 边缘 `.opacity`；其余平台（如 Linux）走 `shader_effect`。
+    // macOS uses CoreAnimation `PlainBlur`; Windows uses Direct2D per-line
+    // `st.blur` + edge `.opacity`; other platforms (e.g. Linux) use `shader_effect`.
     let use_shader = use_blur && cfg!(not(any(target_os = "macos", target_os = "windows")));
     let cull_offscreen = use_shader || cfg!(target_os = "windows");
-    // 指针在歌词区域内：去掉模糊（看清再点）。macOS / shader 平台用平台原生
-    // AnimatedValue 直接驱动模糊不透明度 / shader uniform（1 模糊，0 全部清晰）。
+    // Pointer inside lyrics area: remove blur so lines are easy to read and click.
+    // macOS / shader platforms drive blur opacity / shader uniform via a native
+    // AnimatedValue (1 = blurred, 0 = all sharp).
     #[cfg(not(target_os = "windows"))]
     let blur_amount = animated_value(if use_blur { 1.0 } else { 0.0 });
     #[cfg(not(target_os = "windows"))]
@@ -217,9 +236,10 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
     let laid_seen: Rc<RefCell<Vec<bool>>> = Rc::new(RefCell::new(vec![false; count]));
     let laid_count = Rc::new(std::cell::Cell::new(0_usize));
     let last_scroll_y = Rc::new(std::cell::Cell::new(0.0_f32));
-    // Windows / shader 平台：按滚动位置维护视口内（含上下缓冲）的可见区间，
-    // 把远处行设为 `invisible()`（保留布局高度、跳过绘制）；Windows 顺带只为
-    // 视口内可见行更新边缘淡出与行级模糊，避免遍历整首歌词。
+    // Windows / shader platforms: track the visible range (including top/bottom
+    // buffers) from scroll position, marking distant rows `invisible()` (keeps
+    // layout height, skips painting); Windows also updates edge fade and
+    // per-row blur only for visible rows to avoid walking all lines.
     let vis_flags: Vec<Signal<bool>> = if cull_offscreen {
         (0..count).map(|_| signal(true)).collect()
     } else {
@@ -282,7 +302,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
                         row_fades[i].set(fade);
                     }
                     if let Some(blur_sig) = row_blurs.get(i) {
-                        // 完全淡出或视口外缓冲区行跳过离屏模糊更新，避免无意义 draw_layered 重绘。
+                        // Skip offscreen blur updates for fully faded or buffered rows to avoid redundant draw_layered repaints.
                         let b = if is_hovered || fade <= 0.0 {
                             0.0
                         } else {
@@ -299,14 +319,15 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
     let target: Rc<RefCell<Option<(f32, std::time::Instant)>>> = Rc::default();
     let resume: Rc<RefCell<Option<Spawned<()>>>> = Rc::default();
     let last_followed = Rc::new(RefCell::new(-1_i64));
-    // 点击某行后等高亮换到这一行再跟随：seek 生效前 `active_line` 还是
-    // 旧行，跟随它会先滚回旧行再滚到目标行。
+    // Wait for `active_line` to catch up after clicking a line: before the seek
+    // takes effect, `active_line` still points to the old line and following it
+    // would scroll back before scrolling to the target.
     let pending: Rc<RefCell<Option<(i64, std::time::Instant)>>> = Rc::default();
     let prev_time = Rc::new(RefCell::new(-1.0_f64));
-    // 配置拆成只读 memo：播放计数等无关的 `s.library` 更新不会唤醒每一行。
+    // Split config into read-only memos so unrelated `s.library` updates (e.g. play count) don't wake every row.
     let align = p.align;
     let show_timestamps = p.timestamps;
-    // 当前歌词行：时间 + 生效偏移（每曲 + 全局，正值 = 提前）。
+    // Active line index: time + effective offset (per-track + global, positive = earlier).
     let active_line = {
         let lines = lines.clone();
         computed(move || {
@@ -317,8 +338,8 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             active_index(&lines, time + p.offset_ms.get() / 1000.0)
         })
     };
-    // 每行各自持有一个高亮信号，由单个 effect 仅翻转旧行与新行（O(1)），
-    // 避免每次换行唤醒全部行的响应式闭包。
+    // Each row owns a highlight signal flipped in O(1) by a single effect (only
+    // old and new rows) so line changes don't wake every row's reactive closure.
     let initial_active = if timed {
         untracked(|| active_line.get())
     } else {
@@ -353,12 +374,14 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         });
     }
 
-    // 打开全屏（或歌词刚载入）时直接定位到高亮行，不带动画；定位好之前
-    // 歌词隐藏，不会先显示开头再滚过去。
+    // Snap to the active line without animation when opening full-screen (or
+    // when lyrics finish loading); stay hidden until positioned so the top
+    // doesn't flash first.
     //
-    // 行的位置量的是它在歌词列（上方留白之下的那一层）里的 y：上方留白
-    // 正好是 `viewport * ANCHOR`，所以把第 i 行放到锚点的滚动偏移就是它的
-    // y，与视口高度无关。留白随视口高度变化时不会用到过期的位置。
+    // A line's position is its y inside the lyrics column (below the top
+    // spacer): since the top spacer is `viewport * ANCHOR`, the scroll offset
+    // that places line `i` at the anchor is simply its y, independent of
+    // viewport height (avoiding stale positions when the spacer resizes).
     let placed = signal(false);
     let offset_of = {
         let line_ys = line_ys.clone();
@@ -378,8 +401,9 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         })
     };
 
-    // 鼠标移出歌词区后 3 秒恢复跟随：直接滚回当前高亮行（只把
-    // `follow` 置回去不会动——高亮行没变时时间推进的 effect 会跳过）。
+    // Resume following 3s after pointer leaves the lyrics area: scroll back to
+    // the active line directly (flipping `follow` alone wouldn't move until the
+    // active line changes).
     let schedule_resume = {
         let resume = resume.clone();
         let last_followed = last_followed.clone();
@@ -410,10 +434,11 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         })
     };
 
-    // 首次定位：组件自己的任务（不放在跟随的 effect 里：那个 effect 随
-    // 播放时间重跑，里面起的任务会跟着结束，歌词就一直隐藏）。等布局就绪
-    // 后逐帧不带动画地定位，连续三帧（每次重新读行的位置，内容尺寸可能
-    // 晚几帧提交）后显示；最多等 600 ms，到时无论如何都显示。
+    // Initial placement: runs in its own task (not inside the follow effect,
+    // which re-runs with playback time and would cancel the task, leaving lyrics
+    // hidden). Once layout is ready, scrolls without animation for 3 consecutive
+    // frames (re-reading line positions in case content size settles late) then
+    // reveals; capped at 600 ms.
     {
         let target = target.clone();
         let offset_of = offset_of.clone();
@@ -451,7 +476,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         });
     }
 
-    // 时间推进：行变化或 seek 跳变时滚动跟随。
+    // Playback progression: scroll to follow on line changes or seek jumps.
     {
         let last_followed = last_followed.clone();
         let pending = pending.clone();
@@ -460,7 +485,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             let ready = viewport.get() > 0.0 && laid_ready.get();
             let time = p.time.get();
             let index = active_line.get();
-            // 首次定位由上面的任务做；定位好之前不跟随。
+            // Initial placement is handled above; don't follow before it completes.
             if !ready || !placed.get() {
                 return;
             }
@@ -487,7 +512,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         });
     }
 
-    // 收起途中又打开时歌词还在（没有重建）：同样直接回到高亮行，恢复跟随。
+    // Re-opened while closing (lyrics weren't rebuilt): snap back to active line and resume following.
     {
         let last_followed = last_followed.clone();
         let resume = resume.clone();
@@ -510,7 +535,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
                 follow.set(true);
                 let index = active_line.get();
                 *last_followed.borrow_mut() = index;
-                // 歌词一直在显示，不隐藏：直接跳过去（不带动画）。
+                // Lyrics stay visible (no hide): jump directly without animation.
                 if let Some(y) = offset_of(index) {
                     *target.borrow_mut() = Some((y, std::time::Instant::now()));
                     last_scroll_y.set(y);
@@ -571,9 +596,9 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
                 FontWeight::BOLD
             })
             .text_color(white_a(1.0));
-        // 高亮换行的明暗渐变：文字颜色不在样式过渡里，画成纯白、用不透明度
-        // 走原生过渡（未高亮 IDLE_ALPHA、高亮 ACTIVE_ALPHA）；无时间轴歌词
-        // 静态高亮，不挂响应式与过渡。
+        // Highlight fade on line change: keep text color pure white and animate
+        // opacity natively (`IDLE_ALPHA` / `ACTIVE_ALPHA`); untimed lyrics stay
+        // statically highlighted without reactivity or transitions.
         let orig_text = if let Some(active) = active_sig {
             orig_text
                 .opacity(move || original_opacity(true, active.get()))
@@ -594,7 +619,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             .px(px(20.0))
             .rounded(px(12.0))
             .gap(px(4.0))
-            // 高亮只包住文字本身，触发区是整行（外层是 group）。
+            // Hover highlight wraps only the text, while the whole row triggers it (outer group).
             .group_hover(|st| st.bg(white_a(0.07)))
             .transition_colors()
             .duration(150.0)
@@ -616,8 +641,10 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
         } else {
             content_view
         };
-        // 时间戳：占位在行尾（右对齐时借 flex_row_reverse 翻到行首）、垂直居中，
-        // 悬停浮现。仅可 seek 的行挂单个槽位；开关关掉时不占槽、不挡点击。
+        // Timestamp badge: sits at row end (flipped to start via flex_row_reverse
+        // when right-aligned), vertically centered, fades in on hover. Only
+        // seekable rows attach a slot; omitted when disabled so it doesn't
+        // block clicks.
         let stamp = seekable.then(|| {
             when(
                 move || show_timestamps.get(),
@@ -653,8 +680,9 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
                 },
             )
         });
-        // `on_layout` 只能挂在裸 view 上（`Interactive` 不在组件元素上）：
-        // 外层量位置、包按钮。按钮管按压与无障碍，时间戳槽在按钮内容行里。
+        // `on_layout` only attaches to a raw view (`Interactive` isn't on component
+        // elements): outer view measures position and wraps the button. Button
+        // handles press/accessibility; timestamp slot lives inside its content row.
         let row = view().w_full().group();
         let row = if let Some(vis) = vis_sig {
             row.style_when(move || !vis.get(), |st| st.invisible())
@@ -667,15 +695,17 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             nsh_base::button()
                 .w_full()
                 .accessibility_label(if seekable {
-                    if zeo_types::prefs::is_zh() {
-                        format!("跳到 {}", format_time(time))
+                    let tmpl = p.jump_to_label.get();
+                    let t_str = format_time(time);
+                    if tmpl.is_empty() {
+                        format!("Jump to {t_str}")
                     } else {
-                        format!("Jump to {}", format_time(time))
+                        tmpl.replace("{time}", &t_str)
                     }
                 } else {
                     String::new()
                 })
-                // 颜色在文字上：原文随高亮变化，译文始终不变。
+                // Color lives on text: original changes with highlight, translation stays constant.
                 .child(
                     view()
                         .w_full()
@@ -695,10 +725,10 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
                         if let Some(task) = resume.borrow_mut().take() {
                             task.cancel();
                         }
-                        // 直接滚到点的这一行；跟随在高亮换过来之前不动。
+                        // Scroll directly to the clicked line; don't follow until highlight catches up.
                         *pending.borrow_mut() = Some((i, std::time::Instant::now()));
                         *last_followed.borrow_mut() = i;
-                        // 按生效偏移（每曲 + 全局）跳：正值提前，行时间减去它。
+                        // Seek using effective offset (per-track + global; positive = earlier, so subtract).
                         let offset = p.offset_ms.get_untracked() / 1000.0;
                         zeo_engine::Player::global().seek((time - offset).max(0.0));
                         scroll_to_line(i);
@@ -758,7 +788,7 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             let y = e.offset.y.0;
             last_scroll_y.set(y);
             update_visible(y);
-            // 程序滚动：动画进行中（约 0.7 s 内）或已到目标附近。
+            // Programmatic scroll: within ~0.7s of animation start or already near target.
             let ours = target
                 .borrow()
                 .is_some_and(|(t, at)| at.elapsed().as_millis() < 700 || (y - t).abs() < 64.0);
@@ -821,10 +851,14 @@ fn scroller_view(lines: Arc<LyricsOutput>, blur_enabled: bool, p: Inputs) -> Vie
             leave_schedule();
         })
         .child((!timed).then(|| {
-            text(zeo_types::prefs::tr(
-                "歌词无时间信息",
-                "No timestamps in lyrics",
-            ))
+            text(move || {
+                let s = p.no_timestamps_label.get();
+                if s.is_empty() {
+                    SharedString::from("No timestamps in lyrics")
+                } else {
+                    s
+                }
+            })
             .text_center()
             .text_size(px(11.0))
             .line_height(px(11.0))

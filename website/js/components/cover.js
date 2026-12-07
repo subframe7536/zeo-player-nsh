@@ -1,16 +1,16 @@
 /**
- * 封面占位组件：参照 crates/ui-components/src/cover.rs，
- * 全部封面统一使用柔和底色 + 占位图标替代真实图片。
+ * Cover placeholder components: all covers use a soft tinted background
+ * with a placeholder icon instead of real artwork.
  */
 
 import { iconSvg } from "../icons.js";
 
 /**
- * 方形封面占位（音符图标）。
+ * Square cover placeholder (music note icon).
  * @param {object} opts
- * @param {number|null} opts.size 边长（px）；null 表示 w-full aspect-square
- * @param {number} opts.radius 圆角（px）
- * @param {boolean} [opts.dark] 是否为全屏深色封面样式
+ * @param {number|null} opts.size side length (px); null means w-full aspect-square
+ * @param {number} opts.radius border radius (px)
+ * @param {boolean} [opts.dark] whether to use dark full-screen cover styling
  * @param {string} [opts.className]
  */
 export function coverPlaceholder({ size = null, radius = 8, dark = false, className = "" } = {}) {
@@ -30,7 +30,7 @@ export function coverPlaceholder({ size = null, radius = 8, dark = false, classN
 }
 
 /**
- * 圆形艺术家头像占位（人像图标）。
+ * Circular artist avatar placeholder (user icon).
  */
 export function avatarPlaceholder({ className = "" } = {}) {
   const cls = ["z-avatar", className].filter(Boolean).join(" ");
@@ -38,7 +38,7 @@ export function avatarPlaceholder({ className = "" } = {}) {
 }
 
 /**
- * 音质 / CUE 描边小徽章（参照 crates/ui-components/src/tracks.rs）。
+ * Outlined quality / CUE badge.
  */
 export function qualityBadgeHtml(track) {
   let out = "";

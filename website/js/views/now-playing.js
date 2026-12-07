@@ -1,10 +1,10 @@
 /**
- * 「全屏播放」浮层：严格参照 crates/ui-now-playing/src/{lib,column/*,lyrics/*}.rs。
- * - 打开动画：380ms cubic-bezier(0.22, 1, 0.36, 1)，opacity 0→1 + translateY(56px→0)
- * - 收起动画：240ms cubic-bezier(0.4, 0, 1, 1)，opacity 1→0 + translateY(0→56px)
- * - 切歌过渡：左列 36px 方向滑入（420ms），歌词列 21.6px 滑入（480ms）
- * - 波形进度条：64 根圆头竖条、450ms ease-out-cubic 长高补间、支持点击/拖拽 seek
- * - 逐行歌词：锚定在视口 35% 处，远离清晰带渐进模糊（悬停清晰），上下边缘渐变淡出，支持单曲偏移微调
+ * Full-screen Now Playing overlay:
+ * - Open animation: 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0->1 + translateY(56px->0)
+ * - Close animation: 240ms cubic-bezier(0.4, 0, 1, 1), opacity 1->0 + translateY(0->56px)
+ * - Track-change transition: left column 36px directional slide (420ms), lyrics column 21.6px slide (480ms)
+ * - Waveform scrubber: 64 rounded bars, 450ms ease-out-cubic height tween, click/drag seek
+ * - Line-by-line lyrics: anchored at 35% of viewport, progressive blur away from focus (clears on hover), edge fade, per-track offset
  */
 
 import { formatAudioSpecs, formatTime } from "../data.js";
@@ -234,7 +234,7 @@ export function renderNowPlayingMarkup(animateGrow = false) {
   `;
 }
 
-/** 将高亮歌词滚动到视口 35% 锚点（对应 crates/ui-now-playing/src/lyrics/rail.rs 的 ANCHOR = 0.35） */
+/** Scroll the active lyric line to the 35% viewport anchor */
 export function scrollActiveLyric(overlayEl, smooth = true) {
   const scroller = overlayEl.querySelector("[data-np-lyrics-scroll]");
   if (!scroller) return;
@@ -244,7 +244,7 @@ export function scrollActiveLyric(overlayEl, smooth = true) {
   scroller.scrollTo({ top: Math.max(0, target), behavior: smooth ? "smooth" : "auto" });
 }
 
-/** 打开 / 关闭全屏时的动画控制，确保与真实 Rust 实现（IN 380ms / OUT 240ms + 56px 滑入）一致 */
+/** Open/close animation control (IN 380ms / OUT 240ms + 56px slide) */
 export function syncNowPlayingOverlay(overlayEl, reason) {
   if (!overlayEl) return;
 
@@ -254,7 +254,7 @@ export function syncNowPlayingOverlay(overlayEl, reason) {
     overlayEl.classList.remove("is-closing", "is-visible");
     overlayEl.innerHTML = renderNowPlayingMarkup(true);
     lastActiveLyricIdx = activeLyricIndex(getTrack());
-    // 强制一次 reflow 让初始状态（opacity:0, translateY(56px)）生效，再切到 is-visible 触发 380ms 缓动
+    // Force a reflow so the initial state (opacity:0, translateY(56px)) applies before toggling `is-visible` for the 380ms ease
     void overlayEl.offsetHeight;
     overlayEl.classList.add("is-visible");
     requestAnimationFrame(() => scrollActiveLyric(overlayEl, false));
@@ -290,7 +290,7 @@ export function syncNowPlayingOverlay(overlayEl, reason) {
     return;
   }
 
-  // 切歌时触发与 Swap 一致的左右滑入过渡
+  // Trigger directional slide-in transition on track change
   if (reason === "track") {
     overlayEl.innerHTML = renderNowPlayingMarkup(true);
     const dir = state.swapDir || 1;
@@ -321,7 +321,7 @@ export function syncNowPlayingOverlay(overlayEl, reason) {
     return;
   }
 
-  // 其余状态更新（播放/暂停、音量、喜欢、偏移）
+  // Remaining state updates (play/pause, volume, like, offset)
   overlayEl.innerHTML = renderNowPlayingMarkup(false);
   lastActiveLyricIdx = activeLyricIndex(getTrack());
   requestAnimationFrame(() => scrollActiveLyric(overlayEl, false));
@@ -381,7 +381,7 @@ export function bindNowPlayingEvents(overlayEl) {
     }
   });
 
-  // 波形进度条与音量滑条拖拽
+  // Waveform scrubber and volume slider drag
   overlayEl.addEventListener("pointerdown", (e) => {
     const wave = e.target.closest("[data-np-wave]");
     if (wave) {

@@ -1,6 +1,6 @@
-//! playwire 系统媒体会话：Now Playing / 媒体键。
-//! 所有 playwire 调用收拢在专属媒体线程上串行执行（其后端按单线程拥有
-//! ObjC 对象的模型设计）；OS 事件经通道回灌引擎命令。
+//! playwire system media session: Now Playing / media keys.
+//! All playwire calls are serialized on a dedicated media thread (its backend
+//! assumes single-threaded ObjC object ownership); OS events feed back as engine commands.
 
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -21,7 +21,7 @@ pub struct MediaSession {
 }
 
 impl MediaSession {
-    /// 启动媒体会话与它的串行线程；事件转成引擎命令。
+    /// Start the media session and its serialized worker thread; forwards events as engine commands.
     pub fn start(cmd_tx: Sender<EngineCmd>) -> MediaSession {
         let (tx, rx) = std::sync::mpsc::channel::<Box<MediaUpdate>>();
         std::thread::Builder::new()
@@ -30,7 +30,7 @@ impl MediaSession {
                 let config = PlayerConfig::new("Zeo Player")
                     .desktop_entry("dev.subf.zeo-player")
                     .track_id_prefix("/dev/subf/zeo_player/track");
-                // Windows 的系统媒体控件要挂在窗口上：等 window.rs 找到窗口。
+                // Windows system media controls must attach to a window: wait for window.rs to find it.
                 #[cfg(target_os = "windows")]
                 let (config, mut thumbnail) = {
                     let mut waited = 0;
@@ -39,7 +39,9 @@ impl MediaSession {
                             break hwnd;
                         }
                         if waited > 300 {
-                            eprintln!("zeo-player: 没找到窗口，系统媒体控件不可用");
+                            eprintln!(
+                                "zeo-player: window not found, system media controls unavailable"
+                            );
                             return;
                         }
                         std::thread::sleep(Duration::from_millis(100));
@@ -51,7 +53,7 @@ impl MediaSession {
                     )
                 };
                 let mut controls = match MediaControls::new(config, move |event: Event| {
-                    // OS 回调线程：只做转发，不阻塞。
+                    // OS callback thread: forward only, never block.
                     let cmd = match event {
                         Event::Play => EngineCmd::Play,
                         Event::Pause => EngineCmd::Pause,
@@ -68,19 +70,19 @@ impl MediaSession {
                 }) {
                     Ok(controls) => controls,
                     Err(err) => {
-                        eprintln!("zeo-player: 系统媒体会话不可用: {err}");
+                        eprintln!("zeo-player: system media session unavailable: {err}");
                         return;
                     }
                 };
-                // 后端按 Track 整体 diff（含 artwork_url），重发同曲目的
-                // 封面更新会触发新一轮元数据，不需要单独的成功通知。
+                // Backend diffs the whole Track (including artwork_url), so re-sending
+                // cover updates for the same track triggers a fresh metadata pass.
                 while let Ok(mut update) = rx.recv() {
-                    // 合并积压心跳，只提交最新一份状态。
+                    // Coalesce queued heartbeats and submit only the latest state.
                     while let Ok(newer) = rx.try_recv() {
                         update = newer;
                     }
                     if let Err(err) = controls.set_state(&update.state) {
-                        eprintln!("zeo-player: 媒体状态发布失败: {err}");
+                        eprintln!("zeo-player: failed to publish media state: {err}");
                     }
                     #[cfg(target_os = "windows")]
                     if let Some(thumbnail) = thumbnail.as_mut() {
@@ -92,15 +94,15 @@ impl MediaSession {
         MediaSession { tx }
     }
 
-    /// 发布快照到系统媒体面。
+    /// Publish snapshot to the system media surface.
     pub fn publish(&self, snapshot: &Snapshot) {
         let track = &snapshot.track;
         let Some(path) = track.path.as_ref() else {
             return;
         };
-        // 循环模式都在端点回绕（单曲是重播自己）：有多于一首就能切。
+        // All loop modes wrap at endpoints (Single replays itself): can switch if >1 track.
         let can_switch = track.queue.len() > 1;
-        // 直接使用 TrackPublic 缓存的封面路径，避免 1 Hz 心跳在音频线程执行同步 stat。
+        // Use cached cover path on TrackPublic to avoid sync stat on the audio thread at 1 Hz.
         let artwork_url = track
             .cover_path
             .as_ref()
@@ -142,9 +144,9 @@ impl MediaSession {
     }
 }
 
-/// 本地路径 → `file://` URI：分隔 `/` 与盘符 `:` 保留原样，其余非
-/// unreserved 字节按 UTF-8 百分号编码——WinRT `Uri::CreateUri` 与
-/// `NSURL` 不接受裸空格 / 非 ASCII（数据目录的用户名段可能含这些）。
+/// Local path -> `file://` URI: keeps `/` and drive `:` intact, percent-encoding
+/// all other non-unreserved UTF-8 bytes—WinRT `Uri::CreateUri` and `NSURL` reject
+/// bare spaces and non-ASCII characters (which may appear in user profile dirs).
 fn file_url(path: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let path = path.replace('\\', "/");
@@ -169,12 +171,12 @@ fn file_url(path: &str) -> String {
     out
 }
 
-/// Windows SMTC 缩略图：playwire 2.0 只走
-/// `RandomAccessStreamReference::CreateFromUri`，而 WinRT 只收
-/// http(s) / ms-appx / ms-appdata，`file://` 进去缩略图恒空——更糟的是
-/// 这会让 `apply_metadata` 在 `Update()` 之前抛错，标题 / 艺术家也不提交。
-/// 这里用 `GetForWindow(hwnd)` 拿到同一个 SMTC 单例的 DisplayUpdater，
-/// 改用 `StorageFile` + `CreateFromFile` 直投本地封面并替它 `Update()`。
+/// Windows SMTC thumbnail: playwire 2.0 only uses
+/// `RandomAccessStreamReference::CreateFromUri`, which only accepts
+/// http(s) / ms-appx / ms-appdata—passing `file://` leaves the thumbnail blank
+/// and causes `apply_metadata` to throw before `Update()`, dropping title/artist too.
+/// Instead, grab the same SMTC singleton's DisplayUpdater via `GetForWindow(hwnd)`
+/// and set local artwork via `StorageFile` + `CreateFromFile` + `Update()`.
 #[cfg(target_os = "windows")]
 mod smtc_thumbnail {
     use std::path::{Path, PathBuf};
@@ -190,8 +192,9 @@ mod smtc_thumbnail {
 
     pub struct Thumbnail {
         updater: SystemMediaTransportControlsDisplayUpdater,
-        /// 上次成功发布的封面文件（None = 无封面）：相同就跳过，免得每次
-        /// 进度发布都重开 StorageFile；失败不记，下次发布会重试。
+        /// Last successfully published cover file (`None` = no cover): skip if
+        /// unchanged to avoid reopening `StorageFile` on every progress tick;
+        /// failures are not recorded so the next publish retries.
         last: Option<PathBuf>,
     }
 
@@ -215,8 +218,8 @@ mod smtc_thumbnail {
             })
         }
 
-        /// `set_state` 之后调：封面文件变了才重投，None 则清空缩略图。
-        /// 投新封面顺带替 playwire 提交未落盘的 MusicProperties。
+        /// Call after `set_state`: re-publishes only when the cover file changes,
+        /// or clears the thumbnail if `None`. Also flushes pending MusicProperties.
         pub fn publish(&mut self, artwork: Option<&Path>) {
             let new = artwork.map(Path::to_path_buf);
             if new == self.last {
@@ -224,8 +227,8 @@ mod smtc_thumbnail {
             }
             let set = match &new {
                 Some(path) => {
-                    // `StorageFile` 只收规范的绝对路径：相对路径、`..`、`/`
-                    // 分隔符都报 0x800700A1（路径含无效字符），先规范化。
+                    // `StorageFile` only accepts canonical absolute paths: relative paths,
+                    // `..`, and `/` separators fail with 0x800700A1, so normalize first.
                     let path = std::path::absolute(path).unwrap_or_else(|_| path.clone());
                     StorageFile::GetFileFromPathAsync(&HSTRING::from(&*path.to_string_lossy()))
                         .and_then(|op| op.join())
@@ -236,7 +239,7 @@ mod smtc_thumbnail {
             };
             match set.and_then(|()| self.updater.Update()) {
                 Ok(()) => self.last = new,
-                Err(err) => eprintln!("zeo-player: SMTC 封面发布失败: {err}"),
+                Err(err) => eprintln!("zeo-player: SMTC cover publish failed: {err}"),
             }
         }
     }
@@ -246,7 +249,7 @@ mod smtc_thumbnail {
 mod tests {
     use super::*;
 
-    /// `file://` URI：盘符与分隔符保留，空格 / 非 ASCII / 特殊字符编码。
+    /// `file://` URI: keeps drive letters and separators, percent-encodes spaces / non-ASCII / specials.
     #[test]
     fn file_url_escapes_non_unreserved() {
         assert_eq!(

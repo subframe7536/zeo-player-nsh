@@ -6,7 +6,7 @@
 :root {
   color-scheme: light dark;
 
-  /* 浅色模式：明亮通透的微青白底色 + 纯白悬浮卡片 */
+  /* Light mode: bright subtle cyan-white background + pure white floating cards */
   --bg-page: #f8fbf9;
   --bg-surface: #ffffff;
   --bg-surface-soft: #f0f6f2;
@@ -53,7 +53,7 @@
   --container-max: 1120px;
 }
 
-/* 深色模式（跟随系统或手动切换） */
+/* Dark mode (follows system or manual toggle) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg-page: #0a0e0c;
@@ -137,7 +137,7 @@
   color-scheme: light;
 }
 
-/* 主题切换图标显隐 */
+/* Theme toggle icon visibility */
 .icon-sun { display: none; }
 .icon-moon { display: block; }
 
@@ -149,7 +149,7 @@
 :root[data-theme="dark"] .icon-sun { display: block; }
 :root[data-theme="dark"] .icon-moon { display: none; }
 
-/* 基础重置 */
+/* Base reset */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -179,7 +179,7 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* 背景氛围层（纯渐变与网格，无高开销 fixed blur） */
+/* Ambient background layer (pure gradients and grid, no expensive fixed blur) */
 .ambient-bg {
   position: fixed;
   inset: 0;
@@ -212,7 +212,7 @@ button:focus-visible {
   background: var(--glow-side);
 }
 
-/* 容器 */
+/* Container */
 .container {
   max-width: var(--container-max);
   margin: 0 auto;
@@ -221,7 +221,7 @@ button:focus-visible {
   z-index: 1;
 }
 
-/* 顶部导航栏 */
+/* Top navigation bar */
 .navbar {
   position: sticky;
   top: 0;
@@ -317,7 +317,7 @@ button:focus-visible {
   letter-spacing: 0.02em;
 }
 
-/* 按钮 */
+/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -438,7 +438,7 @@ button:focus-visible {
   margin-bottom: 48px;
 }
 
-/* 交互展示外框 */
+/* Interactive showcase frame */
 .showcase-frame {
   width: 100%;
   border-radius: var(--radius-xl);
@@ -448,7 +448,7 @@ button:focus-visible {
   overflow: hidden;
 }
 
-/* 通用区块 */
+/* Common sections */
 .section {
   padding: 76px 0;
 }
@@ -472,7 +472,7 @@ button:focus-visible {
   margin: 0 auto;
 }
 
-/* Bento 功能网格（6 列满排：3+3 / 2+2+2 / 6） */
+/* Bento feature grid (6 columns full row: 3+3 / 2+2+2 / 6) */
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -618,7 +618,7 @@ button:focus-visible {
   gap: 18px;
 }
 
-/* 下载区 */
+/* Download section */
 .download-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -706,7 +706,7 @@ button:focus-visible {
   text-decoration: underline;
 }
 
-/* 支持格式条 */
+/* Supported formats bar */
 .formats-bar {
   margin: 30px auto 0;
   max-width: 860px;
@@ -734,7 +734,7 @@ button:focus-visible {
   border-radius: 9999px;
 }
 
-/* 页脚 */
+/* Footer */
 .footer {
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-footer);
@@ -797,7 +797,7 @@ button:focus-visible {
   color: var(--text-dim);
 }
 
-/* 减弱动态效果 */
+/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -812,7 +812,7 @@ button:focus-visible {
   }
 }
 
-/* 响应式适配 */
+/* Responsive layout */
 @media (max-width: 960px) {
   .bento-grid {
     grid-template-columns: repeat(2, 1fr);

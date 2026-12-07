@@ -1,11 +1,11 @@
-// 迁移的视觉回归：在真实平台上逐页截图到 `.nsh/screens/latest/`，与迁移前
-// 的基线（`.nsh/screens/baseline/`，手动改名保存）逐张比对。只在
-// `nsh test tests/screens.test.tsx --target macos`（或 windows）时有意义；
-// 无头运行没有画面，第一次截图就失败，整个用例直接跳过。
+// Migrated visual regression: captures per-page screenshots on a real platform to
+// `.nsh/screens/latest/`, compared against pre-migration baselines (`.nsh/screens/baseline/`,
+// renamed manually). Meaningful only with `nsh test tests/screens.test.tsx --target macos`
+// (or windows); headless runs have no surface, so the first screenshot fails and skips the test.
 import { open, test, type App } from "nsh/test";
 
-// 真机运行时测试进程里没有应用的原生模块（`zeo-native`）：不能用 support.ts，
-// 数据目录经 `host.params` 交给应用自己的 `Boot.init`。
+// Real-platform runs lack the app's native module (`zeo-native`) in the test process:
+// cannot use support.ts, so pass data dir to the app's own `Boot.init` via `host.params`.
 async function start(size: { width: number; height: number }): Promise<App> {
   const app = await open("../App.tsx", {
     ...size,
@@ -32,7 +32,7 @@ async function shot(app: App, name: string): Promise<boolean> {
     await app.screenshot(`${DIR}/${name}.png`);
     return true;
   } catch (error) {
-    console.log(`截图跳过（${name}）：${String(error)}`);
+    console.log(`Screenshot skipped (${name}): ${String(error)}`);
     return false;
   }
 }
@@ -45,7 +45,7 @@ for (const scheme of ["light", "dark"] as const) {
     [1000, 720],
     [1440, 900],
   ]) {
-    test(`页面截图 ${scheme} ${width}x${height}`, async () => {
+    test(`Page screenshots ${scheme} ${width}x${height}`, async () => {
       const app = await start({ width, height });
       await app.setColorScheme(scheme);
       const tag = `${scheme}-${width}x${height}`;
@@ -54,20 +54,20 @@ for (const scheme of ["light", "dark"] as const) {
         await app.press(`text:${page}`);
         await shot(app, `${page}-${tag}`);
       }
-      // 元数据页的单选 / 批量面板。
+      // Metadata page single-select / batch panels.
       await app.press("text:sine.flac");
       await shot(app, `元数据-单选-${tag}`);
       await app.press("label:全选");
       await shot(app, `元数据-批量-${tag}`);
       await app.press("label:全选");
-      // 「编辑元数据」弹窗（音乐库右键）。
+      // "Edit Metadata" dialog (Library context menu).
       await app.press("text:音乐库");
       await app.rightClick("label:测试歌曲");
       await app.press("role:menuitem[编辑元数据…]");
       await app.waitFor("text:在线搜索");
       await shot(app, `编辑元数据-${tag}`);
       await app.press("label:关闭");
-      // 侧栏下半部的三种视图。
+      // Three lower-sidebar views.
       for (const section of ["标签", "文件夹", "歌单"]) {
         await app.press("label:切换视图");
         await app.press(`role:option[${section}]`);

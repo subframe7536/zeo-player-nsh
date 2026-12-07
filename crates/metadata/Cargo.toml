@@ -5,17 +5,17 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# lofty 标签 / 封面（音频解码在 zeo-engine::codec）。
+# lofty tags / covers (audio decoding is in zeo-engine::codec).
 lofty = "0.25"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 color-thief = "0.2.2"
-# 标签乱码修复 / 外部文本文件解码（GBK、Big5、Shift-JIS…），已是依赖树里的传递依赖。
+# Tag mojibake repair / external text file decoding (GBK, Big5, Shift-JIS, ...), already a transitive dependency.
 encoding_rs = "0.8"
 walkdir = "2"
 dirs.workspace = true
 zeo-types.workspace = true
 zeo-db.workspace = true
 
-# 写后校验「仍能解码」借引擎的 `codec::Source`（dev 回环允许）。
+# Post-write "still decodable" check borrows `codec::Source` from zeo-engine (dev-dependency cycle allowed).
 [dev-dependencies]
 zeo-engine.workspace = true

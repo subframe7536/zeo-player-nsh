@@ -1,6 +1,7 @@
-//! 在线元数据匹配面向 TSX 的接口（原 ui-store 的 matcher.rs）：单曲搜索 / 拉歌词 /
-//! 下载封面（「编辑元数据」弹窗），批量自动匹配与写回（「元数据」页工具栏）。
-//! 候选以 JSON（`raw`）带给 TS，写回时原样带回。
+//! TSX bindings for online metadata matching: single-track search / lyrics /
+//! cover download (Edit Info dialog), and batch auto-match & write-back
+//! (Metadata page toolbar). Candidates are passed to TS as JSON (`raw`) and
+//! passed back verbatim on write-back.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -28,7 +29,7 @@ fn service() -> Arc<MatcherService> {
     zeo_matcher::default_service()
 }
 
-/// 会话临时目录（候选缩略图与待写盘封面）；`cleanup` 时删掉。
+/// Session temp directory (candidate thumbnails and pending covers); removed on `cleanup`.
 static TEMP: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn temp_dir() -> PathBuf {
@@ -38,7 +39,7 @@ fn temp_dir() -> PathBuf {
         .clone()
 }
 
-/// 写回时的艺术家连接符：设置里第一个分隔符（`;` 补空格）。
+/// Artist joiner for write-back: first configured separator (with trailing space for `;`).
 fn artist_joiner() -> String {
     library_store()
         .config()
@@ -59,13 +60,13 @@ fn source_of(id: &str) -> MatchSource {
     serde_json::from_value(serde_json::Value::String(id.to_owned())).unwrap_or_default()
 }
 
-/// 毫秒时长 → `m:ss`。
+/// Duration in ms -> `m:ss`.
 fn format_duration_ms(ms: u64) -> String {
     let total = (ms + 500) / 1000;
     format!("{}:{:02}", total / 60, total % 60)
 }
 
-/// 时长差（毫秒），不足 1 秒不显示。
+/// Duration difference in ms; omitted if under 1s.
 fn format_diff_ms(diff: i64) -> Option<String> {
     if diff.abs() < 1000 {
         return None;
@@ -78,43 +79,43 @@ fn format_diff_ms(diff: i64) -> Option<String> {
     })
 }
 
-/// 一个数据源。
+/// A metadata source.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct SourceJs {
-    /// 稳定 id（`library.json` 里的写法）。
+    /// Stable id (as stored in `library.json`).
     pub id: String,
-    /// 显示名。
+    /// Display label.
     pub label: String,
-    /// 是具体平台（不是「智能聚合」）。
+    /// Whether this is a concrete provider (not Smart aggregate).
     pub provider: bool,
 }
 
-/// 一条候选。
+/// A search candidate.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct CandidateJs {
-    /// 缩略图缓存键（来源 + 平台 id）。
+    /// Thumbnail cache key (source + provider id).
     pub key: String,
-    /// 原始候选的 JSON（回填 / 写回时带回）。
+    /// Raw candidate JSON (passed back when filling or writing).
     pub raw: String,
-    /// 标题。
+    /// Title.
     pub title: String,
-    /// 来源短标签（QM / NCM …）。
+    /// Short source tag (QM / NCM ...).
     pub source: String,
-    /// 来源全名。
+    /// Full source name.
     pub source_label: String,
-    /// 副标题：艺术家 · 专辑 · 年份。
+    /// Subtitle: artist · album · year.
     pub sub: String,
-    /// 下拉 / 无障碍用的单行摘要。
+    /// Single-line summary for dropdowns / accessibility.
     pub summary: String,
-    /// 时长（含与本地的差）。
+    /// Duration (including difference from local track).
     pub duration: Option<String>,
-    /// 最佳。
+    /// Best match flag.
     pub best: bool,
-    /// 时长一致。
+    /// Duration matches closely.
     pub duration_close: bool,
-    /// 时长偏离太多（半透明）。
+    /// Duration differs significantly (rendered dimmed).
     pub duration_far: bool,
-    /// 缩略图地址。
+    /// Thumbnail URL.
     pub thumb_url: Option<String>,
 }
 
@@ -164,52 +165,51 @@ fn candidate_js(rc: &RankedCandidate) -> CandidateJs {
     }
 }
 
-/// 回填到表单的字段（候选里有值的才给）。
+/// Form field values filled from a candidate (only non-empty fields included).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct FillJs {
-    /// 字段 id（`"Title"` …）。
+    /// Field ids (`"Title"`, ...).
     pub ids: Vec<String>,
-    /// 与 `ids` 对齐的值。
+    /// Values aligned with `ids`.
     pub values: Vec<String>,
-    /// 高清封面地址。
+    /// High-res cover URL.
     pub cover_url: Option<String>,
-    /// 来源全名。
+    /// Full source name.
     pub source_label: String,
 }
 
-/// 下载好的封面。
+/// Downloaded cover file.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct DownloadJs {
-    /// 本地路径。
+    /// Local file path.
     pub path: String,
 }
 
-/// 批量匹配一首的结果。
+/// Batch match result for a single track.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct BatchItemJs {
-    /// 文件路径。
+    /// File path.
     pub path: String,
-    /// 显示名（标题，缺失时文件名）。
+    /// Display name (title, or file name if missing).
     pub name: String,
-    /// `"matched"` / `"review"` / `"missed"`。
+    /// `"matched"` / `"review"` / `"missed"`.
     pub status: String,
-    /// 状态文字。
-    pub status_label: String,
-    /// 候选（分数降序）。
+    /// Status key for UI localization (`"matched"` / `"review"` / `"notFound"` / `"failed"`).
+    pub status_key: String,
+    /// Candidates (sorted by score descending).
     pub candidates: Vec<CandidateJs>,
-    /// 默认选中的候选。
+    /// Default selected candidate index.
     pub selected: Option<u32>,
-    /// 报错摘要。
+    /// Error summary.
     pub error: Option<String>,
 }
 
 fn item_js(r: BatchItemResult) -> BatchItemJs {
-    let tr = zeo_types::prefs::tr;
-    let (status, label) = match r.status {
-        BatchMatchStatus::Matched => ("matched", tr("已命中", "Matched")),
-        BatchMatchStatus::NeedsReview => ("review", tr("待确认", "Review")),
-        BatchMatchStatus::NotFound => ("missed", tr("未命中", "Not Found")),
-        BatchMatchStatus::Failed => ("missed", tr("失败", "Failed")),
+    let (status, status_key) = match r.status {
+        BatchMatchStatus::Matched => ("matched", "matched"),
+        BatchMatchStatus::NeedsReview => ("review", "review"),
+        BatchMatchStatus::NotFound => ("missed", "notFound"),
+        BatchMatchStatus::Failed => ("missed", "failed"),
     };
     let name = index()
         .get(&r.path)
@@ -218,7 +218,7 @@ fn item_js(r: BatchItemResult) -> BatchItemJs {
     BatchItemJs {
         name,
         status: status.into(),
-        status_label: label.into(),
+        status_key: status_key.into(),
         candidates: r.candidates.iter().map(candidate_js).collect(),
         selected: r.selected.map(|s| s as u32),
         error: r.error,
@@ -226,41 +226,50 @@ fn item_js(r: BatchItemResult) -> BatchItemJs {
     }
 }
 
-/// 批量匹配的进度事件。
+/// Progress event for batch matching.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct BatchEventJs {
-    /// 已处理。
+    /// Processed count.
     pub done: u32,
-    /// 总数。
+    /// Total count.
     pub total: u32,
-    /// 命中。
+    /// Matched count.
     pub matched: u32,
-    /// 待确认。
+    /// Needs-review count.
     pub review: u32,
-    /// 未命中 + 失败。
+    /// Not-found + failed count.
     pub missed: u32,
-    /// 刚完成的一首（`finished` 事件里为空）。
+    /// Most recently completed item (empty on the `finished` event).
     pub item: Option<BatchItemJs>,
-    /// 全部完成。
+    /// Whether finished.
     pub finished: bool,
 }
 
-/// 批量写回的进度事件。
+/// One failed track in batch write-back.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct ApplyFailureJs {
+    /// File name.
+    pub name: String,
+    /// Error message.
+    pub error: String,
+}
+
+/// Progress event for batch write-back.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct ApplyEventJs {
-    /// 准备好的首数。
+    /// Prepared track count.
     pub done: u32,
-    /// 总数。
+    /// Total count.
     pub total: u32,
-    /// 全部完成。
+    /// Whether finished.
     pub finished: bool,
-    /// 写成功的首数（完成时）。
+    /// Number of tracks written (on completion).
     pub written: u32,
-    /// 失败说明（完成时；全部成功为 `null`）。
-    pub note: Option<String>,
+    /// Failed tracks (on completion; empty if all succeeded).
+    pub failures: Vec<ApplyFailureJs>,
 }
 
-/// 把通道里的事件在界面线程上按 100 ms 排空给 `listener`，直到 `stop` 或 `last` 为真。
+/// Drains channel events to `listener` on the UI thread every 100 ms until `stopped` or `last` is true.
 fn pump<T: JsValue + 'static>(
     rx: mpsc::Receiver<T>,
     listener: Callback<T>,
@@ -281,13 +290,13 @@ fn pump<T: JsValue + 'static>(
     });
 }
 
-/// 在线元数据匹配。
+/// Online metadata matching.
 #[module]
 pub struct Matcher;
 
 #[module]
 impl Matcher {
-    /// 全部数据源（含智能聚合）。
+    /// All sources (including Smart aggregate).
     pub fn sources() -> Vec<SourceJs> {
         MatchSource::ALL
             .into_iter()
@@ -299,7 +308,7 @@ impl Matcher {
             .collect()
     }
 
-    /// 单曲搜索的默认关键词（文件名 / 标题 / 艺术家 / 专辑推出来）。
+    /// Default search keyword for a single track (derived from file name / title / artist / album).
     pub fn keyword(path: String, title: String, artist: String, album: String) -> String {
         let name = Path::new(&path)
             .file_name()
@@ -308,7 +317,7 @@ impl Matcher {
         build_query(&name, &title, &artist, &album, None).keyword
     }
 
-    /// 单曲搜索（后台）：最多 10 条，分数降序。
+    /// Single-track search (background): up to 10 results, sorted by score descending.
     pub async fn search(
         source: String,
         path: String,
@@ -338,7 +347,7 @@ impl Matcher {
         .map_err(|e| e.to_string())?
     }
 
-    /// 候选回填到表单的字段值。
+    /// Extracts form field values from a raw candidate JSON.
     pub fn fill(raw: String) -> FillJs {
         let Ok(c) = serde_json::from_str::<MatchCandidate>(&raw) else {
             return FillJs::default();
@@ -364,7 +373,7 @@ impl Matcher {
         out
     }
 
-    /// 拉取候选的 LRC 歌词（后台；没有或失败为 `null`）。
+    /// Fetches LRC lyrics for a candidate (background; `null` if unavailable or failed).
     pub async fn lyric(raw: String) -> Option<String> {
         let c: MatchCandidate = serde_json::from_str(&raw).ok()?;
         blocking(move || service().fetch_lyric(&c).ok().flatten())
@@ -374,7 +383,7 @@ impl Matcher {
             .filter(|l| !l.trim().is_empty())
     }
 
-    /// 下载一张图到会话临时目录（后台）：缩略图与待写盘的高清封面。
+    /// Downloads an image into the session temp directory (background): thumbnails and high-res covers.
     pub async fn download(url: String, stem: String) -> Option<DownloadJs> {
         blocking(move || {
             service()
@@ -389,15 +398,16 @@ impl Matcher {
         .flatten()
     }
 
-    /// 删掉会话临时目录（弹窗关掉时）。
+    /// Removes the session temp directory (called when closing the dialog).
     pub fn cleanup() {
         if let Some(dir) = TEMP.lock().unwrap().take() {
             zeo_matcher::cleanup_temp_dir(&dir);
         }
     }
 
-    /// 批量自动匹配（后台）：按偏好的数据源与策略逐首搜索，每完成一首发一个事件，
-    /// 最后发 `finished`。返回停止（取消）的函数。
+    /// Batch auto-match (background): searches track by track using preferred
+    /// sources and strictness, emitting one event per track and `finished` at
+    /// the end. Returns a stop/cancel function.
     pub fn batch(
         paths: Vec<String>,
         #[args(event)] listener: Callback<BatchEventJs>,
@@ -464,8 +474,9 @@ impl Matcher {
         })
     }
 
-    /// 写回勾选的匹配（`plans` 是 `[路径, 候选 raw]`；后台）：拉封面与歌词、按偏好的
-    /// 字段与覆盖策略组装改动，统一写回并记进标签历史。返回停止监听的函数。
+    /// Applies checked matches (`plans` is `[path, rawCandidate]`; background):
+    /// fetches covers/lyrics, builds edits per field preferences and write
+    /// policy, writes back, and records in tag history. Returns a stop function.
     pub fn apply(
         plans: Vec<Vec<String>>,
         #[args(event)] listener: Callback<ApplyEventJs>,
@@ -531,47 +542,23 @@ impl Matcher {
             let saved = if items.is_empty() {
                 crate::tags::BatchSaved::default()
             } else {
-                crate::tags::save_batch(
-                    items,
-                    zeo_types::prefs::tr("自动匹配元数据", "Auto-match metadata"),
-                )
+                crate::tags::save_batch(items, "auto_match")
             };
-            let note = (!saved.errors.is_empty()).then(|| {
-                let lines: Vec<String> = saved
-                    .failed
-                    .iter()
-                    .zip(&saved.errors)
-                    .map(|(p, e)| {
-                        let seg = crate::folders::last_segment(p);
-                        if zeo_types::prefs::is_zh() {
-                            format!("{seg}：{e}")
-                        } else {
-                            format!("{seg}: {e}")
-                        }
-                    })
-                    .collect();
-                if zeo_types::prefs::is_zh() {
-                    format!(
-                        "已写入 {} 首，{} 首失败：{}",
-                        saved.written.len(),
-                        saved.errors.len(),
-                        lines.iter().take(3).cloned().collect::<Vec<_>>().join("；")
-                    )
-                } else {
-                    format!(
-                        "Wrote {} tracks, {} failed: {}",
-                        saved.written.len(),
-                        saved.errors.len(),
-                        lines.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
-                    )
-                }
-            });
+            let failures: Vec<ApplyFailureJs> = saved
+                .failed
+                .iter()
+                .zip(&saved.errors)
+                .map(|(p, e)| ApplyFailureJs {
+                    name: crate::folders::last_segment(p).to_owned(),
+                    error: e.clone(),
+                })
+                .collect();
             let _ = tx.send(ApplyEventJs {
                 done: total as u32,
                 total: total as u32,
                 finished: true,
                 written: saved.written.len() as u32,
-                note,
+                failures,
             });
         });
         let stopped = Rc::new(Cell::new(false));
@@ -580,7 +567,8 @@ impl Matcher {
     }
 }
 
-/// 一首匹配结果 → 写回改动：按字段开关与覆盖策略，拉封面（批内按 URL 缓存）与歌词。
+/// Converts a match result into tag edits per field toggles and write policy,
+/// fetching covers (cached per URL within the batch) and lyrics.
 fn build_edits(
     svc: &MatcherService,
     path: &Path,

@@ -163,8 +163,8 @@ pub(crate) fn handle_cmd(
         }
         EngineCmd::SetLoopMode(mode) => {
             shared.loop_mode.store(mode as u8, Ordering::Relaxed);
-            // 队列按新模式重排：顺序 / 单曲是原序，随机洗牌；当前曲目
-            // 跟着挪到它在新顺序里的位置。
+            // Reorder queue for the new mode: Sequential/Single keep base order, Random shuffles;
+            // move current track to its position in the new order.
             let queue = ordered_queue(base_queue, mode);
             let mut slot = shared.track.lock().unwrap();
             let mut t = (**slot).clone();
@@ -177,7 +177,7 @@ pub(crate) fn handle_cmd(
             }
             t.queue = queue;
             *slot = Arc::new(t);
-            // 顺序变了：预取的「下一首」可能已不是它，丢掉重预取。
+            // Order changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
             if let Some(l) = loaded.as_mut() {
                 l.next = None;
                 l.eof = false;
@@ -185,8 +185,8 @@ pub(crate) fn handle_cmd(
             }
         }
         EngineCmd::QueueAdd(paths) => {
-            // 追加进原始队列后按当前循环模式重算顺序；当前曲目挪到它在
-            // 新顺序里的位置（随机模式下整队顺序会变）。
+            // Append to base queue and recompute order for current loop mode; move current
+            // track to its new position (Random mode reorders the whole queue).
             let mut base = (**base_queue).clone();
             base.extend(paths);
             *base_queue = Arc::new(base);
@@ -202,18 +202,18 @@ pub(crate) fn handle_cmd(
             }
             t.queue = queue;
             *slot = Arc::new(t);
-            // 队列变了：预取的「下一首」可能已不是它，丢掉重预取。
+            // Queue changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
             if let Some(l) = loaded.as_mut() {
                 l.next = None;
                 l.eof = false;
                 l.boundary = None;
             }
         }
-        // 设备事件在主循环里先拦截（见 run），不会走到这里。
+        // Device events are intercepted in the main loop (see `run`) and never reach here.
         EngineCmd::Device(_) => {}
         EngineCmd::SetReplayGain(cfg) => {
             *shared.rg_config.lock().unwrap_or_else(|e| e.into_inner()) = cfg;
-            // 当前曲目立即生效（下一首装载时也会按新配置算）。
+            // Takes effect immediately on current track (next track computes on load).
             if let Some(l) = loaded.as_ref() {
                 shared
                     .rg_factor
@@ -221,9 +221,9 @@ pub(crate) fn handle_cmd(
             }
         }
         EngineCmd::Release { done } => {
-            // 暂停输出、丢掉解码器（`Source` 的 drop 关文件）——写回
-            // 标签的原子替换要文件没被打开（Windows 强制）。`track`
-            // 快照不动，界面仍显示当前曲目。
+            // Pause output and drop decoder (`Source` drop closes file)—atomic tag
+            // replacement requires the file not be open (enforced on Windows).
+            // `track` snapshot stays intact so the UI keeps showing the current track.
             shared.playing.store(false, Ordering::Relaxed);
             *loaded = None;
             shared.ready.store(false, Ordering::Relaxed);
@@ -257,7 +257,7 @@ pub(crate) fn handle_cmd(
                 reset_ring(shared, actual, dev_rate);
                 l.reset_buffers();
             }
-            // 装载失败（文件写坏了之类）时保持停止，报出错误。
+            // On load failure (e.g., corrupted file), stay stopped and report error.
             shared
                 .playing
                 .store(playing && loaded.is_some(), Ordering::Relaxed);

@@ -5,9 +5,9 @@ use crate::MetaCache;
 
 use super::decode_cover;
 
-// --- 主色调 -------------------------------------------------------------------
+// --- Dominant color ----------------------------------------------------------
 
-/// 已完成的（曲目路径, 主色调），工作线程广播给订阅的界面实例。
+/// Completed `(track_path, dominant_hue)` broadcast by worker thread to subscribed UI instances.
 pub type HueDone = (String, Option<(f32, f32)>);
 
 fn hue_subs() -> &'static Mutex<Vec<mpsc::Sender<HueDone>>> {
@@ -15,26 +15,26 @@ fn hue_subs() -> &'static Mutex<Vec<mpsc::Sender<HueDone>>> {
     SUBS.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// 订阅已完成的（曲目路径, 主色调）（「跟随封面」强调色的实时更新）。
+/// Subscribe to completed `(track_path, dominant_hue)` updates (real-time "Follow Cover" accent).
 pub fn subscribe_dominant() -> mpsc::Receiver<HueDone> {
     let (tx, rx) = mpsc::channel();
     hue_subs().lock().unwrap().push(tx);
     rx
 }
 
-/// `path` 封面已存的主色调（界面同步读；存在 SQLite 曲目行里，扫描时算好，
-/// 没有内存缓存层）。
+/// Stored dominant cover color for `path` (synchronous UI read; stored in SQLite track row,
+/// computed during scan without a separate in-memory cache layer).
 pub fn art_hue(path: &Path) -> Option<(f32, f32)> {
     MetaCache::global().art_hue(path)
 }
 
-/// 库里没有色调时解码封面算一次（covers 工作线程；扫描时每个有封面的
-/// 文件都会走到这里，保证 `art_hue` 尽量入库）。优先用已缓存的 `cached`
-/// 缩略图（小 JPEG，省一次 lofty + 原图解码），**解不开**才回封面来源
-/// 解码（与 [`cover_source`] 同一优先序：本地同名图片 ↔ 内嵌封面）。
-/// 缩略图是灰图（`palette_hue` 为 `None`）不回退——它是封面源的缩放，
-/// 原图同样给不出色调，回退只会白做一次全尺寸解码（内嵌大图一条几十
-/// MB 的临时缓冲）。
+/// Compute dominant color when missing in DB (covers worker thread; every track with artwork
+/// passes through here during scan so `art_hue` is populated in DB). Prefers the already-cached
+/// `cached` thumbnail (small JPEG, saves a lofty + full-image decode), falling back to decoding
+/// from cover source (same priority order as [`cover_source`]: local sidecar <-> embedded) only
+/// if it fails to open. A gray thumbnail (`palette_hue` is `None`) does not fall back — it is
+/// scaled from the cover source so the original has no hue either, and falling back would waste
+/// a full-size decode (tens of MBs of temporary buffer for large embedded art).
 pub(crate) fn ensure_hue(path: &Path, cached: &Path) {
     if MetaCache::global().art_hue(path).is_some() {
         return;
@@ -46,7 +46,7 @@ pub(crate) fn ensure_hue(path: &Path, cached: &Path) {
     store_hue(path, hue);
 }
 
-/// 主色调写进元数据缓存（随元数据行落 SQLite）并广播给界面。
+/// Write dominant hue to metadata cache (persisted to SQLite with metadata row) and broadcast to UI.
 pub(crate) fn store_hue(path: &Path, hue: Option<(f32, f32)>) {
     MetaCache::global().set_art_hue(path, hue);
     let item = (path.to_string_lossy().into_owned(), hue);
@@ -56,9 +56,9 @@ pub(crate) fn store_hue(path: &Path, hue: Option<(f32, f32)>) {
         .retain(|tx| tx.send(item.clone()).is_ok());
 }
 
-/// 封面主色调（色相 0..1 圈、饱和度 0..1）：中位切分取调色板里最饱和的
-/// 颜色（color-thief，同 JS color-thief 算法）；全是灰 / 太白太黑时
-/// 为 `None`——调用方回主题色。
+/// Dominant cover color (hue 0..1 turn, saturation 0..1): median-cut palette picking the most
+/// saturated color (`color-thief`, matching JS `color-thief`); `None` if all gray or too
+/// white/black — caller falls back to theme default.
 pub(crate) fn palette_hue(img: &image::DynamicImage) -> Option<(f32, f32)> {
     let rgb = img
         .resize(64, 64, image::imageops::FilterType::Triangle)
@@ -74,7 +74,7 @@ pub(crate) fn palette_hue(img: &image::DynamicImage) -> Option<(f32, f32)> {
         .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
 }
 
-/// sRGB → HSL（各 0..1，色相为圈）。
+/// sRGB -> HSL (each 0..1, hue in turns).
 pub(crate) fn hsl_of(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
     let (r, g, b) = (r as f32 / 255., g as f32 / 255., b as f32 / 255.);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));

@@ -1,5 +1,5 @@
-// 设置页的共用部件（原 ui-view-settings 的 widgets.rs、nav.rs 的搜索框、playback.rs
-// 的数字输入）：一节的标题行、开关行、草稿制数字输入、结果说明。
+// Shared Settings page widgets (formerly ui-view-settings's widgets.rs, nav.rs search field,
+// and playback.rs numeric input): section header, switch row, draft numeric input, status note.
 import { computed, effect, signal, Text, untracked, View, type JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { Input } from "nsh/base";
@@ -9,7 +9,7 @@ import { TextInput } from "../../ui/components/TextInput";
 import { Icon } from "../../ui/icons/Icon";
 import { alpha, bg, border, faint, fg, mutedFg, primary } from "../../ui/theme";
 
-/** 设置里的一节：标题、说明、右上角操作，然后是内容（无卡片包装）。 */
+/** Settings section: title, description, top-right action, and content (no card wrapper). */
 export function SettingSection(props: {
   title: string;
   body: string;
@@ -24,7 +24,7 @@ export function SettingSection(props: {
           <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: "600", color: fg() }}>{props.title}</Text>
           <Text style={{ fontSize: 13, color: mutedFg() }}>{props.body}</Text>
         </View>
-        {/* `marginLeft: auto`：标题列太宽把操作挤到第二行时，它仍贴右缘。 */}
+        {/* `marginLeft: auto`: keeps action right-aligned even when title wraps it onto a second row. */}
         {props.action != null ? (
           <View style={{ flexDirection: "row", gap: 8, marginLeft: "auto" }}>{props.action}</View>
         ) : null}
@@ -34,7 +34,7 @@ export function SettingSection(props: {
   );
 }
 
-/** 一行说明文字（操作结果）；空串不显示。 */
+/** Single-line note (operation result); hidden when empty. */
 export function Note(props: { text: string }) {
   return (
     <If when={props.text !== ""}>
@@ -43,7 +43,7 @@ export function Note(props: { text: string }) {
   );
 }
 
-/** 标题 + 说明 | 右侧控件（开关、输入组）的一行。 */
+/** Row with title + description on the left and control (switch, inputs) on the right. */
 export function ControlRow(props: { title: string; desc: string; descColor?: string; children: JSX.Element }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
@@ -56,7 +56,7 @@ export function ControlRow(props: { title: string; desc: string; descColor?: str
   );
 }
 
-/** 开关行：标题 + 说明 + 右侧开关。 */
+/** Switch row: title + description + right-aligned switch. */
 export function PrefRow(props: { title: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <ControlRow title={props.title} desc={props.desc}>
@@ -65,8 +65,8 @@ export function PrefRow(props: { title: string; desc: string; checked: boolean; 
   );
 }
 
-/** 草稿制数字输入 + 单位：输入中只改草稿，回车 / 失焦提交（`parse` 返回 `null` 回退为
- * 当前值）；外部改了值时同步草稿。 */
+/** Draft-backed numeric input + unit: edits draft while typing, commits on Enter/blur
+ * (`commit` returning `null` reverts to current value); syncs draft when external value changes. */
 export function DraftField(props: {
   label: string;
   unit: string;
@@ -74,7 +74,7 @@ export function DraftField(props: {
   commit: (raw: string) => string | null;
 }) {
   const draft = signal(untracked(props.get));
-  // 外部改了配置时同步草稿；computed 拦掉无关的配置写，不顶掉输入中的草稿。
+  // Sync draft when external config changes; computed ignores unrelated config writes so typing isn't clobbered.
   const saved = computed(props.get);
   effect(() => draft.set(saved()));
   const commit = () => {
@@ -98,7 +98,7 @@ export function DraftField(props: {
   );
 }
 
-/** 整数输入（非法回退，提交钳到 `max`）。 */
+/** Integer input (reverts invalid values, clamps commit to `max`). */
 export function IntField(props: { label: string; unit: string; max: number; get: () => number; set: (v: number) => void }) {
   return (
     <DraftField
@@ -116,8 +116,8 @@ export function IntField(props: { label: string; unit: string; max: number; get:
   );
 }
 
-/** 设置左栏顶部的搜索框（外观同主侧栏的搜索框；有词时出现清空按钮）。`trailing` 挂在最右
- * 端（快捷键页的「按键搜索」）；`accent` 为真时整框主色高亮（录键反馈）。 */
+/** Top-left Settings search field (matches main sidebar search style; shows clear button when non-empty).
+ * `trailing` renders at the far right (e.g. key search in Shortcuts); `accent` highlights border/fill when recording. */
 export function SearchField(props: {
   query: () => string;
   setQuery: (q: string) => void;

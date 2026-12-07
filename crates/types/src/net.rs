@@ -1,82 +1,82 @@
-//! 网络代理与更新镜像配置、校验及跨平台系统代理探测。
+//! Network proxy and update mirror configuration, validation, and cross-platform system proxy detection.
 
 use serde::{Deserialize, Serialize};
 
-/// 网络代理模式。
+/// Network proxy mode.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyMode {
-    /// 跟随系统代理（优先环境变量，其次操作系统代理设置）。
+    /// Follow system proxy (environment variables first, then OS proxy settings).
     #[default]
     System,
-    /// 使用自定义代理服务器地址。
+    /// Use a custom proxy server URL.
     Custom,
-    /// 直连，不使用任何代理。
+    /// Direct connection without any proxy.
     Direct,
 }
 
-/// 网络代理配置（只用于应用更新的检查与下载）。
+/// Network proxy configuration (used only for checking and downloading app updates).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxyConfig {
-    /// 代理模式（系统 / 自定义 / 直连）。
+    /// Proxy mode (system / custom / direct).
     #[serde(default)]
     pub mode: ProxyMode,
-    /// 自定义代理地址（如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:7891`）。
-    /// 切回 `System` 或 `Direct` 时保留，方便再次切回 `Custom`。
+    /// Custom proxy URL (e.g. `http://127.0.0.1:7890`, `socks5://127.0.0.1:7891`).
+    /// Preserved when switching back to `System` or `Direct` for convenience.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub url: String,
 }
 
 impl ProxyConfig {
-    /// 清理首尾空白。
+    /// Trim leading and trailing whitespace.
     pub fn normalized(mut self) -> Self {
         self.url = self.url.trim().to_owned();
         self
     }
 }
 
-/// 规范化自定义更新镜像地址：去首尾空白并去掉末尾多余 `/`，空串返回 `None`。
+/// Normalize a custom update mirror URL: trim whitespace and trailing `/`; returns `None` if empty.
 pub fn normalize_update_mirror(raw: &str) -> Option<String> {
     let trimmed = raw.trim().trim_end_matches('/');
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// 校验并规范化自定义更新镜像地址。
+/// Validate and normalize a custom update mirror URL.
 ///
-/// 留空表示使用默认官方 GitHub 地址（返回 `Ok(None)`）；
-/// 非空时要求以 `http://` 或 `https://` 开头且包含有效主机名。
+/// Empty means using the default official GitHub URL (returns `Ok(None)`);
+/// non-empty must start with `http://` or `https://` and include a valid host.
 pub fn validate_update_mirror(raw: &str) -> Result<Option<String>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(None);
     }
     if trimmed.chars().any(char::is_whitespace) {
-        return Err("更新地址不能包含空白字符".to_owned());
+        return Err("Update URL cannot contain whitespace".to_owned());
     }
     let rest = trimmed
         .strip_prefix("https://")
         .or_else(|| trimmed.strip_prefix("http://"));
     let Some(rest) = rest else {
-        return Err("更新地址须以 http:// 或 https:// 开头".to_owned());
+        return Err("Update URL must start with http:// or https://".to_owned());
     };
     let host_part = rest.trim_end_matches('/');
     if host_part.is_empty() || host_part.starts_with('/') {
-        return Err("更新地址缺少有效主机名".to_owned());
+        return Err("Update URL is missing a valid host".to_owned());
     }
     Ok(Some(trimmed.trim_end_matches('/').to_owned()))
 }
 
-/// 校验并规范化代理服务器地址。
+/// Validate and normalize a proxy server URL.
 ///
-/// 支持 `http://`、`https://`、`socks5://`、`socks5h://`、`socks4://`、`socks4a://`、`socks://`；
-/// 省略协议头（如 `127.0.0.1:7890`）时默认补全为 `http://`。
+/// Supports `http://`, `https://`, `socks5://`, `socks5h://`, `socks4://`, `socks4a://`, and `socks://`;
+/// defaults to `http://` when the scheme is omitted (e.g. `127.0.0.1:7890`).
 pub fn validate_proxy_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err("请输入代理服务器地址".to_owned());
+        return Err("Please enter a proxy server URL".to_owned());
     }
     if trimmed.chars().any(char::is_whitespace) {
-        return Err("代理地址不能包含空白字符".to_owned());
+        return Err("Proxy URL cannot contain whitespace".to_owned());
     }
     if let Some((scheme, rest)) = trimmed.split_once("://") {
         let scheme_lower = scheme.to_ascii_lowercase();
@@ -84,23 +84,23 @@ pub fn validate_proxy_url(raw: &str) -> Result<String, String> {
             "http" | "https" | "socks" | "socks4" | "socks4a" | "socks5" | "socks5h" => {}
             _ => {
                 return Err(format!(
-                    "不支持的代理协议：{scheme}（支持 http / https / socks5）"
+                    "Unsupported proxy scheme: {scheme} (supported: http / https / socks5)"
                 ));
             }
         }
         if rest.is_empty() || rest.starts_with('/') || rest.starts_with(':') {
-            return Err("代理地址缺少有效主机名".to_owned());
+            return Err("Proxy URL is missing a valid host".to_owned());
         }
         Ok(format!("{scheme_lower}://{rest}"))
     } else {
         if trimmed.starts_with('/') || trimmed.starts_with(':') {
-            return Err("代理地址格式无效".to_owned());
+            return Err("Invalid proxy URL format".to_owned());
         }
         Ok(format!("http://{trimmed}"))
     }
 }
 
-/// 根据代理配置解析当前生效的代理 URL（`Ok(None)` 表示直连）。
+/// Resolve the effective proxy URL from config (`Ok(None)` means direct connection).
 pub fn resolve_proxy_url(cfg: &ProxyConfig) -> Result<Option<String>, String> {
     match cfg.mode {
         ProxyMode::Direct => Ok(None),
@@ -115,8 +115,8 @@ pub fn resolve_proxy_url(cfg: &ProxyConfig) -> Result<Option<String>, String> {
     }
 }
 
-/// 探测系统代理：优先环境变量（`HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY`），
-/// 未设置时回退到操作系统网络代理配置（macOS `scutil --proxy` / Windows 注册表）。
+/// Detect system proxy: check environment variables (`HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY`) first,
+/// falling back to OS network proxy settings (macOS `scutil --proxy` / Windows registry).
 pub fn detect_system_proxy() -> Option<String> {
     if let Some(env_proxy) = detect_env_proxy() {
         return Some(env_proxy);
@@ -172,7 +172,7 @@ fn detect_os_proxy() -> Option<String> {
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
     let mut hkey: HKEY = std::ptr::null_mut();
-    // SAFETY: Win32 注册表只读查询，句柄在函数退出前通过 RegCloseKey 释放。
+    // SAFETY: Read-only Win32 registry query; the handle is closed via RegCloseKey before returning.
     let open_status =
         unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
     if open_status != 0 {
@@ -243,7 +243,7 @@ fn detect_os_proxy() -> Option<String> {
     None
 }
 
-/// 解析 macOS `scutil --proxy` 输出，按 HTTPS → HTTP → SOCKS 优先级提取代理地址。
+/// Parse macOS `scutil --proxy` output and extract the proxy URL in HTTPS -> HTTP -> SOCKS order.
 pub fn parse_macos_scutil_proxy(output: &str) -> Option<String> {
     let mut http_enable = false;
     let mut http_host = None::<String>;
@@ -299,8 +299,8 @@ pub fn parse_macos_scutil_proxy(output: &str) -> Option<String> {
     None
 }
 
-/// 解析 Windows 注册表 `ProxyServer` 值（支持单地址 `127.0.0.1:7890` 或分协议列表
-/// `http=...;https=...;socks=...`）。
+/// Parse Windows registry `ProxyServer` value (supports single address `127.0.0.1:7890` or
+/// per-protocol list `http=...;https=...;socks=...`).
 pub fn parse_windows_proxy_server(raw: &str) -> Option<String> {
     let raw = raw.trim();
     if raw.is_empty() {

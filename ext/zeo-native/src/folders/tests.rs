@@ -49,19 +49,19 @@ fn rows_follow_expand_state() {
     fn paths(rows: &[TreeRow]) -> Vec<&str> {
         rows.iter().map(|r| r.path.as_str()).collect()
     }
-    // 全部折叠：只有根。
+    // All collapsed: only the root.
     assert_eq!(paths(&flatten_with(&tree, &BTreeSet::new())), vec!["/m"]);
-    // 根展开：一层子文件夹。
+    // Root expanded: one level of subfolders.
     let open = BTreeSet::from(["/m".to_owned()]);
     assert_eq!(paths(&flatten_with(&tree, &open)), vec!["/m", "/m/a"]);
-    // 选中 /m/a/b 时展开祖先：/m 与 /m/a 都展开，子项出现。
+    // Expanding ancestors of /m/a/b opens both /m and /m/a, revealing the child.
     let mut open2 = BTreeSet::new();
     expand_ancestors(&mut open2, "/m/a/b", '/');
     let rows = flatten_with(&tree, &open2);
     assert_eq!(paths(&rows), vec!["/m", "/m/a", "/m/a/b"]);
     assert!(rows[..2].iter().all(|r| r.open));
     assert!(!rows[2].open);
-    // 收起父目录 /m/a：子项隐藏，收起成功生效！
+    // Collapsing parent /m/a hides its child.
     open2.remove("/m/a");
     let rows_collapsed = flatten_with(&tree, &open2);
     assert_eq!(paths(&rows_collapsed), vec!["/m", "/m/a"]);
@@ -85,14 +85,14 @@ fn place_shows_folder_subtree() {
         *t = TrackEntry(std::sync::Arc::new(shared));
     }
     let tree = build_tree_with(&["/m".into()], &tracks, &[], '/');
-    // 没选或选中不存在时都回退到第一个根。
+    // Unset or missing selection falls back to the first root.
     let m = place_with(&tree, None, '/');
     assert_eq!(m.path.as_deref(), Some("/m"));
     assert_eq!(
         place_with(&tree, Some("/gone"), '/').path.as_deref(),
         Some("/m")
     );
-    // 根：all 是整棵子树（子文件夹在前）；trail 是完整根路径。
+    // Root: `all` covers the whole subtree (subfolders first); `trail` is the full root path.
     assert_eq!(*m.all, vec![1, 0, 2]);
     assert_eq!(m.folders, 1);
     assert_eq!(m.tracks, 3);
@@ -101,7 +101,7 @@ fn place_shows_folder_subtree() {
     let a = place_with(&tree, Some("/m/a"), '/');
     assert_eq!(*a.all, vec![1, 0]);
     assert_eq!(a.trail, "m / a");
-    // 多个根：只列根，没选时显示名字靠前的那个。
+    // Multiple roots: lists roots only; unset selection defaults to the first by name.
     let both = vec![entry("/m/1.mp3"), entry("/x/2.mp3")];
     let two = build_tree_with(&["/m".into(), "/x".into()], &both, &[], '/');
     assert_eq!(two.len(), 2);
@@ -112,20 +112,20 @@ fn place_shows_folder_subtree() {
 
 #[test]
 fn drop_target_rejects_noops_and_cycles() {
-    // 文件 / 文件夹落到别的文件夹：可以。
+    // File / folder dropped into another folder: allowed.
     assert!(drop_ok("/m/a/1.mp3", false, "/m/b", '/'));
     assert!(drop_ok("/m/a", true, "/x", '/'));
-    // 落到自身或当前所在：不行（等于没动）。
+    // Dropped onto itself or its current parent: rejected (no-op).
     assert!(!drop_ok("/m/a", true, "/m/a", '/'));
     assert!(!drop_ok("/m/a", true, "/m", '/'));
     assert!(!drop_ok("/m/a/1.mp3", false, "/m/a", '/'));
-    // 文件夹不能进自己的子树。
+    // Folder cannot be dropped into its own subtree.
     assert!(!drop_ok("/m/a", true, "/m/a/b", '/'));
-    // 子树判断按路径分段比：「/m/abc」不是「/m/ab」的后代。
+    // Subtree check compares path segments: `/m/abc` is not a descendant of `/m/ab`.
     assert!(drop_ok("/m/ab", true, "/m/abc", '/'));
-    // 尾随分隔符不影响判断。
+    // Trailing separators do not affect the check.
     assert!(!drop_ok("/m/a/", true, "/m", '/'));
-    // Windows 路径同规则。
+    // Same rules for Windows paths.
     assert!(drop_ok("C:\\m\\a", true, "C:\\x", '\\'));
     assert!(!drop_ok("C:\\m\\a", true, "C:\\m\\a\\b", '\\'));
     assert!(!drop_ok("C:\\m\\a", true, "C:\\m", '\\'));
@@ -134,13 +134,13 @@ fn drop_target_rejects_noops_and_cycles() {
 #[test]
 fn multi_drop_target_validates_all_items() {
     let sources = vec!["/m/a/1.mp3", "/m/a/2.mp3"];
-    // 目标为 /m/b：全部合法
+    // Target /m/b: all valid.
     assert!(sources.iter().all(|s| drop_ok(s, false, "/m/b", '/')));
-    // 目标为当前所在 /m/a：全不合法
+    // Target is current parent /m/a: all invalid.
     assert!(!sources.iter().all(|s| drop_ok(s, false, "/m/a", '/')));
 
     let mixed = vec!["/m/a/1.mp3", "/m/b/2.mp3"];
-    // 混合来源落到 /m/b：其中 2.mp3 原本就在 /m/b，整体不合法
+    // Mixed sources dropped into /m/b: 2.mp3 is already in /m/b, so rejected as a whole.
     assert!(!mixed.iter().all(|s| drop_ok(s, false, "/m/b", '/')));
 }
 
@@ -156,7 +156,7 @@ fn move_into_renames_and_reports_collisions() {
     let to = move_into(file.to_str().unwrap(), dst.to_str().unwrap(), '/').unwrap();
     assert!(std::path::Path::new(&to).exists());
     assert!(!file.exists());
-    // 目标已有同名：报错且原文件还在。
+    // Collision at target: errors and leaves source file intact.
     let file2 = src.join("a.mp3");
     std::fs::write(&file2, b"y").unwrap();
     assert!(move_into(file2.to_str().unwrap(), dst.to_str().unwrap(), '/').is_err());
@@ -172,7 +172,7 @@ fn windows_paths_build_the_same_tree() {
         entry("D:\\3.mp3"),
     ];
     let tree = build_tree_with(&["C:\\m".into(), "D:\\".into()], &tracks, &[], '\\');
-    // 根按名字排序：「D:」在「m」前 → 默认显示它。
+    // Roots sorted by name: "D:" precedes "m" -> shown by default.
     assert_eq!(
         tree.iter()
             .map(|r| (r.name.as_str(), r.total))
@@ -191,9 +191,9 @@ fn windows_paths_build_the_same_tree() {
 
 #[test]
 fn names_are_validated() {
-    // 首尾空白裁掉。
-    assert_eq!(valid_name("  新建文件夹  ").unwrap(), "新建文件夹");
-    // 空名、分隔符、相对路径都不行。
+    // Trims leading/trailing whitespace.
+    assert_eq!(valid_name("  New Folder  ").unwrap(), "New Folder");
+    // Empty names, separators, and relative segments are rejected.
     for bad in ["", "   ", "a/b", "a\\b", ".", ".."] {
         assert!(valid_name(bad).is_err(), "{bad}");
     }
@@ -202,9 +202,9 @@ fn names_are_validated() {
 
 #[test]
 fn rename_dest_keeps_extension() {
-    // 文件夹整名换掉。
+    // Folder replaces the entire name.
     assert_eq!(rename_dest("/m/a/b", true, "c", '/').unwrap(), "/m/a/c");
-    // 文件只换主干；写了扩展名也不会重复拼；大小写不同也认。
+    // File replaces only the stem; preserves extension without duplicating, case-insensitively.
     assert_eq!(
         rename_dest("/m/a/s.mp3", false, "t", '/').unwrap(),
         "/m/a/t.mp3"
@@ -217,7 +217,7 @@ fn rename_dest_keeps_extension() {
         rename_dest("/m/a/s.MP3", false, "t.mp3", '/').unwrap(),
         "/m/a/t.mp3"
     );
-    // 无扩展名与点文件：名字原样用。
+    // Extensionless and dotfiles: name used as-is.
     assert_eq!(
         rename_dest("/m/a/s", false, "t.flac", '/').unwrap(),
         "/m/a/t.flac"
@@ -226,14 +226,14 @@ fn rename_dest_keeps_extension() {
         rename_dest("/m/a/.env", false, ".env2", '/').unwrap(),
         "/m/a/.env2"
     );
-    // Windows 分隔符。
+    // Windows separators.
     assert_eq!(
         rename_dest("C:\\m\\a\\s.mp3", false, "t", '\\').unwrap(),
         "C:\\m\\a\\t.mp3"
     );
-    // 不合法的名字原样把错误传出来。
+    // Invalid names propagate their error.
     assert!(rename_dest("/m/a", true, "x/y", '/').is_err());
-    // 父目录：`/m` 的父是 `/`，盘符下是 `C:\`。
+    // Parent dir: parent of `/m` is `/`, under a drive root is `C:\`.
     assert_eq!(parent_dir("/m", '/').as_deref(), Some("/"));
     assert_eq!(parent_dir("/m/a", '/').as_deref(), Some("/m"));
     assert_eq!(parent_dir("C:\\m\\a", '\\').as_deref(), Some("C:\\m"));
@@ -258,7 +258,7 @@ fn extra_empty_dirs_join_the_tree() {
     ];
     let tree = build_tree_with(&["/m".into()], &tracks, &extra, '/');
     let kids: Vec<&str> = tree[0].children.values().map(|c| c.name.as_str()).collect();
-    // 曲目推不出的 b 挂上了；a 里的 deep 也逐级保证；根外的 /outside 不进来。
+    // Empty `b` and nested `a/deep` are attached; `/outside` outside roots is ignored.
     assert_eq!(kids, vec!["a", "b"]);
     let a = &tree[0].children["a\u{0}a"];
     assert_eq!(

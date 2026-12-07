@@ -1,10 +1,10 @@
-//! 图标：线条图标集（Icon，Lucide，24 × 24 SVG data: URI）、应用 logo、
-//! 播放 / 暂停键的形变图标与它的静态 SVG 版（托盘位图用）。
+//! Icons: line icon set (`Icon`, Lucide, 24x24 SVG data: URI), app logo,
+//! morphing play/pause button icon, and its static SVG variant (for tray bitmaps).
 //!
-//! - `glyph`：`Icon` 枚举与各图标的 SVG 内容；
-//! - `render`：上色、按（图标, 尺寸, 颜色）缓存、出 `image` 元素；
-//! - `logo`：应用图标（取自 `resources/icon.svg`）；
-//! - `morph`：播放 / 暂停的共享顶点、`play_pause` 画布动画与 `play_pause_svg`。
+//! - `glyph`: `Icon` enum and SVG bodies for each icon;
+//! - `render`: tinting, caching by `(icon, size, color)`, and building `image` elements;
+//! - `logo`: app icon (sourced from `resources/icon.svg`);
+//! - `morph`: shared vertices for play/pause, `play_pause` canvas animation, and `play_pause_svg`.
 
 mod glyph;
 mod logo;

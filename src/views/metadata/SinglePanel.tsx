@@ -1,7 +1,8 @@
-// 单选面板（原 ui-view-metadata 的 panel/single.rs、rows.rs、tech.rs、edits.rs）：
-// 全字段编辑 + 顶栏内联改名 + 常开的「音频参数」节。输入框非受控（`defaultValue`
-// 只在挂载时生效），字段值先用曲库索引（第 0 帧秒开），后台读到文件里的完整值后
-// 补齐没被改过的字段。
+// Single-track edit panel (formerly panel/single.rs, rows.rs, tech.rs, and edits.rs in
+// ui-view-metadata): full-field editing + inline rename in header + always-open
+// "Audio Properties" section. Inputs are uncontrolled (`defaultValue` only applies on mount);
+// field values are seeded from the library index for instant frame-0 display, then
+// filled in once full tags are read from disk in the background.
 import { cleanup, Clipboard, computed, Scroll, signal, type Signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { MetaTable, MetaTools, type FullRow, Tags } from "zeo-native";
@@ -13,9 +14,9 @@ import { Icon } from "../../ui/icons/Icon";
 import { border, card, destructive, faint, fg, hover, input, mutedFg, primary } from "../../ui/theme";
 import { coverForAlways, moveSelected } from "../../store";
 import { GenreInput } from "./GenreInput";
-import { LabelCell, LoadingInput, Section, WrapRow } from "./widgets";
+import { formatBatchError, formatRenameError, LabelCell, LoadingInput, Section, WrapRow } from "./widgets";
 
-/** 字段 id（与 Rust `TagField::ALL` 同序）。 */
+/** Field IDs (same order as Rust `TagField::ALL`). */
 export const FIELD_IDS = [
   "Title",
   "Artist",
@@ -43,7 +44,7 @@ export const FIELD_IDS = [
 
 export type Fields = Record<string, string>;
 
-/** 封面改动：换成本地图片 / 移除。 */
+/** Cover change: replace with local image / remove. */
 export type CoverChange = { kind: "replace"; src: string } | { kind: "remove" };
 
 interface SingleDraft {
@@ -56,7 +57,7 @@ interface SingleDraft {
   error: string | null;
 }
 
-/** 草稿 → 写回改动 JSON（没动的字段省略，改空的 clear）。 */
+/** Draft -> write-back edits JSON (unchanged fields omitted; cleared fields become "clear"). */
 export function editsJson(path: string, original: Fields, values: Fields, cover: CoverChange | null): string | null {
   const cue = Tags.isCue(path);
   const fields: [string, unknown][] = [];
@@ -73,7 +74,7 @@ export function editsJson(path: string, original: Fields, values: Fields, cover:
   return JSON.stringify(cue ? { fields, coverFile: c } : { fields, cover: c });
 }
 
-/** 字段值都合法（年份、号码、评分、增益 / 峰值）。 */
+/** All field values are valid (year, track/disc numbers, rating, ReplayGain / peak). */
 export function allValid(values: Fields): boolean {
   return Object.entries(values).every(([id, v]) => Tags.valid(id, v));
 }
@@ -96,7 +97,7 @@ function fieldsOf(row: FullRow): Fields {
   return out;
 }
 
-/** 单选面板。`fresh`：标签历史还原后的重建，索引与缓存都可能是旧值，直接读磁盘。 */
+/** Single-track edit panel. `fresh`: rebuilt after tag-history restore where index and cache may be stale; read directly from disk. */
 export function SinglePanel(props: { path: string; fresh: boolean; onClose: () => void }) {
   const path = props.path;
   const cue = Tags.isCue(path);
@@ -191,10 +192,10 @@ function edit(draft: Signal<SingleDraft>, id: string, value: string) {
   draft.update((d) => ({ ...d, values: { ...d.values, [id]: value }, saved: false }));
 }
 
-/** CUE 分轨不能改的字段：半透明只读。 */
+/** Fields that cannot be edited for CUE tracks: dimmed and read-only. */
 const cueReadonly = (path: string, id: string) => Tags.isCue(path) && !Tags.cueEditable(id);
 
-/** 一行 `标签 + 输入框`。 */
+/** Row of `label + input`. */
 function FieldRow(props: { label: string; id: string; draft: Signal<SingleDraft>; ready: () => boolean }) {
   const ro = cueReadonly(untracked(props.draft).path, props.id);
   return (
@@ -214,7 +215,7 @@ function FieldRow(props: { label: string; id: string; draft: Signal<SingleDraft>
   );
 }
 
-/** 一行 `标签 + 定宽数字输入`（一或两个，两个时中间 `/`）。 */
+/** Row of `label + fixed-width numeric input(s)` (one or two, separated by `/` when paired). */
 function NumberRow(props: {
   label: string;
   ids: string[];
@@ -269,7 +270,8 @@ function NumberRow(props: {
   );
 }
 
-/** 多行输入（注释 / 歌词）：随文生长、超过 `max` 锁高内部滚动；`remount` 一变按草稿新值重挂。 */
+/** Multiline input (comment / lyrics): grows with text up to `max`, then scrolls internally;
+ * remounts with updated draft value whenever `remount` changes. */
 function MultiRow(props: {
   label: string;
   id: string;
@@ -324,7 +326,7 @@ function MultiRow(props: {
   );
 }
 
-/** 歌词输入框下的「从文件导入」：选 `.lrc` / `.txt`，自动识别编码后整段替换歌词草稿。 */
+/** "Import from file" under the lyrics input: pick `.lrc` / `.txt`, auto-detect encoding, and replace the lyrics draft. */
 function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<number> }) {
   const cue = Tags.isCue(untracked(props.draft).path);
   const pick = async () => {
@@ -339,7 +341,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
       props.draft.update((d) => ({ ...d, values: { ...d.values, Lyrics: text }, saved: false, error: null }));
       props.remount.update((r) => r + 1);
     } catch (e) {
-      props.draft.update((d) => ({ ...d, error: String(e instanceof Error ? e.message : e) }));
+      props.draft.update((d) => ({ ...d, error: formatBatchError(String(e instanceof Error ? e.message : e)) }));
     }
   };
   return (
@@ -355,7 +357,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
   );
 }
 
-/** 评分：5 颗星；点当前星清空。 */
+/** Rating: 5 stars; clicking the active star clears it. */
 function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const cue = Tags.isCue(untracked(props.draft).path);
   const rating = () => Number.parseInt(props.draft().values.Rating ?? "", 10) || 0;
@@ -393,7 +395,7 @@ function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) 
   );
 }
 
-/** 封面行：缩略图 + 更换 / 移除。 */
+/** Cover row: thumbnail + replace / remove. */
 function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const d = () => props.draft();
   const cue = Tags.isCue(untracked(props.draft).path);
@@ -433,7 +435,7 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   );
 }
 
-/** 顶栏：常态「文件名 + 铅笔 + 保存 + ✕」；改名模式「主干输入 + .扩展名 + ✓ + ✕」。 */
+/** Header: normal mode ("filename + edit + save + close"); rename mode ("stem input + .ext + confirm + cancel"). */
 function SingleHeader(props: {
   path: string;
   fileLabel: string;
@@ -452,7 +454,7 @@ function SingleHeader(props: {
     if (untracked(busy) || !untracked(renaming)) return;
     const check = MetaTools.checkName(props.path, untracked(nameInput));
     if (check.status === "error") {
-      err.set(check.message ?? null);
+      err.set(check.message != null ? formatRenameError(check.message) : null);
       return;
     }
     if (check.status === "unchanged") {
@@ -466,12 +468,12 @@ function SingleHeader(props: {
       (dest) => {
         busy.set(false);
         renaming.set(false);
-        // 选中集换键：面板随之按新路径重建。
+        // Swap key in selection set so the panel rebuilds for the new path.
         moveSelected([[props.path, dest]]);
       },
       (e) => {
         busy.set(false);
-        err.set(String(e instanceof Error ? e.message : e));
+        err.set(formatRenameError(String(e instanceof Error ? e.message : e)));
       },
     );
   };
@@ -552,7 +554,7 @@ function SingleHeader(props: {
   );
 }
 
-/** 顶栏「保存」钮：保存中「保存中…」、成功 ✓（直到再次修改）、失败红「保存失败」带原因提示。 */
+/** Header "Save" button: "Saving..." while saving, checkmark when saved (until next edit), red "Save failed" with reason tooltip on error. */
 function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const d = () => props.draft();
   const edits = computed(() => editsJson(d().path, d().original, d().values, d().cover));
@@ -602,7 +604,7 @@ function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean })
   );
 }
 
-/** 「音频参数」节：常开，每行尾部一颗复制钮；「文件夹」行收尾。 */
+/** "Audio Properties" section: always open, copy button at the end of each row; ends with "Folder". */
 function TechSection(props: { path: string; full: () => FullRow | null }) {
   const lines = MetaTools.tech(props.path);
   const folder = (() => {
@@ -614,11 +616,11 @@ function TechSection(props: { path: string; full: () => FullRow | null }) {
       {lines.length > 0 ? (
         <>
           {lines.slice(0, 2).map((l) => (
-            <TechLine label={l.label} value={() => l.value} />
+            <TechLine label={t(`meta.tech.${l.key}` as Parameters<typeof t>[0])} value={() => l.value} />
           ))}
           <TechLine label={t("meta.single.tagType")} value={() => props.full()?.tagType ?? t("meta.single.none")} />
           {lines.slice(2).map((l) => (
-            <TechLine label={l.label} value={() => l.value} />
+            <TechLine label={t(`meta.tech.${l.key}` as Parameters<typeof t>[0])} value={() => l.value} />
           ))}
         </>
       ) : null}
@@ -634,7 +636,7 @@ function TechSection(props: { path: string; full: () => FullRow | null }) {
   );
 }
 
-/** 技术参数行：72pt 标签 + 值 + 复制钮。 */
+/** Technical property row: 72pt label + value + copy button. */
 function TechLine(props: { label: string; value: () => string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

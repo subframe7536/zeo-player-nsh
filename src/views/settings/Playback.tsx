@@ -1,5 +1,5 @@
-// 设置 →「播放」各节（原 ui-view-settings 的 playback.rs）：淡入淡出、播放统计、
-// 设备变化时暂停、ReplayGain、均衡器。
+// Settings -> Playback sections (formerly ui-view-settings's playback.rs): crossfade, play stats,
+// pause on device change, ReplayGain, and equalizer.
 import { signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Player } from "zeo-native";
@@ -11,7 +11,7 @@ import { faint, fg, input, mutedFg } from "../../ui/theme";
 import { config, type EqConfig, setConfig } from "../../store";
 import { ControlRow, DraftField, IntField, PrefRow, SettingSection } from "./widgets";
 
-/** 淡入淡出时长（毫秒；0 为关闭）。 */
+/** Crossfade duration (ms; 0 disables). */
 export function FadeSection() {
   return (
     <SettingSection
@@ -24,7 +24,7 @@ export function FadeSection() {
   );
 }
 
-/** 播放统计：听过多少算一次播放。 */
+/** Play stats: how much of a track counts as one play. */
 export function StatsSection() {
   return (
     <SettingSection title={t("settings.playback.statsTitle")} body={t("settings.playback.statsBody")}>
@@ -50,7 +50,7 @@ export function StatsSection() {
   );
 }
 
-/** 输出设备变化时暂停。 */
+/** Pause when audio output device changes. */
 export function DeviceSection() {
   return (
     <SettingSection
@@ -79,7 +79,7 @@ function editReplayGain(patch: Partial<ReplayGain>): void {
   setConfig("replaygain", { ...untracked(rg), ...patch });
 }
 
-/** dB 输入（−15…+15，非法回退）。 */
+/** dB input (-15..+15, reverts invalid values). */
 function DbRow(props: { title: string; desc: string; label: string; get: () => number; set: (v: number) => void }) {
   return (
     <ControlRow title={props.title} desc={props.desc}>
@@ -99,7 +99,7 @@ function DbRow(props: { title: string; desc: string; label: string; get: () => n
   );
 }
 
-/** ReplayGain：按标签把不同曲目 / 专辑拉到统一响度。 */
+/** ReplayGain: normalize loudness across tracks / albums from tags. */
 export function ReplayGainSection() {
   const modes: [ReplayGain["mode"], string, string][] = [
     ["off", t("settings.playback.rgOff"), t("settings.playback.rgOffHint")],
@@ -141,7 +141,7 @@ export function ReplayGainSection() {
   );
 }
 
-// --- 均衡器 -----------------------------------------------------------------
+// --- Equalizer ------------------------------------------------------------------
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const MAX_DB = 12;
@@ -154,15 +154,15 @@ function editEq(f: (c: EqConfig) => EqConfig): void {
   setConfig("eq", f({ ...untracked(eq), bands: [...untracked(eq).bands] }));
 }
 
-/** 吸附到 0.5 dB。 */
+/** Snap to 0.5 dB increments. */
 const snapDb = (db: number) => Math.round(db * 2) / 2;
 
-/** 当前各段值匹配的预设名；都不匹配时是「自定义」。 */
+/** Matching preset name for the current band values, or "Custom" if none match. */
 function presetName(bands: number[]): string {
   return PRESETS.find((p) => p.bands.every((b, i) => Math.abs(b - bands[i]) < 1e-6))?.name ?? t("settings.playback.eqCustom");
 }
 
-/** 拖推子时的写入：只跟引擎与内存（不广播配置），抬起时 `editEq` 收尾。 */
+/** Live fader drag write: updates engine and memory only (no config broadcast); `editEq` commits on release. */
 let live: EqConfig | null = null;
 function applyEqLive(f: (c: EqConfig) => EqConfig): void {
   const base = live ?? { ...untracked(eq), bands: [...untracked(eq).bands] };
@@ -170,7 +170,7 @@ function applyEqLive(f: (c: EqConfig) => EqConfig): void {
   Player.setEqLive(JSON.stringify(live));
 }
 
-/** 一条推子列：竖推子 + 标签 + 当前值（`+3.5 dB`）。 */
+/** Single fader column: vertical slider + label + current value (`+3.5 dB`). */
 function EqFader(props: { label: string; a11y: string; get: () => number; set: (c: EqConfig, db: number) => EqConfig }) {
   const toDb = (f: number) => snapDb(f * 24 - 12);
   const liveDb = signal<number | null>(null);
@@ -211,7 +211,7 @@ function EqFader(props: { label: string; a11y: string; get: () => number; set: (
   );
 }
 
-/** 左侧 dB 标尺：数值对齐推子行程。 */
+/** Left dB scale: labels aligned to fader travel. */
 function DbScale() {
   const LABEL_H = 10;
   return (
@@ -227,7 +227,7 @@ function DbScale() {
   );
 }
 
-/** 均衡器：前级 + 10 段竖推子（31–16k，±12 dB，拖动立即生效）。 */
+/** Equalizer: preamp + 10 vertical faders (31–16k, ±12 dB, live on drag). */
 export function EqSection() {
   return (
     <SettingSection

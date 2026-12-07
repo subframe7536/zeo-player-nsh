@@ -1,43 +1,44 @@
-// 歌单的数据模型（原 `zeo-playlists` 的 model.rs）与它的 JSON 编解码：形状
-// 与 Rust serde 逐字一致（`#[serde(flatten)]` 的 `kind` 内部标签、
-// `favorite` 只在为真时写），Rust 写的 JSON 这里能读、这里写的 Rust 能读。
+// Playlist data model (formerly `zeo-playlists` model.rs) and JSON codec: shapes
+// match Rust serde verbatim (`#[serde(flatten)]` internal `kind` tag, `favorite`
+// written only when true), so JSON written by Rust is readable here and vice versa.
 //
-// 歌单曲目（Rust `Playlist::tracks`）不在 TS 求值：手动歌单按路径映射曲目
-// id，智能歌单用 `Library.query({ scope: "rule", rule })`，都在 Rust 里做。
+// Playlist tracks (Rust `Playlist::tracks`) are not evaluated in TS: manual
+// playlists map paths to track IDs, and smart playlists use
+// `Library.query({ scope: "rule", rule })`, both in Rust.
 import { ALL_FIELDS, ALL_OPS, ALL_SORTS, type Field, type Op, type Sort } from "./fields";
 import type { Condition, Rule } from "./rule";
 
-/** 「我喜欢」歌单的名称。 */
+/** Name of the "Favorites" playlist. */
 export const FAVORITES_NAME = "我喜欢";
 
-/** 歌单的种类（JSON 里与歌单的其他键平铺：`"kind":"manual","tracks":[…]` 或
- * `"kind":"smart","rule":{…}`）。手动：曲目路径，按加入顺序（不在曲库里的
- * 路径保留，显示时跳过）；智能：规则求值的结果。 */
+/** Playlist kind (flattened into the playlist object in JSON: `"kind":"manual","tracks":[...]`
+ * or `"kind":"smart","rule":{...}`). Manual: track paths in insertion order (paths not in
+ * the library are kept and skipped on display); Smart: tracks matching a rule. */
 export type Kind = { kind: "manual"; tracks: string[] } | { kind: "smart"; rule: Rule };
 
-/** 一个歌单。JSON：`{"id":1,"name":"x","kind":"manual","tracks":[…]}`、
- * `{"id":2,"name":"y","kind":"smart","rule":{…}}`，「我喜欢」再带
- * `"favorite":true`。 */
+/** A playlist. JSON: `{"id":1,"name":"x","kind":"manual","tracks":[...]}` or
+ * `{"id":2,"name":"y","kind":"smart","rule":{...}}`; Favorites also includes
+ * `"favorite":true`. */
 export type Playlist = {
-  /** 歌单 id（Rust `u64`，JSON 整数）。 */
+  /** Playlist ID (Rust `u64`, JSON integer). */
   id: number;
   name: string;
-  /** 固定的「我喜欢」歌单（手动歌单，不能改名或删除）。旧文件里没有
-   * 这个字段；为假时不写（缺省即假）。 */
+  /** Fixed Favorites playlist (manual playlist, cannot be renamed or deleted).
+   * Absent in legacy files; omitted when false (defaults to false). */
   favorite?: boolean;
 } & Kind;
 
-/** 手动歌单。 */
+/** Manual playlist. */
 export type ManualPlaylist = Extract<Playlist, { kind: "manual" }>;
-/** 智能歌单。 */
+/** Smart playlist. */
 export type SmartPlaylist = Extract<Playlist, { kind: "smart" }>;
 
-/** 是否智能歌单。 */
+/** Whether a playlist is a smart playlist. */
 export function isSmart(p: Playlist): p is SmartPlaylist {
   return p.kind === "smart";
 }
 
-// --- JSON（与 serde 同形） -----------------------------------------------------------
+// --- JSON (matches serde shape) ---------------------------------------------------
 
 type Json = Record<string, unknown>;
 
@@ -46,32 +47,32 @@ function fail(what: string): never {
 }
 
 function object(v: unknown, what: string): Json {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) fail(`${what} 不是对象`);
+  if (typeof v !== "object" || v === null || Array.isArray(v)) fail(`${what} is not an object`);
   return v as Json;
 }
 
 function string(v: unknown, what: string): string {
-  if (typeof v !== "string") fail(`${what} 不是字符串`);
+  if (typeof v !== "string") fail(`${what} is not a string`);
   return v;
 }
 
-/** 非负整数（Rust `u64` / `usize`）。 */
+/** Non-negative integer (Rust `u64` / `usize`). */
 function unsigned(v: unknown, what: string): number {
-  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) fail(`${what} 不是非负整数`);
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) fail(`${what} is not a non-negative integer`);
   return v;
 }
 
 function oneOf<T extends string>(all: readonly T[], v: unknown, what: string): T {
   if (typeof v !== "string" || !(all as readonly string[]).includes(v)) {
-    fail(`${what} 取值不认识：${JSON.stringify(v)}`);
+    fail(`${what} has unrecognized value: ${JSON.stringify(v)}`);
   }
   return v as T;
 }
 
-/** 读一个条件（Rust `Condition` 的反序列化）：`field`、`op` 必填，`value`
- * 缺省 `""`。不合法时抛 `TypeError`。 */
+/** Parse a condition (deserializes Rust `Condition`): `field` and `op` required,
+ * `value` defaults to `""`. Throws `TypeError` if invalid. */
 export function conditionFromJson(v: unknown): Condition {
-  const o = object(v, "条件");
+  const o = object(v, "condition");
   return {
     field: oneOf<Field>(ALL_FIELDS, o.field, "field"),
     op: oneOf<Op>(ALL_OPS, o.op, "op"),
@@ -79,17 +80,16 @@ export function conditionFromJson(v: unknown): Condition {
   };
 }
 
-/** 读一条规则（Rust `Rule` 的反序列化）：各键都可缺省（`match_all` →
- * `true`、`conditions` → `[]`、`sort` → `library`、`limit` → `null`）。
- * 不合法时抛 `TypeError`。 */
+/** Parse a rule (deserializes Rust `Rule`): all keys optional (`match_all` -> `true`,
+ * `conditions` -> `[]`, `sort` -> `library`, `limit` -> `null`). Throws `TypeError` if invalid. */
 export function ruleFromJson(v: unknown): Rule {
-  const o = object(v, "规则");
+  const o = object(v, "rule");
   let conditions: Condition[] = [];
   if (o.conditions !== undefined) {
-    if (!Array.isArray(o.conditions)) fail("conditions 不是数组");
+    if (!Array.isArray(o.conditions)) fail("conditions is not an array");
     conditions = o.conditions.map(conditionFromJson);
   }
-  if (o.match_all !== undefined && typeof o.match_all !== "boolean") fail("match_all 不是布尔值");
+  if (o.match_all !== undefined && typeof o.match_all !== "boolean") fail("match_all is not a boolean");
   return {
     match_all: o.match_all === undefined ? true : o.match_all,
     conditions,
@@ -98,35 +98,35 @@ export function ruleFromJson(v: unknown): Rule {
   };
 }
 
-/** 读一个歌单（Rust `Playlist` 的反序列化）：`id`、`name`、`kind` 与对应的
- * `tracks` / `rule` 必填，`favorite` 缺省为假；多余的键忽略。不合法时抛
- * `TypeError`。 */
+/** Parse a playlist (deserializes Rust `Playlist`): `id`, `name`, `kind`, and matching
+ * `tracks` / `rule` required; `favorite` defaults to false; extra keys ignored.
+ * Throws `TypeError` if invalid. */
 export function playlistFromJson(v: unknown): Playlist {
-  const o = object(v, "歌单");
+  const o = object(v, "playlist");
   const id = unsigned(o.id, "id");
   const name = string(o.name, "name");
-  if (o.favorite !== undefined && typeof o.favorite !== "boolean") fail("favorite 不是布尔值");
+  if (o.favorite !== undefined && typeof o.favorite !== "boolean") fail("favorite is not a boolean");
   const favorite = o.favorite === true ? { favorite: true } : {};
   switch (o.kind) {
     case "manual": {
-      if (!Array.isArray(o.tracks)) fail("tracks 不是数组");
-      const tracks = o.tracks.map((t) => string(t, "tracks 的项"));
+      if (!Array.isArray(o.tracks)) fail("tracks is not an array");
+      const tracks = o.tracks.map((t) => string(t, "tracks item"));
       return { id, name, kind: "manual", tracks, ...favorite };
     }
     case "smart":
       return { id, name, kind: "smart", rule: ruleFromJson(o.rule), ...favorite };
     default:
-      return fail(`kind 取值不认识：${JSON.stringify(o.kind)}`);
+      return fail(`unrecognized kind: ${JSON.stringify(o.kind)}`);
   }
 }
 
-/** 条件的 JSON 对象，键序同 serde：`field`、`op`、`value`。 */
+/** Condition JSON object with serde key order: `field`, `op`, `value`. */
 export function conditionToJson(c: Condition): Json {
   return { field: c.field, op: c.op, value: c.value };
 }
 
-/** 规则的 JSON 对象，键序同 serde：`match_all`、`conditions`、`sort`、
- * `limit`（`null` 也写）。 */
+/** Rule JSON object with serde key order: `match_all`, `conditions`, `sort`,
+ * `limit` (writes `null` too). */
 export function ruleToJson(r: Rule): Json {
   return {
     match_all: r.match_all,
@@ -136,9 +136,9 @@ export function ruleToJson(r: Rule): Json {
   };
 }
 
-/** 歌单的 JSON 对象，键序同 serde：`id`、`name`、`kind`、`tracks` / `rule`，
- * `favorite` 只在为真时写。`JSON.stringify` 的结果与
- * `serde_json::to_string` 逐字相同。 */
+/** Playlist JSON object with serde key order: `id`, `name`, `kind`, `tracks` / `rule`,
+ * `favorite` written only when true. `JSON.stringify` output matches
+ * `serde_json::to_string` verbatim. */
 export function playlistToJson(p: Playlist): Json {
   const head = { id: p.id, name: p.name };
   const body =

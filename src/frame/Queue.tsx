@@ -1,5 +1,5 @@
-// 播放队列：播放条上的按钮打开的 popover（shadcn Popover 的外观），在按钮上方、
-// 右边对齐。列出当前队列，正在播放的一首高亮；点一行跳到那首。
+// Play queue: popover opened from the player bar button (shadcn Popover style), aligned above-right.
+// Lists the current queue with the playing track highlighted; clicking a row jumps to it.
 import { computed, List, type Signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
 import { Button, Popover } from "nsh/base";
@@ -23,7 +23,7 @@ import { coverFor, coversOn, cycleLoopMode, formatTime, libraryVersion, playback
 
 const ROW = 52;
 
-/** 路径的最后一段（队列里不在曲库的曲目用它当标题）。 */
+/** Last path segment (used as title for queued tracks not in the library). */
 function lastSegment(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
@@ -32,10 +32,10 @@ export function loopIcon(mode: string) {
   return mode === "single" ? "repeatOne" : mode === "random" ? "shuffle" : "repeat";
 }
 
-/** 队列按钮与它打开的弹层。`open` 由调用方持有（按钮的高亮也读它）。 */
+/** Queue button and its popover. `open` is owned by the caller (also read for button highlight). */
 export function QueueButton(props: { open: Signal<boolean> }) {
   const open = props.open;
-  // 触发器由 popover 接管按压，所以是普通 View（nsh/base 的 Button 自己吃掉按压）。
+  // Plain View trigger because Popover handles presses (nsh/base Button consumes press events).
   return (
     <Popover
       open={open()}
@@ -45,7 +45,7 @@ export function QueueButton(props: { open: Signal<boolean> }) {
       offset={12}
       margin={8}
       popupStyle={{
-        // 宽度跟着窗口走：窄窗口不让弹层超出左右边距。
+        // Width tracks window width so narrow windows don't clip horizontal margins.
         width: Math.min(340, Math.max(240, windowSize().width - 40)),
         borderRadius: RADIUS_MD,
         borderWidth: 1,
@@ -84,7 +84,7 @@ export function QueueButton(props: { open: Signal<boolean> }) {
 
 function QueuePanel(props: { open: Signal<boolean> }) {
   const count = computed(() => queue().length);
-  // 序号列宽度随队列总曲目数位数自适应。
+  // Index column width adapts to the digit count of the queue length.
   const numW = computed(() => Math.max(String(Math.max(count(), 1)).length * 8, 24));
   const current = computed(() => playback().index);
   const start = Math.max(untracked(current), 0);

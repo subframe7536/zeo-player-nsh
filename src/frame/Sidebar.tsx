@@ -1,5 +1,5 @@
-// 侧栏：搜索框、曲库导航、歌单 / 标签 / 文件夹区、设置入口（原 ui-frame 的
-// sidebar.rs）。栏宽固定 `SIDEBAR`，不随窗口宽度收缩；点击搜索框直接打开命令面板。
+// Sidebar: search box, library navigation, playlists/tags/folders section, settings entry
+// (formerly ui-frame's sidebar.rs). Fixed width `SIDEBAR`; clicking search opens the command palette.
 import { effect, platform, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { NavRow } from "../ui/components/NavRow";
@@ -42,7 +42,7 @@ const LIBRARY: [Page, "nav.home" | "nav.library" | "nav.artists" | "nav.albums" 
   ["metadata", "nav.metadata", "edit"],
 ];
 
-/** 搜索框的高度。 */
+/** Search box height. */
 const SEARCH_H = 28;
 
 const sectionLabel = (s: SidebarSection) =>
@@ -61,7 +61,7 @@ export function Sidebar() {
         borderRightColor: sidebarBorder(),
       }}
     >
-      {/* 顶部让给标题栏（侧栏底色一直铺到窗口顶边，交通灯落在上面）。 */}
+      {/* Reserve space for title bar (sidebar background extends to top edge behind traffic lights). */}
       <View style={{ height: topInset(), flexShrink: 0 }} />
       <Body />
     </View>
@@ -72,7 +72,7 @@ function Body() {
   const shortcutHint = platform.os === "macos" ? "⌘K" : "Ctrl K";
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      {/* 搜索区：输入框外观的按钮（提示词与快捷键提示）；点击直接打开命令面板。 */}
+      {/* Search area: input-styled button with placeholder and shortcut hint; opens command palette on click. */}
       <View style={{ paddingHorizontal: 10, height: SEARCH_H, overflow: "hidden" }}>
         <View
           role="button"
@@ -159,7 +159,7 @@ function Body() {
         ))}
       </View>
       <LowerSection />
-      {/* 底部设置入口：上方加一条分隔线与更多顶部留白，和上面的列表区分开。 */}
+      {/* Bottom settings entry: separated from the list above by a divider and extra top padding. */}
       <View
         style={{
           paddingHorizontal: 10,
@@ -202,7 +202,7 @@ function RescanButton() {
 }
 
 function LowerSection() {
-  // 主视图变化时自动联动侧栏下半部。
+  // Automatically sync lower sidebar section when main view changes.
   effect(() => {
     const page = nav().page;
     untracked(() => {
@@ -264,8 +264,7 @@ function LowerSection() {
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      {/* 小标题行：左侧是视图切换，右侧是该视图的快捷操作（新建歌单 / 重新扫描 +
-          添加文件夹）。 */}
+      {/* Subheader row: view switcher on the left, section quick actions (new playlist / rescan + add folder) on the right. */}
       <View style={{ height: 33, flexDirection: "row", alignItems: "center", paddingHorizontal: 10 }}>
         <View style={{ flex: 1 }}>
           <SelectWithTrigger

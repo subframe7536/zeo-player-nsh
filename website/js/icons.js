@@ -1,6 +1,6 @@
 /**
- * 图标集：直接复用 crates/icons/src/glyph.rs 中的 Lucide 24×24 路径定义，
- * 保证与 Zeo Player 原生界面图标完全一致。
+ * Icon set: reuses Lucide 24×24 path definitions from `crates/icons/src/glyph.rs`
+ * so icons match the native Zeo Player UI.
  */
 
 const GLYPHS = {

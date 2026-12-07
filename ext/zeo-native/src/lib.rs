@@ -1,6 +1,7 @@
-//! ZeoPlayer 的 nshm：TSX 界面（`App.tsx` 与 `src/`）从 `zeo-native`
-//! 导入的 Rust 模块与组件。领域层（播放引擎、曲库、元数据、数据库……）
-//! 在 `crates/` 下的 zeo-* 各 crate，这里只做面向 TSX 的接口。
+//! ZeoPlayer's nshm: Rust modules and components imported by the TSX UI
+//! (`App.tsx` and `src/`) from `zeo-native`. Domain layers (playback engine,
+//! library, metadata, database, etc.) live in the `zeo-*` crates under
+//! `crates/`; this crate only provides the TSX-facing bindings.
 
 mod boot;
 mod browse;
@@ -44,14 +45,14 @@ pub use tags::Tags;
 pub use testkit::TestKit;
 pub use updater::Updater;
 
-// 测试（tests/、e2e）与外部用 `zeo_native::config` / `engine` 等路径。
+// Re-exports for tests (`tests/`, `e2e`) and external callers (`zeo_native::config`, `engine`, etc.).
 pub use zeo_db as db;
 pub use zeo_engine as engine;
 pub use zeo_library::{config, provider};
 pub use zeo_metadata as metadata;
 pub use zeo_shell::window;
 
-/// TSX 从 `zeo-native` 导入的组件与模块。
+/// Components and modules imported by TSX from `zeo-native`.
 #[native_module("zeo-native")]
 fn native(registry: &mut Registry) {
     registry
@@ -72,7 +73,7 @@ fn native(registry: &mut Registry) {
         .module::<Tags>()
         .module::<Updater>()
         .module::<Shell>();
-    // 界面测试的进程内钩子（`tests/*.test.tsx`），正式包里没有。
+    // In-process hooks for UI tests (`tests/*.test.tsx`), excluded from release builds.
     #[cfg(debug_assertions)]
     registry.module::<TestKit>();
 }

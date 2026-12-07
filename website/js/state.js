@@ -1,6 +1,6 @@
 /**
- * 响应式演示状态中心：模拟 crates/ui-store 的播放状态、队列、导航、
- * 元数据多选/编辑与全屏播放动画状态。
+ * Reactive demo state store: mirrors playback state, queue, navigation,
+ * metadata selection/editing, and full-screen Now Playing animation state.
  */
 
 import { DEFAULT_VISIBLE_COLUMNS, INITIAL_TRACKS, METADATA_COLUMNS } from "./data.js";
@@ -20,7 +20,7 @@ export const state = {
   nav: "home", // "home" | "library" | "metadata"
   sidebarSection: "playlists", // "playlists" | "tags" | "folders"
 
-  // 播放状态
+  // Playback state
   currentId: "t1",
   queueIds: INITIAL_TRACKS.map((t) => t.id),
   playing: false,
@@ -31,10 +31,10 @@ export const state = {
   loopMode: "list", // "list" | "single" | "random"
   queueOpen: false,
 
-  // 首页随机推荐（5 首）
+  // Home random recommendations (5 tracks)
   featuredIds: ["t1", "t2", "t3", "t5", "t9"],
 
-  // 元数据页状态
+  // Metadata page state
   metaFilter: "",
   metaSort: null, // { key, asc } | null
   metaSelected: new Set(["t1"]),
@@ -44,10 +44,10 @@ export const state = {
   metaColSelectorOpen: false,
   metaToast: null,
 
-  // 全屏播放状态（与 src/lib.rs / ui-now-playing 保持一致）
+  // Full-screen Now Playing state
   fullOpen: false,
   fullClosing: false,
-  swapDir: 0, // -1 上一首 | 1 下一首 | 0 无切歌动画
+  swapDir: 0, // -1 previous | 1 next | 0 no track-change animation
   swapSeq: 0,
   lyricsOffsetMs: 0,
 };

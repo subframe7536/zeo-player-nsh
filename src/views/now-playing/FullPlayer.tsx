@@ -1,6 +1,6 @@
-// 全屏播放（原 ui-now-playing）：模糊封面铺底、整体压暗；左半区居中一列——封面、曲名
-// 与「更多」、艺术家 / 专辑、标签、细波形进度与音频信息、线框控制按钮、音量；右半区
-// 居中的歌词（`LyricsScroller`，Rust）。没有歌词时不显示歌词区，左列在整页居中。
+// Full-screen player (formerly ui-now-playing): blurred cover backdrop with dark overlay; centered left column
+// (cover, title + "More", artist/album, tags, thin waveform seekbar & audio info, outline controls, volume);
+// centered lyrics on the right (`LyricsScroller`, Rust). Hides lyrics area when none exist and centers the left column.
 import {
   Clipboard,
   computed,
@@ -18,6 +18,7 @@ import {
   windowSize,
 } from "nsh";
 import { t } from "nsh/i18n";
+import { revealLabel } from "../../store/i18n";
 import { Menu, Popover } from "nsh/base";
 import { Library, LyricsScroller, Player, Shell, WaveBars } from "zeo-native";
 import { ALL_ACTIONS, inFullPlayer, isHold } from "../../keybinds";
@@ -64,26 +65,26 @@ import {
 } from "../../store";
 import { AddToSubmenu, Item, popupStyle, Separator } from "../base/TrackMenu";
 
-/** 打开：淡入并从下方滑入，先快后慢。 */
+/** Open: fade in and slide up from below, fast-out. */
 const IN_MS = 380;
 const IN_EASE = Easing.bezier(0.22, 1.0, 0.36, 1.0);
-/** 收起：淡出并向下滑出，先慢后快，比打开短。 */
+/** Close: fade out and slide down, fast-in, shorter than open. */
 const OUT_MS = 240;
 const OUT_EASE = Easing.bezier(0.4, 0.0, 1.0, 1.0);
-/** 开合时滑动的距离（点）。 */
+/** Slide distance (pt) on open/close. */
 const SHEET_SLIDE = 56;
-/** 切歌滑入距离。 */
+/** Slide distance on track change. */
 const SLIDE = 36;
-/** 左列宽度（= 封面边长）的上限。 */
+/** Max width of the left column (= cover side length). */
 const COLUMN = 326;
-/** 歌词区上下的留白。 */
+/** Vertical padding for the lyrics area. */
 const LYRICS_BOTTOM = 32;
-/** 偏移栏占位宽度。 */
+/** Offset rail width. */
 const RAIL_W = 48;
-/** 数值格宽度。 */
+/** Offset value trigger width. */
 const TRIGGER_W = 34;
 
-/** 是否显示歌词区：没在播放或这首没有歌词时不显示。歌词载入前保持上一首的结果。 */
+/** Whether to show the lyrics area: hidden when nothing is playing or track has no lyrics; keeps previous state while loading. */
 function useLyricsShown() {
   const decide = (): boolean | null => {
     if (playback().path == null) return false;
@@ -98,7 +99,7 @@ function useLyricsShown() {
   return shown;
 }
 
-/** 全屏播放的宿主：按 `fullScreen` 淡入 / 淡出；淡入结束才算盖住窗口。 */
+/** Full-screen player host: fades in/out with `fullScreen`; marks window covered once fade-in completes. */
 export function FullPlayerHost() {
   const open = signal(false);
   let closing = false;
@@ -146,8 +147,8 @@ export function FullPlayerHost() {
 
 type Animated = ReturnType<typeof createAnimatedValue>;
 
-/** 切歌过渡：内容淡入并从切歌方向滑入，背景的模糊封面慢一些交叉淡入；等新封面就绪
- * 再换背景（新图在上层淡入，旧图留在下层垫底）。 */
+/** Track switch transition: content fades and slides in from switch direction; blurred backdrop cross-fades
+ * more slowly once the new cover is ready (new image fades in on top while old image stays underneath). */
 function useSwap() {
   const content = createAnimatedValue(1);
   const shift = createAnimatedValue(0);
@@ -194,7 +195,7 @@ function useSwap() {
     untracked(() => {
       const before = previous;
       previous = now;
-      // 打开全屏时不动画；只在曲目真的换了时动画。
+      // Skip animation when opening full-screen; animate only when the track actually changes.
       if (before == null || before[0] === now[0] || now[0] == null || reduceMotion()) return;
       const dir = now[1] < before[1] ? -1 : 1;
       const ease = Easing.bezier(0.22, 1.0, 0.36, 1.0);
@@ -209,9 +210,9 @@ function useSwap() {
   return { content, shift, lyricsShift, backdrop, underAlpha, top, under };
 }
 
-/** 全屏播放页（`fade` 为 0→1 的开合进度，同时驱动透明度与上下滑动）。 */
+/** Full-screen player page (`fade` 0->1 drives both opacity and vertical slide). */
 function FullPlayer(props: { fade: Animated; onClose: () => void }) {
-  // 键位可自定义（「全屏播放中」组）：换绑时全撤重绑；`full_close` 收起，其余走 `runKeybind`。
+  // Customizable keybinds ("In Full-Screen Player" group): rebind all on change; `full_close` closes, others run `runKeybind`.
   effect(() => {
     if (keysSuspended()) return;
     const map = keybinds();
@@ -230,14 +231,14 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
           ),
         );
       } catch {
-        // 平台保留键：绑不上就不绑。
+        // Platform-reserved key: skip if it cannot be bound.
       }
     }
     return () => offs.forEach((off) => off());
   });
   const swap = useSwap();
   const lyricsShown = useLyricsShown();
-  // 背景模糊：macOS 烘在图片上（容器滤镜不画），Windows 挂在容器上。
+  // Backdrop blur: baked into the image on macOS (container filter doesn't render), applied on container on Windows.
   const win = platform.os === "windows";
   const layer = (src: () => string | null, alpha: Animated) => (
     <View
@@ -291,7 +292,7 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
         </If>
       </View>
       <View desktop={{ windowDrag: true }} style={{ position: "absolute", top: 0, left: 0, right: 0, height: topInset() }} />
-      {/* 收起按钮在标题栏这一行里垂直居中、靠右（Windows 上紧挨窗口按钮左边）。 */}
+      {/* Collapse button centered vertically in the title bar row on the right (just left of caption buttons on Windows). */}
       <View desktop={{ windowDrag: false }} style={{ position: "absolute", top: (topInset() - 32) / 2, right: controlsRight() + 8 }}>
         <OnDarkButton side={32} accessibilityLabel={t("nowPlaying.collapse")} tip={t("nowPlaying.collapse")} onPress={props.onClose}>
           <Icon name="chevronDown" size={18} color={whiteA(0.7)} />
@@ -301,13 +302,13 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
   );
 }
 
-/** 左列宽度跟着窗口走：有歌词时左右分半，窗口矮封面也跟着缩。 */
+/** Left column width scales with window: half width when lyrics are shown, shrinks cover on short windows. */
 function columnSize(lyricsShown: () => boolean): number {
   const share = lyricsShown() ? windowSize().width / 2 : windowSize().width;
   return Math.min(Math.max(Math.min(share - 72, windowSize().height - 380), 140), COLUMN);
 }
 
-/** 进度条下方的小字：24-bit / 96kHz / 2304kbps / Stereo。 */
+/** Audio info line below the seekbar: 24-bit / 96kHz / 2304kbps / Stereo. */
 function audioLine(): string {
   const m = currentMeta();
   if (!m) return "";
@@ -324,7 +325,7 @@ function audioLine(): string {
   return parts.join(" / ");
 }
 
-/** 流派按设置里的分隔符拆开、去空去重（同标签页）。 */
+/** Split genres by configured separators, trim empties and deduplicate (matches Tags page). */
 function splitGenres(raw: string[], separators: string[]): string[] {
   const out: string[] = [];
   for (const value of raw) {
@@ -335,7 +336,7 @@ function splitGenres(raw: string[], separators: string[]): string[] {
   return out;
 }
 
-/** 标签行：品质、年份、流派（按设置的分隔符拆开，最多 3 个）、编码。 */
+/** Tag row: quality, year, genres (split by configured separators, up to 3), codec. */
 function tagList(): [string, boolean][] {
   const m = currentMeta();
   if (!m) return [];
@@ -359,7 +360,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
     playback().loopMode === "single" ? "repeatOne" : playback().loopMode === "random" ? "shuffle" : "repeat";
   return (
     <View style={{ width: size(), flexShrink: 0 }}>
-      {/* 换曲时封面与曲目信息一起淡入、从切歌方向滑入；进度与控制不动。 */}
+      {/* On track switch, cover and info fade in and slide from switch direction; progress and controls stay still. */}
       <View style={{ opacity: props.swap.content, transform: [{ translateX: props.swap.shift }] }}>
         <View
           class="shadow-xl"
@@ -397,7 +398,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
             <Text style={{ flex: 1, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: whiteA(0.7) }}>{playback().album}</Text>
           </View>
         </View>
-        {/* 标签只占一行（多了裁掉），没有标签时也留出这一行：进度条位置不跳动。 */}
+        {/* Single-row tags (clip overflow); keep row height when empty so seekbar position doesn't jump. */}
         <View style={{ marginTop: 14, height: 20, overflow: "hidden" }}>
           <View style={{ flexDirection: "row", gap: 8 }}>
             {tagList().map(([label, strong]) => (
@@ -422,7 +423,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
         <WaveformSeek />
       </View>
       <View style={{ paddingTop: 20 }}>
-        {/* 两侧是循环模式与喜欢（最小），中间是上一首 / 播放 / 下一首，播放键最大。 */}
+        {/* Loop mode and Like on the outer ends (smallest), Prev/Play/Next in the center with Play largest. */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18 }}>
           <OnDarkButton side={36} accessibilityLabel={t("player.loopMode")} tip={t("player.loopTip")} onPress={cycleLoopMode}>
             <Icon name={modeIcon()} size={16} color={whiteA(0.85)} />
@@ -449,8 +450,8 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
   );
 }
 
-/** 进度区：开着「波形进度条」时是波形（Rust `WaveBars`），关掉时是普通细轨；下方已播
- * 时间、音频信息、总时长。 */
+/** Seek area: waveform (`WaveBars`, Rust) when "Waveform progress" is on, thin track otherwise;
+ * below are elapsed time, audio info, and total duration. */
 function WaveformSeek() {
   const duration = () => playback().duration;
   const small = { fontSize: 12, lineHeight: 12, color: whiteA(0.75) } as const;
@@ -500,7 +501,7 @@ function WaveformSeek() {
   );
 }
 
-/** 音量行：静音钮 + 滑条 + 百分比（拖动中图标与百分比跟手，抬起再提交）。 */
+/** Volume row: mute button + slider + percentage (icon and percentage track drag live; commit on release). */
 function VolumeRow() {
   const live = signal<number | null>(null);
   const shown = () => live() ?? volume();
@@ -533,7 +534,7 @@ function VolumeRow() {
   );
 }
 
-/** 「⋯」：添加到歌单、编辑元数据、在访达中显示、拷贝文件路径。 */
+/** "...": add to playlist, edit metadata, reveal in file manager, copy file path. */
 function MoreMenu() {
   const path = () => untracked(currentPath);
   return (
@@ -564,7 +565,7 @@ function MoreMenu() {
         }}
       />
       <Item
-        label={Shell.revealLabel()}
+        label={revealLabel()}
         glyph="reveal"
         onSelect={() => {
           const p = path();
@@ -584,8 +585,8 @@ function MoreMenu() {
   );
 }
 
-/** 歌词列：有歌词时滚动区（Rust），载入中一行提示；有时间轴的歌词在右边缘放偏移栏
- * （悬停歌词区才浮现）。 */
+/** Lyrics column: scrollable area (Rust) when lyrics exist, loading/empty hint otherwise;
+ * timed lyrics show an offset rail on the right edge (revealed on hover). */
 function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
   const has = () => (currentLyrics()?.lines ?? 0) > 0;
   const timed = () => currentLyrics()?.timed === true;
@@ -620,6 +621,8 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
                 timestamps={config().lyrics_timestamps}
                 blur={config().lyrics_blur}
                 reveal={reveal()}
+                jumpToLabel={t("nowPlaying.jumpTo", { time: "{time}" })}
+                noTimestampsLabel={t("nowPlaying.noTimestamps")}
                 style={{ flex: 1, width: "100%" }}
               />
             )}
@@ -633,13 +636,13 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
   );
 }
 
-/** `+0.5s` / `−0.5s`（一位小数、带符号；负号用 `−`）。 */
+/** `+0.5s` / `−0.5s` (1 decimal place, signed; uses `−` for minus). */
 function fmtOffset(ms: number): string {
   return `${ms < 0 ? "−" : "+"}${(Math.abs(ms) / 1000).toFixed(1)}s`;
 }
 
-/** 右边缘的偏移栏：竖排 [+] 数值 [−]，数值悬停变铅笔、点开竖向滑条弹层；± 按 0.5 秒
- * 步进，全局偏移非零时弹层多两行小字。平时隐藏，悬停歌词区或弹层打开时浮现。 */
+/** Right-edge offset rail: vertical [+] value [−]; hovering value turns it into a pencil, clicking opens a vertical
+ * slider popover; ± steps by 0.5s, and shows global offset below when non-zero. Hidden until lyrics or popover active. */
 function OffsetRail() {
   const open = signal(false);
   const hovered = signal(false);

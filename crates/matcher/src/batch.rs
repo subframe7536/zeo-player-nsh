@@ -1,5 +1,6 @@
-//! 批量自动匹配调度器：支持多源瀑布回退 / 智能聚合并发查询、工作线程限流、
-//! 礼貌请求间隔、实时进度回报与取消令牌。
+//! Batch auto-match scheduler: supports multi-source waterfall fallback / smart
+//! concurrent aggregation, worker throttling, polite request delays, real-time
+//! progress reporting, and cancellation tokens.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,8 +14,9 @@ use crate::model::{
 };
 use crate::rank::{build_query, passes_batch_threshold};
 
-/// 批量匹配入口：最多使用 `config.concurrency`（钳到 1..=4）个工作线程处理 `tracks`。
-/// 每完成一首曲目立即触发 `on_progress`；若 `cancel` 置为 true，工作线程会尽快退出。
+/// Batch match entry point: processes `tracks` with up to `config.concurrency`
+/// (clamped to 1..=4) worker threads. Calls `on_progress` after each track;
+/// if `cancel` is set to true, workers exit promptly.
 pub fn run_batch_match<F>(
     service: Arc<MatcherService>,
     tracks: Vec<BatchTrackInput>,
@@ -38,7 +40,8 @@ where
             .collect(),
     );
     let max_workers = config.concurrency.clamp(1, 4);
-    // 智能聚合模式每首歌会并发请求所有源：按总并发预算收敛外层工作线程数，避免嵌套放大。
+    // Smart aggregate mode queries all sources per track: scale down outer workers
+    // to stay within the total concurrency budget and avoid nested amplification.
     let workers = if config.smart_aggregate && sources.len() > 1 {
         (max_workers / sources.len()).max(1).min(total)
     } else {
@@ -103,7 +106,7 @@ where
                     on_progress(progress);
 
                     if config.min_delay_ms > 0 && !cancel.load(Ordering::Relaxed) {
-                        // 轻量确定性抖动 + 分段睡眠以快速响应取消信号。
+                        // Lightweight deterministic jitter + chunked sleep for fast cancel response.
                         let jitter = ((idx + worker_id * 7) % 5) as u64 * 30;
                         let mut rem = config.min_delay_ms + jitter;
                         while rem > 0 && !cancel.load(Ordering::Relaxed) {
@@ -141,7 +144,7 @@ fn match_one(
             status: BatchMatchStatus::NotFound,
             candidates: Vec::new(),
             selected: None,
-            error: Some("缺少可用搜索词".to_owned()),
+            error: Some("Missing usable search keyword".to_owned()),
         };
     }
 
@@ -151,7 +154,7 @@ fn match_one(
             status: BatchMatchStatus::Failed,
             candidates: Vec::new(),
             selected: None,
-            error: Some("未选择任何数据源".to_owned()),
+            error: Some("No data sources selected".to_owned()),
         };
     }
 
@@ -173,7 +176,7 @@ fn match_one(
         }
     }
 
-    // 瀑布回退：按用户优先级顺序逐源查询，一旦达到阈值即停止。
+    // Waterfall fallback: query sources in user priority order, stopping once threshold is met.
     let mut best_fallback: Vec<RankedCandidate> = Vec::new();
     let mut any_ok = false;
     let mut last_err: Option<String> = None;

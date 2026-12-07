@@ -1,8 +1,8 @@
-// 单选：nsh/base 的 `RadioGroup` / `Radio`（键盘激活、单选角色与选中
-// 状态）加上 shadcn/ui RadioGroup 的外观：16 pt 圆形指示器（`border-input
-// shadow-xs`，选中时主色描边 + 8 pt 主色圆点）、与标签间距 12 pt、标签
-// `text-sm font-medium`。选项卡片版本同 shadcn 的 choice card（`rounded-lg
-// border p-3`，选中时 `border-primary bg-primary/5`）。
+// Radio: nsh/base `RadioGroup` / `Radio` (keyboard activation, radio role, checked
+// state) styled like shadcn/ui RadioGroup: 16 pt circular indicator (`border-input
+// shadow-xs`, primary border + 8 pt primary dot when checked), 12 pt gap to label,
+// `text-sm font-medium` label. Choice-card variant matches shadcn (`rounded-lg
+// border p-3`, `border-primary bg-primary/5` when checked).
 import { split, Text, token, View } from "nsh";
 import {
   Radio as BaseRadio,
@@ -12,10 +12,10 @@ import {
 } from "nsh/base";
 import { alpha, fg, hover, mutedFg, primary } from "../theme";
 
-/** shadcn 的 `rounded-lg`（`--radius` 0.625rem）。 */
+/** shadcn `rounded-lg` (`--radius` 0.625rem). */
 const RADIUS_LG = 10;
 
-/** 选项组（横排、可换行）。 */
+/** Radio group (horizontal row, wraps). */
 export function RadioGroupRow(props: RadioGroupProps) {
   const [own, rest] = split(props, ["style"] as const);
   return (
@@ -26,7 +26,7 @@ export function RadioGroupRow(props: RadioGroupProps) {
   );
 }
 
-/** 选项组（卡片横排，可换行）。 */
+/** Radio group (horizontal cards, wraps). */
 export function RadioGroupCards(props: RadioGroupProps) {
   const [own, rest] = split(props, ["style", "children"] as const);
   return (
@@ -36,7 +36,7 @@ export function RadioGroupCards(props: RadioGroupProps) {
   );
 }
 
-/** 圆形指示器。 */
+/** Circular radio indicator. */
 function Indicator(props: { on: boolean }) {
   return (
     <View
@@ -61,17 +61,17 @@ function Indicator(props: { on: boolean }) {
 }
 
 export interface RadioItemProps extends Omit<BaseRadioProps, "checked" | "onChange" | "children"> {
-  /** 是否选中。 */
+  /** Whether selected. */
   on: boolean;
-  /** 标签，也是无障碍标签。 */
+  /** Label text and accessibility label. */
   label: string;
-  /** 选中它（按下未选中的项或方向键移到它）。 */
+  /** Select this item (press on unselected item or arrow-key focus). */
   pick: () => void;
 }
 
 const BASE_KEYS = ["on", "label", "pick", "class", "style", "disabledStyle"] as const;
 
-/** 一个选项：指示器 + 标签。 */
+/** Radio option: indicator + label. */
 export function RadioItem(props: RadioItemProps) {
   const [own, rest] = split(props, BASE_KEYS);
   return (
@@ -91,11 +91,11 @@ export function RadioItem(props: RadioItemProps) {
 }
 
 export interface RadioCardProps extends RadioItemProps {
-  /** 说明（空串不显示）。 */
+  /** Description (hidden when empty). */
   hint: string;
 }
 
-/** 选项卡片：指示器在左上，右侧标题 + 说明。 */
+/** Choice card: indicator top-left, title + description on the right. */
 export function RadioCard(props: RadioCardProps) {
   const [own, rest] = split(props, [...BASE_KEYS, "hint", "checkedStyle", "hoverStyle"] as const);
   return (

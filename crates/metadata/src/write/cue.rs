@@ -1,6 +1,6 @@
-//! CUE 分轨元数据写回：行级无损原地修改 `.cue` 文本，保留源编码、BOM、
-//! 换行风格（LF / CRLF）、缩进以及所有未修改的指令（`INDEX`、`PREGAP`、
-//! `POSTGAP`、`FLAGS`、`CATALOG`、`ISRC`、自定义 `REM` 等）。
+//! CUE split track metadata write-back: lossless line-level in-place editing of `.cue` text,
+//! preserving source encoding, BOM, line endings (LF / CRLF), indentation, and all untouched
+//! directives (`INDEX`, `PREGAP`, `POSTGAP`, `FLAGS`, `CATALOG`, `ISRC`, custom `REM`, etc.).
 
 use std::fs;
 use std::path::Path;
@@ -13,11 +13,11 @@ use super::{
     CoverEdit, Edit, TagEdits, TagField, ensure_writable, temp_path, validate, write_cover_sidecar,
 };
 
-/// 写入单条或多条属于同一 `.cue` 的改动（单曲或批量共用）：
-/// - 仅一次读盘 + 一次原子写回（`.<文件名>.zeo-tmp` → `rename`），保留原文件权限、
-///   编码、BOM 与换行符；
-/// - 拒绝不支持的字段、内嵌封面与 `.lrc` 侧车歌词；
-/// - 侧车图片（`cover_file`）写到 `<cue 主干名>.<ext>`。
+/// Write one or more edits belonging to the same `.cue` (shared by single-track and batch edits):
+/// - single disk read + single atomic write-back (`.<filename>.zeo-tmp` -> `rename`), preserving
+///   original permissions, encoding, BOM, and line endings;
+/// - rejects unsupported fields, embedded covers, and `.lrc` sidecar lyrics;
+/// - sidecar image (`cover_file`) is written to `<cue stem>.<ext>`.
 pub fn write_cue_batch(cue_path: &Path, items: &[(u32, &TagEdits)]) -> Result<(), String> {
     if items.is_empty() {
         return Ok(());
@@ -27,17 +27,20 @@ pub fn write_cue_batch(cue_path: &Path, items: &[(u32, &TagEdits)]) -> Result<()
     for (_, edits) in items {
         validate(edits)?;
         if edits.cover.is_some() {
-            return Err("CUE 分轨曲目不支持内嵌封面".to_owned());
+            return Err("CUE split tracks do not support embedded covers".to_owned());
         }
         if edits.lrc.is_some() {
-            return Err("CUE 分轨曲目不支持编辑歌词".to_owned());
+            return Err("CUE split tracks do not support editing lyrics".to_owned());
         }
         for (field, edit) in &edits.fields {
             if *edit == Edit::Keep {
                 continue;
             }
             if field_scope(*field) == CueFieldScope::ReadOnly {
-                return Err(format!("CUE 分轨曲目不支持修改「{}」", field.label()));
+                return Err(format!(
+                    "CUE split tracks do not support editing '{}'",
+                    field.label()
+                ));
             }
             has_field_changes = true;
         }
@@ -46,28 +49,28 @@ pub fn write_cue_batch(cue_path: &Path, items: &[(u32, &TagEdits)]) -> Result<()
         }
     }
 
-    let target =
-        fs::canonicalize(cue_path).map_err(|e| format!("无法访问 {}: {e}", cue_path.display()))?;
+    let target = fs::canonicalize(cue_path)
+        .map_err(|e| format!("Cannot access {}: {e}", cue_path.display()))?;
 
     if has_field_changes {
         ensure_writable(&target)?;
         let raw_bytes = fs::read(&target)
-            .map_err(|e| format!("读取 CUE 文件失败 {}: {e}", target.display()))?;
+            .map_err(|e| format!("Failed to read CUE file {}: {e}", target.display()))?;
         let (text, encoding) = decode_text_file_with_encoding(&raw_bytes);
         let updated = apply_cue_text(&text, items)?;
         let out_bytes = encode_text_file(&updated, encoding);
         let permissions = fs::metadata(&target)
-            .map_err(|e| format!("读取 CUE 文件属性失败: {e}"))?
+            .map_err(|e| format!("Failed to read CUE file attributes: {e}"))?
             .permissions();
         let tmp = temp_path(&target)?;
         let result = fs::write(&tmp, &out_bytes)
-            .map_err(|e| format!("写入临时 CUE 文件失败: {e}"))
+            .map_err(|e| format!("Failed to write temp CUE file: {e}"))
             .and_then(|()| {
                 fs::set_permissions(&tmp, permissions)
-                    .map_err(|e| format!("恢复 CUE 文件权限失败: {e}"))
+                    .map_err(|e| format!("Failed to restore CUE file permissions: {e}"))
             })
             .and_then(|()| {
-                fs::rename(&tmp, &target).map_err(|e| format!("替换 CUE 文件失败: {e}"))
+                fs::rename(&tmp, &target).map_err(|e| format!("Failed to replace CUE file: {e}"))
             });
         if result.is_err() {
             let _ = fs::remove_file(&tmp);
@@ -83,7 +86,7 @@ pub fn write_cue_batch(cue_path: &Path, items: &[(u32, &TagEdits)]) -> Result<()
     Ok(())
 }
 
-/// 在纯文本层面原地应用改动（方便单元测试直接验证）。
+/// Apply edits in-place at the plain-text level (convenient for direct unit testing).
 pub(crate) fn apply_cue_text(text: &str, items: &[(u32, &TagEdits)]) -> Result<String, String> {
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let trailing_newline = text.ends_with('\n');
@@ -114,7 +117,10 @@ pub(crate) fn apply_cue_text(text: &str, items: &[(u32, &TagEdits)]) -> Result<S
                     apply_track_field(&mut lines, track_no, *field, formatted.as_deref())?;
                 }
                 CueFieldScope::ReadOnly => {
-                    return Err(format!("CUE 分轨曲目不支持修改「{}」", field.label()));
+                    return Err(format!(
+                        "CUE split tracks do not support editing '{}'",
+                        field.label()
+                    ));
                 }
             }
         }
@@ -127,7 +133,8 @@ pub(crate) fn apply_cue_text(text: &str, items: &[(u32, &TagEdits)]) -> Result<S
     Ok(out)
 }
 
-/// 清洗单行 CUE 文本值：去掉换行，双引号转为单引号避免破坏 CUE 词法边界。
+/// Sanitize single-line CUE text value: strip newlines and turn double quotes into single quotes
+/// to avoid breaking CUE token boundaries.
 fn sanitize_text(raw: &str) -> String {
     raw.replace(['\r', '\n'], " ")
         .replace('"', "'")
@@ -135,7 +142,7 @@ fn sanitize_text(raw: &str) -> String {
         .to_owned()
 }
 
-/// 格式化字段值；空白串视为 `None`（即删除该行）。
+/// Format field value; whitespace-only is treated as `None` (delete that line).
 fn format_value(field: TagField, raw: &str) -> Result<Option<String>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -157,15 +164,22 @@ fn format_value(field: TagField, raw: &str) -> Result<Option<String>, String> {
         }
         TagField::Year | TagField::Disc | TagField::DiscTotal => trimmed.to_owned(),
         TagField::TrackGain | TagField::AlbumGain => {
-            let g = parse_gain(trimmed)
-                .ok_or_else(|| format!("{}必须是 -60 到 60 之间的数（dB）", field.label()))?;
+            let g = parse_gain(trimmed).ok_or_else(|| {
+                format!("{} must be a number between -60 and 60 (dB)", field.label())
+            })?;
             format!("{g:+.2} dB")
         }
         TagField::TrackPeak | TagField::AlbumPeak => {
-            let p = parse_peak(trimmed).ok_or_else(|| format!("{}必须是正数", field.label()))?;
+            let p = parse_peak(trimmed)
+                .ok_or_else(|| format!("{} must be a positive number", field.label()))?;
             format!("{p:.6}")
         }
-        _ => return Err(format!("CUE 分轨曲目不支持修改「{}」", field.label())),
+        _ => {
+            return Err(format!(
+                "CUE split tracks do not support editing '{}'",
+                field.label()
+            ));
+        }
     };
     Ok(Some(val))
 }
@@ -264,7 +278,7 @@ fn apply_header_field(lines: &mut Vec<String>, field: TagField, value: Option<&s
                     lines.remove(i);
                 }
             } else {
-                // REM 插在已有 REM 行之后；非 REM 插在第一个 FILE 之前。
+                // Insert REM after existing REM lines; insert non-REM before the first FILE.
                 let insert_at = if key == "REM" {
                     (0..end)
                         .rfind(|&i| line_key(&lines[i]).0 == "REM")
@@ -316,7 +330,7 @@ fn apply_track_field(
         return Ok(());
     };
     let Some((start, end)) = find_track_range(lines, track_no) else {
-        return Err(format!("CUE 中找不到音轨 {track_no:02}"));
+        return Err(format!("Track {track_no:02} not found in CUE"));
     };
     let body_start = start + 1;
     let matches: Vec<usize> = (body_start..end)
@@ -336,7 +350,7 @@ fn apply_track_field(
                     lines.remove(i);
                 }
             } else {
-                // 优先插在第一个 INDEX 行之前，保持常规 CUE 布局。
+                // Prefer inserting before the first INDEX line to match standard CUE layout.
                 let insert_at = (body_start..end)
                     .find(|&i| line_key(&lines[i]).0 == "INDEX")
                     .unwrap_or(end);
@@ -399,19 +413,19 @@ mod tests {
             ..Default::default()
         };
         let out = apply_cue_text(SAMPLE, &[(1, &e1), (2, &e2)]).unwrap();
-        // 保持 CRLF 与末尾换行。
+        // Preserve CRLF and trailing newline.
         assert!(out.contains("\r\n"));
         assert!(out.ends_with("\r\n"));
-        // 保留未识别的指令。
+        // Preserve unrecognized directives.
         assert!(out.contains("REM DISCID 12345678\r\n"));
         assert!(out.contains("CATALOG 0000000000000\r\n"));
         assert!(out.contains("    FLAGS PRE\r\n"));
         assert!(out.contains("    ISRC USRC17607839\r\n"));
         assert!(out.contains("    INDEX 00 03:10:00\r\n"));
         assert!(out.contains("    INDEX 01 03:12:37\r\n"));
-        // 删除的字段不再出现。
+        // Deleted fields no longer appear.
         assert!(!out.contains("REM GENRE"));
-        // 用 parser 读回验证。
+        // Verify by reading back with parser.
         let sheet = crate::cue::parse(&out, Path::new("/m"));
         assert_eq!(sheet.title, "Greatest Hits");
         assert_eq!(sheet.date, "2005");
@@ -435,7 +449,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
 
-        // 1. GB18030 编码保存后保持 GB18030
+        // 1. GB18030 encoding stays GB18030 after saving
         let gbk_cue = dir.join("gbk.cue");
         let src = "TITLE \"旧专辑\"\r\nFILE \"a.flac\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"旧曲名\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"第二首\"\r\n    INDEX 01 01:00:00\r\n";
         let gbk_bytes = encode_text_file(src, TextEncoding::Gb18030);
@@ -454,7 +468,7 @@ mod tests {
         assert!(decoded.contains("TITLE \"新专辑\""));
         assert!(decoded.contains("TITLE \"新曲名\""));
 
-        // 2. UTF-8 with BOM 保持 BOM
+        // 2. UTF-8 with BOM preserves BOM
         let bom_cue = dir.join("bom.cue");
         let bom_bytes = encode_text_file(src, TextEncoding::Utf8Bom);
         fs::write(&bom_cue, &bom_bytes).unwrap();

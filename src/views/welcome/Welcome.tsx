@@ -1,9 +1,8 @@
-// 首次启动的欢迎页（原 ui-view-welcome）：盖住整个窗口的分步引导——欢迎 / 添加音乐
-// 文件夹 / 主题色 / 功能一览。结束（走完、右上角「跳过」、Esc）一律记下已看过。
+// First-launch welcome page (formerly ui-view-welcome): full-window step-by-step onboarding —
+// welcome / add music folders / accent color / feature overview. Completing, clicking "Skip", or Esc marks it done.
 //
-// 外壳照全屏播放页的做法：绝对定位整窗视图（不是 Dialog 的原生层），顶部一条
-// `topInset()` 高的拖动区，「跳过」让开 `controlsRight()`。步骤号是本页的本地信号，
-// 每次打开从头开始。
+// Shell matches FullPlayer: absolute full-window View (not a native Dialog layer), with a `topInset()`-tall
+// drag bar at the top and "Skip" clearing `controlsRight()`. Step index is page-local, always starting from 0.
 import { computed, createAnimatedValue, Image, keymap, reduceMotion, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
 import { Folders, Library, Shell } from "zeo-native";
@@ -23,29 +22,30 @@ import {
   primary,
   topInset,
 } from "../../ui/theme";
-import { config, finishWelcome, keyLabelOf, scan } from "../../store";
+import { config, finishWelcome, keyLabelOf, pickMusicFolders, scan } from "../../store";
+import { formatDropNote } from "../../store/folders";
 import { AccentSection } from "../settings/Appearance";
 
-/** 步数：欢迎、添加音乐文件夹、主题色、功能一览。 */
+/** Total steps: welcome, add music folders, accent color, feature overview. */
 const STEPS = 4;
-/** 内容列的最大宽度。 */
+/** Max width of the content column. */
 const COLUMN_W = 640;
-/** 底部导航条的高度。 */
+/** Bottom navigation bar height. */
 const FOOTER_H = 88;
-/** 导航条两侧占位的宽度。 */
+/** Width of each side slot in the navigation bar. */
 const SLOT_W = 150;
-/** 淡入 / 淡出时长（毫秒）。 */
+/** Fade-in / fade-out duration (ms). */
 const IN_MS = 240;
 const OUT_MS = 180;
-/** 第 1 步的标题字号。 */
+/** Step 1 hero title font size. */
 const HERO_TITLE = 32;
-/** 功能卡片的最小宽度。 */
+/** Minimum width of feature cards. */
 const CARD_MIN_W = 180;
 
 const LOGO = Shell.logoUri(104);
 const lastSeg = (p: string) => p.split(/[\\/]/).filter((x) => x !== "").pop() ?? p;
 
-/** 每步的页头：大标题 + 一句说明。 */
+/** Step header: large title + short description. */
 function StepHeader(props: { title: string; desc: string }) {
   return (
     <View style={{ gap: 10 }}>
@@ -69,14 +69,14 @@ function WelcomeStep() {
   );
 }
 
-/** 第 2 步：音乐文件夹。列表、移除、选择器与拖放同「设置 › 曲库」；`message` /
- * `picking` 由页面层持有（来回切步骤不丢）。 */
+/** Step 2: Music folders. List, remove, picker, and drag-and-drop match Settings > Library;
+ * `message` and `picking` are owned by the page so switching steps preserves them. */
 function FoldersStep(props: { message: { (): string; set: (v: string) => void }; picking: { (): boolean; set: (v: boolean) => void } }) {
   const dragging = signal(false);
   const pick = () => {
     if (untracked(props.picking)) return;
     props.picking.set(true);
-    void Library.pickFolders().then((r) => {
+    void pickMusicFolders().then((r) => {
       if (r != null) props.message.set(r);
       props.picking.set(false);
     });
@@ -91,14 +91,14 @@ function FoldersStep(props: { message: { (): string; set: (v: string) => void };
         dragging.set(false);
         const r = Folders.addDropped(e.uris);
         if (r.added) scan();
-        props.message.set(r.notes.join("\n"));
+        props.message.set(r.notes.map(formatDropNote).join("\n"));
       }}
     >
       <StepHeader
         title={t("welcome.foldersTitle")}
         desc={t("welcome.foldersDesc")}
       />
-      {/* 拖放目标的描边：平时透明，文件拖入时亮主题色。 */}
+      {/* Drop target border: transparent normally, highlights in accent color on file drag-over. */}
       <View
         class="transition-colors duration-300"
         style={{ borderRadius: 12, borderWidth: 1, borderColor: dragging() ? primary() : "transparent" }}
@@ -193,7 +193,7 @@ function AccentStep() {
   );
 }
 
-/** 一张功能卡片：图标块在上，标题与说明在下。 */
+/** Single feature card: icon tile on top, title and description below. */
 function Card(props: { glyph: IconName; title: string; desc: string }) {
   return (
     <View
@@ -250,7 +250,7 @@ function FeaturesStep() {
   );
 }
 
-/** 欢迎页（Esc / 右上角「跳过」都算跳过）。 */
+/** Welcome page (Esc or top-right "Skip" both dismiss). */
 export function WelcomePage() {
   const step = signal(0);
   const message = signal("");
@@ -268,7 +268,7 @@ export function WelcomePage() {
     }
     void fade.timing(0, { duration: OUT_MS, easing: "easeIn" }).then(() => finishWelcome());
   };
-  // 本页是最新绑定，盖过其它 Esc；窗口内其余快捷键在欢迎页打开期间停用。
+  // This page's binding takes precedence over other Esc handlers; other window shortcuts are disabled while welcome is open.
   keymap.bind("escape", leave);
   const label = () => {
     const n = step();
@@ -292,7 +292,7 @@ export function WelcomePage() {
       }}
     >
       <View style={{ height: topInset(), flexShrink: 0 }} />
-      {/* 内容列：窗口够高时垂直居中，不够高时整列滚动。 */}
+      {/* Content column: vertically centered when window is tall enough, otherwise scrolls as a whole. */}
       <Scroll style={{ flex: 1 }}>
         <View
           style={{
@@ -363,7 +363,7 @@ export function WelcomePage() {
           </View>
         </View>
       </View>
-      {/* 顶部一条拖动区（与标题栏同高）；「跳过」在这一行里垂直居中、靠右。 */}
+      {/* Top drag bar (same height as title bar); "Skip" sits vertically centered on the right. */}
       <View desktop={{ windowDrag: true }} style={{ position: "absolute", top: 0, left: 0, right: 0, height: topInset() }} />
       <View
         desktop={{ windowDrag: false }}

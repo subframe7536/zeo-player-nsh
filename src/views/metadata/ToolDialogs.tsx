@@ -1,6 +1,7 @@
-// 工具栏的批量工具弹窗（原 ui-view-metadata 的 panel/tools.rs、batch_rename.rs、
-// history.rs、convert.rs）：乱码修复、重命名模板、标签历史、转换格式。作用目标按打开时
-// 的所选快照算（显示序 ∩ 所选）。
+// Toolbar batch tool dialogs (formerly panel/tools.rs, batch_rename.rs, history.rs,
+// and convert.rs in ui-view-metadata): encoding fix, rename template, tag history, and
+// format conversion. Targets are computed from the selection snapshot when opened
+// (display order ∩ selected).
 import { computed, effect, Scroll, signal, Text, untracked, View } from "nsh";
 import { t } from "nsh/i18n";
 import { MetaTools, Tags, type HistoryBatch, type PreviewLine } from "zeo-native";
@@ -11,17 +12,18 @@ import { TextInput } from "../../ui/components/TextInput";
 import { Icon } from "../../ui/icons/Icon";
 import { border, destructive, faint, fg, hover, muted, mutedFg } from "../../ui/theme";
 import { convertOpts, metaReload, moveSelected, scan } from "../../store";
-import { CheckWithLabel, CornerClose, PreviewList, SectionTitle, WrapRow } from "./widgets";
+import { CheckWithLabel, CornerClose, formatBatchFailure, formatRenameError, PreviewList, SectionTitle, tagFieldLabel, WrapRow } from "./widgets";
 
-/** 预览取前几首（按当前显示序）。 */
+/** Number of tracks to preview (in current display order). */
 const PREVIEW_N = 3;
 
 const errText = (e: unknown) => String(e instanceof Error ? e.message : e);
 
-// --- 乱码修复 -------------------------------------------------------------------
+// --- Encoding fix ---------------------------------------------------------------
 
-/** 乱码修复弹窗：先预览前几首会修的字段（含文件里的完整歌词 / 注释），「修复 N 首」
- * 后台顺序写回；失败留在状态行，全部成功自动收弹窗。 */
+/** Encoding fix dialog: previews fields to fix for the first few tracks (including full
+ * lyrics / comments from disk), then writes sequentially in the background on "Fix N";
+ * errors stay in the status line, and full success closes the dialog automatically. */
 export function EncodingDialog(props: { paths: string[]; onClose: () => void }) {
   const m = props.paths.length;
   const applying = signal(false);
@@ -34,7 +36,7 @@ export function EncodingDialog(props: { paths: string[]; onClose: () => void }) 
     void MetaTools.encodingApply(props.paths).then((n) => {
       applying.set(false);
       if (n == null) props.onClose();
-      else note.set(n);
+      else note.set(formatBatchFailure(n));
     });
   };
   return (
@@ -58,9 +60,9 @@ export function EncodingDialog(props: { paths: string[]; onClose: () => void }) 
   );
 }
 
-// --- 重命名模板 -------------------------------------------------------------------
+// --- Rename template ------------------------------------------------------------
 
-/** 常用模板预设：点一下整个替换当前模板。 */
+/** Common template presets: clicking replaces the current template. */
 const RENAME_PRESETS = [
   "{track:02d} - {title}",
   "{artist} - {title}",
@@ -69,7 +71,7 @@ const RENAME_PRESETS = [
   "{artist} - {album} - {title}",
 ];
 
-/** 占位符速查：点一下追加到模板末尾。 */
+/** Placeholder quick reference: clicking appends to the end of the template. */
 const PLACEHOLDERS: [string, "title" | "artist" | "album" | "album_artist" | "genre" | "year" | "track_number" | "track_total" | "disc_number" | "discs_total" | "composer" | "conductor" | "lyricist" | "publisher" | "origFilename"][] = [
   ["{title}", "title"],
   ["{artist}", "artist"],
@@ -88,23 +90,38 @@ const PLACEHOLDERS: [string, "title" | "artist" | "album" | "album_artist" | "ge
   ["{filename}", "origFilename"],
 ];
 
-/** 批量重命名弹窗：模板 + 预设 + 占位符速查 + 前几首的改名预览；「重命名 N 首」直接执行
- * （N 只算真要改名的，跳过的在预览下方说明原因）。 */
+/** Batch rename dialog: template + presets + placeholder reference + preview for the first
+ * few tracks; "Rename N" executes directly (N counts only tracks that will actually be
+ * renamed; skipped tracks are explained below the preview). */
 export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
   const m = props.paths.length;
   const tpl = signal("");
   const error = computed(() => MetaTools.templateError(tpl()));
   const applying = signal(false);
   const note = signal<string | null>(null);
-  // 当前模板下的改名计划（后台算：要查目标文件是否已存在）。`null` = 正在算。
+  // Rename plan for the current template (computed in background to check target collisions). `null` = computing.
   const plan = signal<{ count: number; skipped: string | null } | null>(null);
   let generation = 0;
   effect(() => {
-    const t = tpl();
+    const template = tpl();
     const current = ++generation;
     plan.set(null);
-    void MetaTools.renamePlan(t, props.paths).then((r) => {
-      if (generation === current) plan.set(r.error != null ? null : { count: r.count, skipped: r.skipped ?? null });
+    void MetaTools.renamePlan(template, props.paths).then((r) => {
+      if (generation !== current) return;
+      if (r.error != null) {
+        plan.set(null);
+        return;
+      }
+      const skipped =
+        r.skippedTotal > 0
+          ? t("meta.renameDialog.skippedSummary", {
+              total: r.skippedTotal,
+              reasons: r.skippedReasons
+                .map((sr) => t("meta.renameDialog.skippedReasonCount", { reason: formatRenameError(sr.reason), count: sr.count }))
+                .join(t("common.listSep")),
+            })
+          : null;
+      plan.set({ count: r.count, skipped });
     });
   });
   const preview = computed(() => MetaTools.renamePreview(tpl(), props.paths.slice(0, PREVIEW_N), m));
@@ -135,7 +152,7 @@ export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
             onChange={(e) => tpl.set(e.value)}
           />
           <If when={error() != null}>
-            <Text style={{ fontSize: 12, lineHeight: 16, color: destructive() }}>{error() ?? ""}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 16, color: destructive() }}>{error() != null ? formatRenameError(error()!) : ""}</Text>
           </If>
           <PreviewList lines={preview()} />
           <If when={(plan()?.skipped ?? null) != null}>
@@ -202,7 +219,7 @@ export function RenameDialog(props: { paths: string[]; onClose: () => void }) {
   );
 }
 
-// --- 标签历史 -------------------------------------------------------------------
+// --- Tag history ----------------------------------------------------------------
 
 type Scope = "selected" | "all";
 
@@ -210,18 +227,52 @@ function contains(hay: string, q: string): boolean {
   return hay.toLowerCase().includes(q);
 }
 
-/** 按当前范围与搜索词过滤历史批次。 */
+const HISTORY_KIND_KEY: Record<string, string> = {
+  edit_meta: "kindEditMeta",
+  add_genre: "kindAddGenre",
+  remove_genre: "kindRemoveGenre",
+  restore: "kindRestore",
+  batch_edit: "kindBatchEdit",
+  fix_encoding: "kindFixEncoding",
+  auto_match: "kindAutoMatch",
+};
+
+function formatHistorySummary(raw: string): string {
+  if (!raw.startsWith("zeo:v1:")) return raw;
+  const rest = raw.slice("zeo:v1:".length);
+  const c1 = rest.indexOf(":");
+  if (c1 === -1) return raw;
+  const kind = rest.slice(0, c1);
+  const summaryRest = rest.slice(c1 + 1);
+  const kindKey = HISTORY_KIND_KEY[kind];
+  const label = kindKey ? t(`meta.historyDialog.${kindKey}` as Parameters<typeof t>[0]) : kind;
+  if (summaryRest === "") return label;
+  const c2 = summaryRest.lastIndexOf(":");
+  const idsStr = c2 === -1 ? summaryRest : summaryRest.slice(0, c2);
+  const cover = c2 !== -1 && summaryRest.slice(c2 + 1) === "1";
+  const names = idsStr ? idsStr.split(",").filter(Boolean).map(tagFieldLabel) : [];
+  if (names.length > 4) {
+    const total = names.length;
+    names.length = 3;
+    names.push(t("meta.historyDialog.andMore", { count: total }));
+  }
+  if (cover) names.push(t("meta.historyDialog.cover"));
+  const detail = names.join(t("common.enumSep"));
+  return detail === "" ? label : `${label}: ${detail}`;
+}
+
+/** Filter history batches by current scope and search query. */
 function filterBatches(all: HistoryBatch[], scope: Scope, selected: Set<string>, query: string): HistoryBatch[] {
   const q = query.trim().toLowerCase();
   return all.filter((b) => {
     if (scope === "selected" && !b.snapshots.some((s) => selected.has(s.path))) return false;
     if (q === "") return true;
-    if (contains(b.summary, q)) return true;
+    if (contains(formatHistorySummary(b.summary), q)) return true;
     return b.snapshots.some(
       (s) =>
         contains(s.path, q) ||
         (s.coverTouched && contains(t("meta.fields.pictures"), q)) ||
-        s.fields.some((id, i) => contains(Tags.fieldLabel(id), q) || contains(s.values[i] ?? "", q)),
+        s.fields.some((id, i) => contains(tagFieldLabel(id), q) || contains(s.values[i] ?? "", q)),
     );
   });
 }
@@ -233,18 +284,19 @@ function truncate(s: string, max: number): string {
 
 const lastSeg = (p: string) => p.split(/[\\/]/).filter((x) => x !== "").pop() ?? p;
 
-/** 单首快照里改动的字段旧值与封面状态整理成一行。 */
+/** Format old field values and cover state from a single track snapshot into one line. */
 function snapshotLine(s: HistoryBatch["snapshots"][number]): string {
   const parts = s.fields.map((id, i) => {
     const old = s.values[i] ?? "";
-    return t("meta.historyDialog.fieldLine", { field: Tags.fieldLabel(id), value: old === "" ? t("meta.historyDialog.emptyVal") : truncate(old, 32) });
+    return t("meta.historyDialog.fieldLine", { field: tagFieldLabel(id), value: old === "" ? t("meta.historyDialog.emptyVal") : truncate(old, 32) });
   });
   if (s.coverTouched) parts.push(s.hadCover ? t("meta.historyDialog.coverHad") : t("meta.historyDialog.coverNone"));
   return parts.length === 0 ? t("meta.historyDialog.noDetails") : parts.join(" · ");
 }
 
-/** 标签历史弹窗：「当前选中」或「全部历史」，按摘要 / 文件名 / 字段名 / 旧值搜索，
- * 展开批次查看逐曲旧值并多选曲目按子集还原（还原同样记入历史）。 */
+/** Tag history dialog: "Selected" or "All history", searchable by summary / filename /
+ * field name / old value; expand a batch to inspect per-track old values and restore
+ * a selected subset (restores are also recorded in history). */
 export function HistoryDialog(props: { selected: string[]; onClose: () => void }) {
   const selectedSet = new Set(props.selected);
   const hasSelected = selectedSet.size > 0;
@@ -338,7 +390,7 @@ export function HistoryDialog(props: { selected: string[]; onClose: () => void }
   );
 }
 
-/** 带放大镜的搜索框（原生 Input 没有前置图标位：左内边距让出图标宽）。 */
+/** Search input with a magnifying glass icon (native Input has no leading slot: left padding reserves space). */
 export function SearchBox(props: {
   label: string;
   placeholder: string;
@@ -376,7 +428,7 @@ export function SearchBox(props: {
   );
 }
 
-/** 一个批次一行：可展开查看逐曲旧值，按默认范围或批次内勾选多曲还原。 */
+/** One row per batch: expandable to view per-track old values, with subset selection for restore. */
 function HistoryRow(props: {
   batch: HistoryBatch;
   scope: Scope;
@@ -409,7 +461,7 @@ function HistoryRow(props: {
         >
           <Icon name={expanded() ? "chevronDown" : "chevronRight"} size={14} color={mutedFg()} />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 15, fontWeight: "500", color: fg() }}>{b.summary}</Text>
+            <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 15, fontWeight: "500", color: fg() }}>{formatHistorySummary(b.summary)}</Text>
             <Text style={{ numberOfLines: 1, fontSize: 11, lineHeight: 13, color: mutedFg() }}>{meta}</Text>
           </View>
         </View>
@@ -474,12 +526,12 @@ function HistoryRow(props: {
   );
 }
 
-// --- 转换格式 -------------------------------------------------------------------
+// --- Format conversion ----------------------------------------------------------
 
 const FORMATS = MetaTools.convertFormats();
 const DEPTHS = MetaTools.bitDepths();
 
-/** 转换的运行状态（模块级：关掉弹窗照常在后台跑，再打开能看到进度 / 结果）。 */
+/** Conversion run state (module-level so jobs keep running after closing the dialog and show progress/result on reopen). */
 const convertStatus = signal(MetaTools.convertStatus());
 let polling = false;
 function pollConvert(): void {
@@ -488,7 +540,7 @@ function pollConvert(): void {
   const tick = () => {
     const st = MetaTools.convertStatus();
     convertStatus.set(st);
-    // 写进了曲库文件夹：扫描一次让新文件入库。
+    // Written into a library folder: trigger a scan so new files enter the library.
     if (st.rescan) scan();
     if (st.running) setTimeout(tick, 200);
     else polling = false;
@@ -496,7 +548,7 @@ function pollConvert(): void {
   tick();
 }
 
-/** 转换格式弹窗：格式、码率 / 位深、位置、选项、预览、进度与结果。 */
+/** Format conversion dialog: format, bitrate / bit depth, location, options, preview, progress, and result. */
 export function ConvertDialog(props: { paths: string[]; onClose: () => void }) {
   const m = props.paths.length;
   const ffmpeg = signal<{ ok: boolean; message: string } | null>(null);

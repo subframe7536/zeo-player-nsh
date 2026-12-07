@@ -1,12 +1,11 @@
-// 界面语言：解析「跟随系统 / English / 简体中文」，驱动 `nsh/i18n` 与 Rust 层语言镜像。
-import { computed, effect, localeSettings } from "nsh";
+// UI language: resolves system / English / Simplified Chinese and drives `nsh/i18n`.
+import { computed, effect, localeSettings, platform } from "nsh";
 import { setLocale, t } from "nsh/i18n";
-import { Shell } from "zeo-native";
 import { config, type Language } from "./library";
 
 export type ResolvedLocale = "en" | "zh-CN";
 
-/** 按配置与系统首选语言解析出实际界面语言（仅支持 `en` 与 `zh-CN`）。 */
+/** Resolve the active UI locale from config and system preferred languages (`en` or `zh-CN`). */
 export function resolveLocale(
   pref: Language | undefined,
   systemLanguages: readonly string[] | null | undefined,
@@ -18,19 +17,21 @@ export function resolveLocale(
   return first.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 }
 
-/** 当前生效的界面语言。 */
+/** Currently active UI locale. */
 export const activeLocale = computed<ResolvedLocale>(() =>
   resolveLocale(config().language, localeSettings().languages),
 );
 
-/** 当前界面是否为简体中文。 */
+/** Whether the current UI locale is Simplified Chinese. */
 export const isZh = computed<boolean>(() => activeLocale() === "zh-CN");
 
-// 配置或系统语言变化时，同步 nsh/i18n 与 Rust 层。
+// Sync nsh/i18n when config or system languages change.
 effect(() => {
-  const loc = activeLocale();
-  setLocale(loc);
-  Shell.syncLocale(loc);
+  setLocale(activeLocale());
 });
+
+export function revealLabel(): string {
+  return platform.os === "windows" ? t("shell.revealWindows") : t("shell.revealMac");
+}
 
 export { t };

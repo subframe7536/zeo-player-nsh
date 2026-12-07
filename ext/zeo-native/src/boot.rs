@@ -1,43 +1,45 @@
-//! 启动参数：数据目录覆盖、测试用的曲库配置种子、静音。`App.tsx` 在挂载
-//! 前用 `host.params` 调 [`Boot::init`]——正式运行 `host.params` 为空，什么
-//! 都不做；`nsh test` 用 `open(entry, { host: { params } })` 给每个测试进程
-//! 一个隔离的数据目录（曲库存储与播放器是进程级单例，第一次调用为准）。
+//! Startup arguments: data directory override, library config seeding for
+//! tests, and muting. `App.tsx` calls [`Boot::init`] with `host.params` before
+//! mounting—in normal runs `host.params` is empty and this is a no-op; `nsh
+//! test` uses `open(entry, { host: { params } })` to give each test process an
+//! isolated data directory (library store and player are process-level
+//! singletons, so the first call wins).
 
 use std::sync::Once;
 
 use nsh_core::prelude::*;
 
-/// [`Boot::init`] 的参数（都可省略）。
+/// Options for [`Boot::init`] (all optional).
 #[derive(Debug, Clone, Default, JsObject)]
 pub struct BootOptions {
-    /// 数据目录（`ZEO_PLAYER_DATA_DIR`）；相对路径按当前工作目录解析，
-    /// `{pid}` 换成进程号。
+    /// Data directory (`ZEO_PLAYER_DATA_DIR`); relative paths resolve against
+    /// cwd, and `{pid}` is replaced with the process ID.
     pub data_dir: Option<String>,
-    /// 数据目录下 `library.json` 的初始内容（只在数据目录是新建的时候写）。
+    /// Initial contents of `library.json` in the data directory (written only when the directory is newly created).
     pub library_json: Option<String>,
-    /// 曲库根目录：相对路径按当前工作目录解析、转成绝对路径后写进
-    /// `library_json` 的 `roots`（目录不存在时跳过）。
+    /// Library root directories: resolved relative to cwd, converted to
+    /// absolute paths, and written into `library_json` `roots` (skipped if missing).
     pub roots: Option<Vec<String>>,
-    /// 启动即静音（测试里按压与恢复的播放会真的走输出设备）。
+    /// Mute on startup (tests exercising play/resume still hit the real audio output).
     pub mute: Option<bool>,
-    /// 清空已有的数据目录再写种子。
+    /// Wipe any existing data directory before writing the seed.
     pub fresh: Option<bool>,
 }
 
-/// 启动参数与环境。
+/// Startup arguments and environment.
 #[module]
 pub struct Boot;
 
 #[module]
 impl Boot {
-    /// 应用启动参数（挂载前调用；只有第一次生效）。返回实际的数据目录，
-    /// 没有覆盖时为 `null`。
+    /// Applies startup arguments (call before mount; only the first call takes effect).
+    /// Returns the active data directory, or `null` if not overridden.
     pub fn init(options: BootOptions) -> Option<String> {
         static ONCE: Once = Once::new();
         let mut dir_out = None;
         ONCE.call_once(|| {
             if let Some(dir) = options.data_dir.as_deref().filter(|d| !d.is_empty()) {
-                // `{pid}`：每个测试进程一个目录，并行的进程互不清理对方的。
+                // `{pid}`: isolate per test process so parallel runs don't clobber each other.
                 let dir = absolute(&dir.replace("{pid}", &std::process::id().to_string()));
                 if options.fresh.unwrap_or(false) {
                     let _ = std::fs::remove_dir_all(&dir);
@@ -47,7 +49,7 @@ impl Boot {
                 if created && let Some(json) = seed(&options) {
                     let _ = std::fs::write(dir.join("library.json"), json);
                 }
-                // SAFETY: 挂载前、任何线程读这个变量之前（`Once` 内）设置。
+                // SAFETY: called before mount and before any thread reads this env var (inside `Once`).
                 unsafe { std::env::set_var("ZEO_PLAYER_DATA_DIR", &dir) };
                 dir_out = Some(dir.to_string_lossy().into_owned());
             }
@@ -58,9 +60,10 @@ impl Boot {
         dir_out.or_else(|| std::env::var("ZEO_PLAYER_DATA_DIR").ok())
     }
 
-    /// 启动时的一次性工作（在挂载主窗口内容时调一次）：文件夹监视、播放器配置
-    /// 下发、老数据回填、恢复上次的曲目（暂停态）、外壳启动、启动扫描。返回恢复的
-    /// 曲目路径。
+    /// One-time startup work (called when mounting the main window): folder
+    /// watcher, player config push, legacy data backfill, restoring the last
+    /// track (paused), shell startup, and initial scan. Returns the restored
+    /// track path.
     pub fn startup(cx: &mut ModuleCx) -> Option<String> {
         static ONCE: Once = Once::new();
         let mut restored = None;
@@ -74,17 +77,17 @@ impl Boot {
         restored
     }
 
-    /// 读一个环境变量（测量脚本开关 `ZEO_PLAYER_BENCH` 之类）；没有时为 `null`。
+    /// Reads an environment variable (e.g. `ZEO_PLAYER_BENCH`); returns `null` if unset.
     pub fn env(name: String) -> Option<String> {
         std::env::var(name).ok()
     }
 
-    /// 目录是否存在（测试判断有没有生成测试语料）。
+    /// Checks whether a directory exists (used by tests to verify fixture generation).
     pub fn dir_exists(path: String) -> bool {
         absolute(&path).is_dir()
     }
 
-    /// 相对路径按当前工作目录转成绝对路径（去掉 `..`；不存在时原样拼接）。
+    /// Resolves a relative path against cwd to an absolute path (normalizes `..`; joins as-is if missing).
     pub fn absolute_path(path: String) -> String {
         absolute(&path).to_string_lossy().into_owned()
     }
@@ -102,7 +105,7 @@ fn absolute(path: &str) -> std::path::PathBuf {
     dunce::canonicalize(&joined).unwrap_or(joined)
 }
 
-/// `library.json` 的种子：给定的 JSON 合上 `roots`（绝对路径、存在的才要）。
+/// Builds the `library.json` seed by merging `roots` (absolute, existing dirs only) into the given JSON.
 fn seed(options: &BootOptions) -> Option<String> {
     let mut value: serde_json::Value = match options.library_json.as_deref() {
         Some(json) => serde_json::from_str(json).ok()?,
@@ -119,13 +122,13 @@ fn seed(options: &BootOptions) -> Option<String> {
         value["roots"] = serde_json::json!(roots);
     }
     if value.get("roots").is_none() {
-        // `roots` 是必填字段：缺了整份配置反序列化失败。
+        // `roots` is required: omitting it fails full config deserialization.
         value["roots"] = serde_json::json!([]);
     }
     Some(value.to_string())
 }
 
-/// 进程里只跑一次的启动工作：见 [`Boot::startup`]。
+/// Process-wide one-time startup work: see [`Boot::startup`].
 fn startup_once() -> Option<String> {
     use zeo_library::config::library_store;
     let lib = library_store();
@@ -137,8 +140,9 @@ fn startup_once() -> Option<String> {
     player.set_replaygain(lib.replaygain());
     player.set_eq(lib.eq());
     player.set_loop_mode(lib.loop_mode());
-    // 升级前的老收藏补进 likes 表（liked_at=0：有记录但不计「新增」）；老曲目补 added
-    // 表（文件修改时间当入库时间的近似）。
+    // Backfill pre-upgrade favorites into the likes table (liked_at=0: recorded
+    // without counting as newly added), and legacy tracks into the added table
+    // (using file mtime as an approximate added timestamp).
     let favs = crate::playlists::Playlists::favorites();
     if !favs.is_empty() {
         zeo_db::later(move || zeo_db::backfill_likes(&favs));
@@ -151,7 +155,7 @@ fn startup_once() -> Option<String> {
     if !entries.is_empty() {
         zeo_db::later(move || zeo_db::backfill_added(&entries));
     }
-    // 在设好循环模式之后：随机模式下恢复的队列按它重新洗牌。
+    // Run after setting loop mode so shuffle mode re-shuffles the restored queue.
     let restoring = player.restore_last();
     crate::shell::Shell::start();
     if !lib.roots().is_empty() && !lib.is_scanning() {

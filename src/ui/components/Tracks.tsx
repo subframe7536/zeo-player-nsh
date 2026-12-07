@@ -1,5 +1,6 @@
-// 曲目表套件（原 ui-components 的 tracks.rs）：列定义、定宽单元格、列头与曲目行；
-// 文件夹 / 浏览 / 歌单 / 首页共用。行数据按 id 从 Rust 取（`Library.row`）。
+// Track table kit (formerly ui-components tracks.rs): column definitions, fixed-width
+// cells, column headers, and track rows; shared by folders / browse / playlists / home.
+// Row data is fetched per ID from Rust (`Library.row`).
 import { computed, signal, type Signal, Text, untracked, View, type ViewProps } from "nsh";
 import { t, t as tr } from "nsh/i18n";
 import { Browse, Library, type TrackRow as Row } from "zeo-native";
@@ -34,26 +35,26 @@ import {
   toggleLike,
 } from "../../store";
 
-/** 曲目列表显示哪些列。 */
+/** Columns shown in a track list. */
 export interface Columns {
-  /** 序号列显示标签曲目号（只有专辑详情开）。 */
+  /** Number column shows tag track number (enabled only in album detail). */
   number: boolean;
-  /** 序号列显示列表位置（1 起）。 */
+  /** Number column shows 1-based list index. */
   index: boolean;
   cover: boolean;
   album: boolean;
   size: boolean;
-  /** 音频格式（MP3 / FLAC …）。 */
+  /** Audio format (MP3 / FLAC / ...). */
   format: boolean;
 }
 
 export const COLUMNS_ALL: Columns = { number: false, index: false, cover: true, album: true, size: false, format: false };
-/** 音乐库：列表位置的序号列 + 大小列。 */
+/** Library: 1-based list index + size column. */
 export const COLUMNS_LIBRARY: Columns = { number: false, index: true, cover: true, album: true, size: true, format: false };
-/** 专辑详情：头部已有封面与专辑名；序号列显示标签曲目号。 */
+/** Album detail: header already has cover & album name; number column shows tag track number. */
 export const COLUMNS_ALBUM: Columns = { number: true, index: false, cover: false, album: false, size: true, format: false };
 
-/** 列宽（列头、曲目行、文件夹行共用，保证对齐）。 */
+/** Column widths (shared by headers, track rows, and folder rows for alignment). */
 export const W_NUMBER = 32;
 export const W_COVER = 40;
 export const W_ALBUM = 220;
@@ -62,22 +63,22 @@ export const W_FORMAT = 48;
 export const W_TIME = 56;
 export const W_LIKE = 32;
 
-/** 曲目行高。 */
+/** Track row height. */
 export const ROW = 56;
-/** 曲名 / 艺术家两行的行高（比字号高，两行之间留出呼吸感）。 */
+/** Line heights for title / artist rows (taller than font size for breathing room). */
 const TITLE_LINE = 20;
 const ARTIST_LINE = 18;
-/** 双击窗口（单击只选中，双击才播放）。 */
+/** Double-click window (single click selects, double click plays). */
 const DOUBLE_CLICK = 450;
 
-/** 内容区的宽度断点取值：实时窗口宽度减去固定侧栏。 */
+/** Content-area width for breakpoints: live window width minus fixed sidebar. */
 export const contentBreak = () => layoutWidth() - SIDEBAR;
-/** 窄窗口里依次收起：专辑列（< 760）、大小列（< 600）、序号列（< 420）。 */
+/** Collapse progressively on narrow windows: album (< 760), size (< 600), number (< 420). */
 export const fitsAlbum = () => contentBreak() >= 760;
 export const fitsSize = () => contentBreak() >= 600;
 export const fitsNumber = () => contentBreak() >= 420;
 
-/** 文件的音频格式（扩展名大写）；CUE 分轨（`专辑.cue#3`）为 CUE。 */
+/** Audio format of a file (uppercase extension); CUE tracks (`album.cue#3`) return `CUE`. */
 export function audioFormat(path: string): string {
   const name = path.split(/[\\/]/).pop() ?? "";
   const dot = name.lastIndexOf(".");
@@ -87,7 +88,7 @@ export function audioFormat(path: string): string {
 
 const HEAD_TEXT = { fontSize: 11, lineHeight: 11, fontWeight: "600", letterSpacing: 0.6 } as const;
 
-/** 格式小标签（定宽列内左对齐）；值为空时不画框。 */
+/** Format pill (left-aligned in fixed column); renders nothing if empty. */
 export function FormatCell(props: { value: string }) {
   return (
     <View style={{ width: W_FORMAT, alignItems: "flex-start" }}>
@@ -118,17 +119,17 @@ function Badge(props: { text: string; color: string }) {
   );
 }
 
-/** CUE 分轨小徽章：与音质徽章同款 14pt 描边小标。 */
+/** CUE track badge: 14 pt outlined pill matching quality badges. */
 export function CueBadge() {
   return <Badge text="CUE" color={mutedFg()} />;
 }
 
-/** 音质小徽章（HQ 绿 / SQ 蓝 / Hi-Res 黄）。 */
+/** Audio quality badge (HQ green / SQ blue / Hi-Res amber). */
 export function QualityBadge(props: { tag: string }) {
   return <Badge text={props.tag} color={qualityColor(props.tag)} />;
 }
 
-/** 右对齐的数值列。 */
+/** Right-aligned numeric value cell. */
 export function ValueCell(props: { width: number; value: string }) {
   return (
     <View style={{ width: props.width, alignItems: "flex-end" }}>
@@ -139,10 +140,10 @@ export function ValueCell(props: { width: number; value: string }) {
   );
 }
 
-// --- 列排序 -------------------------------------------------------------------
+// --- Column sorting -----------------------------------------------------------
 
 export type SortKey = "title" | "album" | "format" | "size" | "duration";
-/** 列表的排序状态：按哪列、是否倒序；`null` = 页面原本的顺序。 */
+/** List sort state: column key and direction; `null` = page's default order. */
 export interface TrackSort {
   key: SortKey;
   desc: boolean;
@@ -150,13 +151,13 @@ export interface TrackSort {
 
 const sortLabel = (k: SortKey) => t(`tracks.${k}`);
 
-/** 点一次列头后的状态：别的列 / 未排序 → 升序 → 降序 → 恢复原顺序。 */
+/** Cycle sort state on header click: other/unsorted -> asc -> desc -> unsorted. */
 export function cycleSort(current: TrackSort | null, key: SortKey): TrackSort | null {
   if (current && current.key === key) return current.desc ? null : { key, desc: true };
   return { key, desc: false };
 }
 
-/** 列表数据套上排序（排序在 Rust 里做，大列表不在 JS 里比较）。 */
+/** Apply sort to track IDs (sorting runs in Rust, avoiding JS comparisons on large lists). */
 export function sortedIds(ids: () => number[], sort: () => TrackSort | null): () => number[] {
   return computed(() => {
     const list = ids();
@@ -165,7 +166,8 @@ export function sortedIds(ids: () => number[], sort: () => TrackSort | null): ()
   });
 }
 
-/** 列头文字；给了 `sort` 时是可按的排序钮（`right` 列的箭头放在文字前，保持右对齐）。 */
+/** Column header label; interactive sort button when `sort` is provided
+ * (`right` places the arrow before the label to preserve right alignment). */
 function HeadLabel(props: { sortKey: SortKey; sort?: Signal<TrackSort | null>; right?: boolean }) {
   const active = () => {
     const s = props.sort?.();
@@ -197,11 +199,11 @@ function HeadLabel(props: { sortKey: SortKey; sort?: Signal<TrackSort | null>; r
 
 export interface TrackColumnsProps extends Omit<ViewProps, "children"> {
   cols: Columns;
-  /** 给了就是可排序列头。 */
+  /** Enables sortable column headers when provided. */
   sort?: Signal<TrackSort | null>;
 }
 
-/** 曲目列表的列头。 */
+/** Track list column headers. */
 export function TrackColumns(props: TrackColumnsProps) {
   const cols = props.cols;
   return (
@@ -263,13 +265,13 @@ export function TrackColumns(props: TrackColumnsProps) {
       <View style={{ width: W_TIME, alignItems: "flex-end" }}>
         <HeadLabel sortKey="duration" sort={props.sort} right />
       </View>
-      {/* 喜欢列（曲目行的爱心按钮）。 */}
+      {/* Like column (heart button on track rows). */}
       <View style={{ width: W_LIKE }} />
     </View>
   );
 }
 
-/** 一首曲目的行数据（曲库版本变了重取）。 */
+/** Reactive row data for one track (refetches on library version change). */
 export function trackRow(id: () => number): () => Row | null {
   return computed(() => {
     libraryVersion();
@@ -279,21 +281,22 @@ export function trackRow(id: () => number): () => Row | null {
 
 export interface TrackRowProps extends Omit<ViewProps, "children" | "onPress"> {
   track: () => Row | null;
-  /** 序号格显示的文字（序号 / 标签曲目号）。 */
+  /** Text shown in the number cell (list index / tag track number). */
   number: () => string;
   cols: Columns;
-  /** 双击（或序号格单击）播放。 */
+  /** Play on double-click (or single-click on number cell). */
   onPlay: () => void;
-  /** 外部控制的选中态（不给时：当前曲目即选中）。 */
+  /** Externally controlled selection (defaults to current playing track). */
   selected?: () => boolean;
-  /** 每次按下（带修饰键）。 */
+  /** Fired on every press (with modifier keys). */
   onRowPress?: (e: { modifiers: { control: boolean; alt: boolean; shift: boolean; platform: boolean } }) => void;
-  /** 挂到行上的其它属性（拖动手势、右键前回调……）。 */
+  /** Extra props attached to the row (drag gestures, context menu callback, etc.). */
   extra?: Partial<ViewProps>;
 }
 
-/** 一行曲目：序号（当前曲目为音波，悬停变播放 / 暂停钮）、封面、曲名 + 艺术家、专辑
- * （可点进专辑页）、时长、喜欢按钮。单击选中，双击播放。 */
+/** Track row: number (waveform for current track, play/pause on hover), cover,
+ * title + artist, album (links to album detail), duration, like button.
+ * Single-click selects; double-click plays. */
 export function TrackRowView(props: TrackRowProps) {
   const cols = props.cols;
   const t = props.track;
@@ -349,7 +352,7 @@ export function TrackRowView(props: TrackRowProps) {
       hoverStyle={{ backgroundColor: selected() ? alpha(primary(), 0.18) : hover() }}
     >
       {(cols.number || cols.index) && (
-        // 序号格是可按的播放钮：内层 press 不到行，单击只播一次。
+        // Number cell is a clickable play button: inner press doesn't bubble to row, so single-click plays once.
         <If when={fitsNumber()}>
           <View
             role="button"
@@ -453,7 +456,7 @@ export function TrackRowView(props: TrackRowProps) {
   );
 }
 
-/** 专辑名是进专辑详情的链接，只包住文字本身。 */
+/** Album name link to album detail, sized tightly around the text itself. */
 function AlbumLink(props: { track: () => Row | null }) {
   const hov = signal(false);
   const name = () => props.track()?.album ?? "";
