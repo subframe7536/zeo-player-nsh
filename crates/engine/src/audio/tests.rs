@@ -218,21 +218,39 @@ fn device_plan_decides_rebuild_and_pause() {
 /// Target fill never exceeds 2/3 of ring capacity even after switching to a higher-spec device.
 #[test]
 fn device_target_never_exceeds_capacity() {
-    let out = Output {
-        sink: None,
-        rate: 192_000,
-        channels: 8,
-        running: false,
-        device_id: None,
-    };
     let capacity = 48_000 * 3 * 2;
-    let target = target_for(&out, capacity);
+    let target = target_for_spec(192_000, 8, capacity);
     assert!(target > 0);
     assert!(
         target <= capacity * 2 / 3,
         "{target} > {}",
         capacity * 2 / 3
     );
+}
+
+#[test]
+fn tail_typestate_transitions() {
+    let mut tail = Tail::streaming();
+    assert!(!tail.is_draining());
+    assert_eq!(tail.boundary(), None);
+    assert!(tail.drain_mut().is_none());
+    assert!(tail.promote().is_none());
+
+    // Streaming -> Draining when no next track is available.
+    assert!(!tail.on_eof(128, 1000, 2, || None));
+    assert!(tail.is_draining());
+    assert_eq!(tail.boundary(), None);
+    assert_eq!(tail.drain_mut().map(|d| d.len), Some(128));
+    assert!(tail.promote().is_none());
+
+    // Cancel prefetch in Streaming/Draining is a no-op.
+    tail.cancel_prefetch();
+    assert!(tail.is_draining());
+
+    // Direct typestate transitions on TailState<Streaming> -> Draining.
+    let s = TailState::<Streaming>::new();
+    let d = s.into_draining(64);
+    assert_eq!(d.0.drain.len, 64);
 }
 
 /// ReplayGain factor: mode fallbacks, preamp, peak limiting, and upper clamp.

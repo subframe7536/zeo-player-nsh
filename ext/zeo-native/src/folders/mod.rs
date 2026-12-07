@@ -15,7 +15,6 @@ use std::time::Duration;
 use crate::rule::Condition;
 use nsh_core::prelude::*;
 use zeo_library::config::library_store;
-use zeo_types::config::TrackEntry;
 
 pub(crate) use tree::*;
 
@@ -25,15 +24,7 @@ use crate::library::index;
 /// Path separator: library paths come from the filesystem (`\` on Windows).
 pub(crate) const SEP: char = std::path::MAIN_SEPARATOR;
 
-pub(crate) fn compare(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_lowercase().cmp(&b.to_lowercase())
-}
-
-pub(crate) fn by_disc_track(a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
-    (a.disk.unwrap_or(0), a.track.unwrap_or(0))
-        .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
-        .then_with(|| compare(&a.title, &b.title))
-}
+pub(crate) use crate::library::{by_disc_track, compare};
 
 /// Last path segment (folder name); drive roots like `C:\` return themselves.
 pub(crate) fn last_segment(path: &str) -> &str {
@@ -163,6 +154,19 @@ pub(crate) fn remove_refs_under(path: &str) {
     }
     zeo_db::playlists_remove_under(trimmed);
     lib.remove_under(trimmed);
+}
+
+fn retry_delete<E>(path: &Path, mut op: impl FnMut() -> Result<(), E>) -> bool {
+    if !path.exists() {
+        return true;
+    }
+    for _ in 0..10 {
+        if op().is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    false
 }
 
 /// Stops playback if the playing track is under `path` (inclusive): files about
@@ -476,17 +480,9 @@ impl Folders {
             stop_if_playing_under(&path);
             let permanent = library_store().delete_permanently();
             let dir = Path::new(&path);
-            let mut gone = !dir.exists();
-            for _ in 0..10 {
-                if gone {
-                    break;
-                }
-                if zeo_library::provider::local::delete_dir(dir, permanent).is_ok() {
-                    gone = true;
-                } else {
-                    std::thread::sleep(Duration::from_millis(150));
-                }
-            }
+            let gone = retry_delete(dir, || {
+                zeo_library::provider::local::delete_dir(dir, permanent)
+            });
             if gone {
                 remove_refs_under(&path);
             }
@@ -620,18 +616,9 @@ impl Folders {
                 let path = Path::new(p);
                 // Evict cover cache before deleting (cache_key won't match once deleted).
                 zeo_metadata::covers::evict(path);
-                let mut gone = !path.exists();
-                for _ in 0..10 {
-                    if gone {
-                        break;
-                    }
-                    if zeo_library::provider::local::delete_file(path, permanent).is_ok() {
-                        gone = true;
-                    } else {
-                        std::thread::sleep(Duration::from_millis(150));
-                    }
-                }
-                if gone {
+                if retry_delete(path, || {
+                    zeo_library::provider::local::delete_file(path, permanent)
+                }) {
                     gone_paths.push(p.clone());
                 }
             }

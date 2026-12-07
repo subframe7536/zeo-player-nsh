@@ -12,23 +12,14 @@ pub(crate) struct Loaded {
     pub(crate) backlog_pos: usize,
     pub(crate) duration: f64,
     pub(crate) src_channels: usize,
-    /// Reached EOF and no next track prefetched: drain remaining ring buffer before switching.
-    pub(crate) drain: Option<Drain>,
     /// Cover not yet generated (deferred until ring buffer fills to avoid startup stutter).
     pub(crate) cover_pending: bool,
     /// ReplayGain tags for this track (recalculates `Shared::rg_factor` on config change).
     pub(crate) rg: zeo_metadata::ReplayGain,
     /// Play count already recorded for this load (at most once per load).
     pub(crate) counted: bool,
-    /// Current track decoded to EOF; now pushing `next` samples (switch boundary not yet reached).
-    pub(crate) eof: bool,
-    /// Track-switch boundary in `played` frames: output position of this track's
-    /// last sample. Reaching it promotes `next` (gapless—next track's samples are
-    /// already queued before the tail finishes).
-    pub(crate) boundary: Option<u64>,
-    /// Prefetched next track: opened as soon as the current track hits EOF so samples
-    /// push into the same ring buffer without a drain-and-reload gap.
-    pub(crate) next: Option<NextTrack>,
+    /// Playback tail state machine (streaming, gapless prefetch, or draining).
+    pub(crate) tail: Tail,
 }
 
 /// Prefetched next track: source, resampler, RG tags, and public snapshot ready
@@ -48,6 +39,180 @@ pub(crate) struct Drain {
     pub(crate) since: Instant,
 }
 
+/// Typestate wrapper enforcing valid transitions across playback tail phases.
+pub(crate) struct TailState<S>(pub(crate) S);
+
+/// Decoding the current track normally.
+pub(crate) struct Streaming;
+
+/// Current track hit EOF; decoding prefetched `next` up to `boundary`.
+pub(crate) struct Gapless {
+    pub(crate) boundary: u64,
+    pub(crate) next: NextTrack,
+}
+
+/// Current track hit EOF without a prefetched next track; draining ring buffer.
+pub(crate) struct Draining {
+    pub(crate) drain: Drain,
+}
+
+/// Prefetched `next` also hit EOF before `boundary` was reached; draining while waiting to promote.
+pub(crate) struct GaplessDraining {
+    pub(crate) boundary: u64,
+    pub(crate) next: NextTrack,
+    pub(crate) drain: Drain,
+}
+
+impl TailState<Streaming> {
+    pub(crate) fn new() -> Self {
+        Self(Streaming)
+    }
+
+    pub(crate) fn into_gapless(self, boundary: u64, next: NextTrack) -> TailState<Gapless> {
+        TailState(Gapless { boundary, next })
+    }
+
+    pub(crate) fn into_draining(self, ring_len: usize) -> TailState<Draining> {
+        TailState(Draining {
+            drain: Drain {
+                len: ring_len,
+                since: Instant::now(),
+            },
+        })
+    }
+}
+
+impl TailState<Gapless> {
+    pub(crate) fn into_draining(self, ring_len: usize) -> TailState<GaplessDraining> {
+        TailState(GaplessDraining {
+            boundary: self.0.boundary,
+            next: self.0.next,
+            drain: Drain {
+                len: ring_len,
+                since: Instant::now(),
+            },
+        })
+    }
+
+    pub(crate) fn cancel_prefetch(self) -> TailState<Streaming> {
+        TailState(Streaming)
+    }
+
+    pub(crate) fn promote(self) -> (u64, NextTrack, TailState<Streaming>) {
+        (self.0.boundary, self.0.next, TailState(Streaming))
+    }
+}
+
+impl TailState<GaplessDraining> {
+    pub(crate) fn cancel_prefetch(self) -> TailState<Draining> {
+        TailState(Draining {
+            drain: self.0.drain,
+        })
+    }
+
+    pub(crate) fn promote(self) -> (u64, NextTrack, TailState<Streaming>) {
+        (self.0.boundary, self.0.next, TailState(Streaming))
+    }
+}
+
+pub(crate) enum Tail {
+    Streaming(TailState<Streaming>),
+    Gapless(TailState<Gapless>),
+    Draining(TailState<Draining>),
+    GaplessDraining(TailState<GaplessDraining>),
+    #[doc(hidden)]
+    Transitioning,
+}
+
+impl Tail {
+    pub(crate) fn streaming() -> Self {
+        Self::Streaming(TailState::new())
+    }
+
+    pub(crate) fn is_draining(&self) -> bool {
+        matches!(self, Self::Draining(_) | Self::GaplessDraining(_))
+    }
+
+    pub(crate) fn boundary(&self) -> Option<u64> {
+        match self {
+            Self::Gapless(s) => Some(s.0.boundary),
+            Self::GaplessDraining(s) => Some(s.0.boundary),
+            Self::Streaming(_) | Self::Draining(_) | Self::Transitioning => None,
+        }
+    }
+
+    pub(crate) fn drain_mut(&mut self) -> Option<&mut Drain> {
+        match self {
+            Self::Draining(s) => Some(&mut s.0.drain),
+            Self::GaplessDraining(s) => Some(&mut s.0.drain),
+            Self::Streaming(_) | Self::Gapless(_) | Self::Transitioning => None,
+        }
+    }
+
+    /// Drop any prefetched `next` (after queue order or loop mode changed).
+    pub(crate) fn cancel_prefetch(&mut self) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = match cur {
+            Self::Gapless(s) => Self::Streaming(s.cancel_prefetch()),
+            Self::GaplessDraining(s) => Self::Draining(s.cancel_prefetch()),
+            other => other,
+        };
+    }
+
+    /// Handle EOF on the currently active source (`Streaming` -> `Gapless` or `Draining`;
+    /// `Gapless` -> `GaplessDraining`). Returns `true` if a gapless next source is now active.
+    pub(crate) fn on_eof(
+        &mut self,
+        ring_len: usize,
+        played: u64,
+        channels: usize,
+        prefetch: impl FnOnce() -> Option<NextTrack>,
+    ) -> bool {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        match cur {
+            Self::Streaming(s) => {
+                if let Some(next) = prefetch() {
+                    let left = (ring_len / channels.max(1)) as u64;
+                    *self = Self::Gapless(s.into_gapless(played + left, next));
+                    true
+                } else {
+                    *self = Self::Draining(s.into_draining(ring_len));
+                    false
+                }
+            }
+            Self::Gapless(s) => {
+                *self = Self::GaplessDraining(s.into_draining(ring_len));
+                false
+            }
+            other => {
+                *self = other;
+                false
+            }
+        }
+    }
+
+    /// Promote prefetched next track when in `Gapless` or `GaplessDraining`.
+    pub(crate) fn promote(&mut self) -> Option<(u64, NextTrack)> {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        match cur {
+            Self::Gapless(s) => {
+                let (boundary, next, streaming) = s.promote();
+                *self = Self::Streaming(streaming);
+                Some((boundary, next))
+            }
+            Self::GaplessDraining(s) => {
+                let (boundary, next, streaming) = s.promote();
+                *self = Self::Streaming(streaming);
+                Some((boundary, next))
+            }
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+}
+
 impl Loaded {
     /// Discard buffered audio (after seek/stop): also drops prefetched `next` since
     /// the position changed and the boundary no longer applies.
@@ -55,10 +220,7 @@ impl Loaded {
         self.carry.clear();
         self.backlog.clear();
         self.backlog_pos = 0;
-        self.drain = None;
-        self.next = None;
-        self.eof = false;
-        self.boundary = None;
+        self.tail = Tail::streaming();
         if let Some(r) = self.resampler.as_mut() {
             // Clear delay line and pending samples so pre-seek audio isn't emitted.
             r.reset();
@@ -196,13 +358,10 @@ pub(crate) fn load_track(
                 backlog_pos: 0,
                 duration: meta.duration,
                 src_channels,
-                drain: None,
                 cover_pending: true,
                 rg,
                 counted: false,
-                eof: false,
-                boundary: None,
-                next: None,
+                tail: Tail::streaming(),
             });
 
             let actual_index = if queue_index_hint >= 0 {
@@ -325,17 +484,11 @@ pub(crate) fn warm_covers(path: &std::path::Path) {
 /// turns any post-boundary frames pushed by the callback into the new track's
 /// position; `listened` resets similarly (carrying over any post-boundary frames).
 pub(crate) fn complete_switch(l: &mut Loaded, shared: &Arc<Shared>, media: &MediaSession) {
-    let Some(next) = l.next.take() else {
-        l.eof = false;
-        l.boundary = None;
+    let Some((raw_boundary, next)) = l.tail.promote() else {
         return;
     };
     // When promoted early due to stalled output, clamp boundary to current position.
-    let boundary = l
-        .boundary
-        .take()
-        .unwrap_or(0)
-        .min(shared.played.load(Ordering::Relaxed));
+    let boundary = raw_boundary.min(shared.played.load(Ordering::Relaxed));
     let prev = shared.played.fetch_sub(boundary, Ordering::Relaxed);
     shared
         .listened
@@ -349,8 +502,6 @@ pub(crate) fn complete_switch(l: &mut Loaded, shared: &Arc<Shared>, media: &Medi
     shared
         .rg_factor
         .store(replaygain_factor(&cfg, &l.rg).to_bits(), Ordering::Relaxed);
-    l.eof = false;
-    l.drain = None;
     l.counted = false;
     l.cover_pending = true;
     let mut public = next.public;

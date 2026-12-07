@@ -409,11 +409,7 @@ fn plan_renames(
     Ok(plan)
 }
 
-/// Updates library index and playlist references after a rename.
-fn move_refs(src: &str, dest: &str) {
-    library_store().move_path(src, dest);
-    zeo_db::playlists_move_path(src, dest);
-}
+use crate::folders::move_refs;
 
 /// Summary of a template rename plan.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -490,14 +486,7 @@ fn quality_label(m: &zeo_metadata::MetaInfo) -> String {
     }
 }
 
-fn format_time(secs: f64) -> String {
-    let s = if secs.is_finite() && secs > 0.0 {
-        secs as u64
-    } else {
-        0
-    };
-    format!("{}:{:02}", s / 60, s % 60)
-}
+use crate::library::format_time;
 
 // --- Export & conversion --------------------------------------------------------
 
@@ -588,15 +577,133 @@ pub struct ConvertStatus {
     pub rescan: bool,
 }
 
-static CONVERT: Mutex<ConvertStatus> = Mutex::new(ConvertStatus {
-    running: false,
-    done: 0,
-    total: 0,
-    name: String::new(),
-    result: None,
-    rescan: false,
-});
-static CONVERT_CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+struct ConvertIdle;
+
+struct ConvertRunning {
+    done: u32,
+    total: u32,
+    name: String,
+    cancel: Arc<AtomicBool>,
+}
+
+struct ConvertFinished {
+    done: u32,
+    total: u32,
+    name: String,
+    result: String,
+    rescan: bool,
+}
+
+struct ConvertJob<S>(S);
+
+impl ConvertJob<ConvertIdle> {
+    fn start(self, total: u32) -> (ConvertJob<ConvertRunning>, Arc<AtomicBool>) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let job = ConvertJob(ConvertRunning {
+            done: 0,
+            total,
+            name: String::new(),
+            cancel: cancel.clone(),
+        });
+        (job, cancel)
+    }
+}
+
+impl ConvertJob<ConvertRunning> {
+    fn progress(&mut self, done: u32, total: u32, name: &str) {
+        self.0.done = done;
+        self.0.total = total;
+        name.clone_into(&mut self.0.name);
+    }
+
+    fn cancel(&self) {
+        self.0.cancel.store(true, Ordering::Relaxed);
+    }
+
+    fn finish(self, result: String, rescan: bool) -> ConvertJob<ConvertFinished> {
+        ConvertJob(ConvertFinished {
+            done: self.0.done,
+            total: self.0.total,
+            name: self.0.name,
+            result,
+            rescan,
+        })
+    }
+}
+
+impl ConvertJob<ConvertFinished> {
+    fn restart(self, total: u32) -> (ConvertJob<ConvertRunning>, Arc<AtomicBool>) {
+        ConvertJob(ConvertIdle).start(total)
+    }
+
+    fn take_status(&mut self) -> ConvertStatus {
+        let rescan = std::mem::take(&mut self.0.rescan);
+        ConvertStatus {
+            running: false,
+            done: self.0.done,
+            total: self.0.total,
+            name: self.0.name.clone(),
+            result: Some(self.0.result.clone()),
+            rescan,
+        }
+    }
+}
+
+enum ConvertMachine {
+    Idle(ConvertJob<ConvertIdle>),
+    Running(ConvertJob<ConvertRunning>),
+    Finished(ConvertJob<ConvertFinished>),
+    Transitioning,
+}
+
+impl ConvertMachine {
+    fn try_start(&mut self, total: u32) -> Option<Arc<AtomicBool>> {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        match cur {
+            Self::Idle(job) => {
+                let (running, cancel) = job.start(total);
+                *self = Self::Running(running);
+                Some(cancel)
+            }
+            Self::Finished(job) => {
+                let (running, cancel) = job.restart(total);
+                *self = Self::Running(running);
+                Some(cancel)
+            }
+            Self::Running(job) => {
+                *self = Self::Running(job);
+                None
+            }
+            Self::Transitioning => unreachable!("ConvertMachine::Transitioning"),
+        }
+    }
+
+    fn finish(&mut self, result: String, rescan: bool) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = match cur {
+            Self::Running(job) => Self::Finished(job.finish(result, rescan)),
+            other => other,
+        };
+    }
+
+    fn take_status(&mut self) -> ConvertStatus {
+        match self {
+            Self::Idle(_) => ConvertStatus::default(),
+            Self::Running(job) => ConvertStatus {
+                running: true,
+                done: job.0.done,
+                total: job.0.total,
+                name: job.0.name.clone(),
+                result: None,
+                rescan: false,
+            },
+            Self::Finished(job) => job.take_status(),
+            Self::Transitioning => unreachable!("ConvertMachine::Transitioning"),
+        }
+    }
+}
+
+static CONVERT: Mutex<ConvertMachine> = Mutex::new(ConvertMachine::Idle(ConvertJob(ConvertIdle)));
 
 /// Conversion options (JSON).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1363,27 +1470,14 @@ impl MetaTools {
         let Ok(o) = serde_json::from_str::<ConvertOptsJs>(&opts) else {
             return;
         };
-        {
-            let mut st = CONVERT.lock().unwrap();
-            if st.running {
-                return;
-            }
-            *st = ConvertStatus {
-                running: true,
-                total: paths.len() as u32,
-                ..Default::default()
-            };
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        *CONVERT_CANCEL.lock().unwrap() = Some(cancel.clone());
+        let Some(cancel) = CONVERT.lock().unwrap().try_start(paths.len() as u32) else {
+            return;
+        };
         let opts = o.options();
         std::thread::spawn(move || {
             let summary = zeo_engine::convert::convert_files(&paths, &opts, &cancel, &|d, t, n| {
-                let mut st = CONVERT.lock().unwrap();
-                if st.running {
-                    st.done = d as u32;
-                    st.total = t as u32;
-                    n.clone_into(&mut st.name);
+                if let ConvertMachine::Running(job) = &mut *CONVERT.lock().unwrap() {
+                    job.progress(d as u32, t as u32, n);
                 }
             });
             let roots = library_store().roots();
@@ -1391,26 +1485,22 @@ impl MetaTools {
                 .outputs
                 .iter()
                 .any(|p| roots.iter().any(|r| p.starts_with(r)));
-            let mut st = CONVERT.lock().unwrap();
-            st.running = false;
-            st.result = Some(summary.describe());
-            st.rescan = in_library;
-            *CONVERT_CANCEL.lock().unwrap() = None;
+            CONVERT
+                .lock()
+                .unwrap()
+                .finish(summary.describe(), in_library);
         });
     }
 
     /// Current conversion status (clears `rescan` once read).
     pub fn convert_status() -> ConvertStatus {
-        let mut st = CONVERT.lock().unwrap();
-        let out = st.clone();
-        st.rescan = false;
-        out
+        CONVERT.lock().unwrap().take_status()
     }
 
     /// Cancels the running conversion.
     pub fn convert_cancel() {
-        if let Some(flag) = CONVERT_CANCEL.lock().unwrap().as_ref() {
-            flag.store(true, Ordering::Relaxed);
+        if let ConvertMachine::Running(job) = &*CONVERT.lock().unwrap() {
+            job.cancel();
         }
     }
 }

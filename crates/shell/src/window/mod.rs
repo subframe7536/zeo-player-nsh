@@ -76,16 +76,176 @@ fn instance() -> u64 {
 
 /// Current close action (written by UI settings; stored in shared library config).
 static MODE: AtomicU8 = AtomicU8::new(0);
-/// Instances awaiting a response to a close click (0 = system-level call without
-/// an instance id, any instance may claim it). Tracking ownership prevents
-/// another instance in a parallel host from stealing the prompt.
-static CLOSE_REQUESTED: std::sync::Mutex<std::collections::BTreeSet<u64>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
-/// True when actually quitting (tray "Quit" or user chose "Quit"): stop intercepting close.
-static QUITTING: AtomicBool = AtomicBool::new(false);
-/// Instances hidden to tray (0 = system-level call without an instance id, treats all as hidden).
-static HIDDEN: std::sync::Mutex<std::collections::BTreeSet<u64>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Typestate marker wrapper for per-instance and global window lifecycle phases.
+struct WindowPhase<S>(S);
+struct Visible;
+struct ClosePrompted;
+struct Hidden;
+struct Quitting;
+
+impl WindowPhase<Visible> {
+    fn request_close(self) -> WindowPhase<ClosePrompted> {
+        WindowPhase(ClosePrompted)
+    }
+
+    fn hide(self) -> WindowPhase<Hidden> {
+        WindowPhase(Hidden)
+    }
+}
+
+impl WindowPhase<ClosePrompted> {
+    fn take_prompt(self) -> WindowPhase<Visible> {
+        WindowPhase(Visible)
+    }
+
+    fn hide(self) -> WindowPhase<Hidden> {
+        WindowPhase(Hidden)
+    }
+}
+
+impl WindowPhase<Hidden> {
+    fn show(self) -> WindowPhase<Visible> {
+        WindowPhase(Visible)
+    }
+}
+
+enum InstanceState {
+    Visible(WindowPhase<Visible>),
+    ClosePrompted(WindowPhase<ClosePrompted>),
+    Hidden(WindowPhase<Hidden>),
+    Transitioning,
+}
+
+impl InstanceState {
+    fn is_hidden(&self) -> bool {
+        matches!(self, Self::Hidden(_))
+    }
+
+    fn request_close(&mut self) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = match cur {
+            Self::Visible(p) => Self::ClosePrompted(p.request_close()),
+            other => other,
+        };
+    }
+
+    fn take_prompt(&mut self) -> bool {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        match cur {
+            Self::ClosePrompted(p) => {
+                *self = Self::Visible(p.take_prompt());
+                true
+            }
+            other => {
+                *self = other;
+                false
+            }
+        }
+    }
+
+    fn hide(&mut self) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = match cur {
+            Self::Visible(p) => Self::Hidden(p.hide()),
+            Self::ClosePrompted(p) => Self::Hidden(p.hide()),
+            Self::Hidden(p) => Self::Hidden(p),
+            Self::Transitioning => unreachable!("InstanceState::Transitioning"),
+        };
+    }
+
+    fn show(&mut self) -> bool {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        match cur {
+            Self::Hidden(p) => {
+                *self = Self::Visible(p.show());
+                true
+            }
+            other => {
+                *self = other;
+                false
+            }
+        }
+    }
+}
+
+enum ShellLifecycle {
+    Active(std::collections::BTreeMap<u64, InstanceState>),
+    /// Terminal state after quit begins: close interception is disabled.
+    Quitting(WindowPhase<Quitting>),
+}
+
+impl ShellLifecycle {
+    const fn new() -> Self {
+        Self::Active(std::collections::BTreeMap::new())
+    }
+
+    fn slot(
+        map: &mut std::collections::BTreeMap<u64, InstanceState>,
+        id: u64,
+    ) -> &mut InstanceState {
+        map.entry(id)
+            .or_insert_with(|| InstanceState::Visible(WindowPhase(Visible)))
+    }
+
+    fn is_quitting(&self) -> bool {
+        matches!(self, Self::Quitting(_))
+    }
+
+    fn is_hidden(&self, id: u64) -> bool {
+        match self {
+            Self::Active(map) => {
+                map.get(&id).is_some_and(InstanceState::is_hidden)
+                    || map.get(&0).is_some_and(InstanceState::is_hidden)
+            }
+            Self::Quitting(_) => false,
+        }
+    }
+
+    fn request_close(&mut self, id: u64) {
+        if let Self::Active(map) = self {
+            Self::slot(map, id).request_close();
+        }
+    }
+
+    fn take_close_request(&mut self, id: u64) -> bool {
+        let Self::Active(map) = self else {
+            return false;
+        };
+        let own = map.get_mut(&id).is_some_and(InstanceState::take_prompt);
+        let global = if id != 0 {
+            map.get_mut(&0).is_some_and(InstanceState::take_prompt)
+        } else {
+            false
+        };
+        own || global
+    }
+
+    fn hide(&mut self, id: u64) {
+        if let Self::Active(map) = self {
+            Self::slot(map, id).hide();
+        }
+    }
+
+    fn show(&mut self, id: u64) -> bool {
+        let Self::Active(map) = self else {
+            return false;
+        };
+        let mut changed = map.get_mut(&id).is_some_and(InstanceState::show);
+        if id != 0 {
+            changed |= map.get_mut(&0).is_some_and(InstanceState::show);
+        }
+        changed
+    }
+
+    fn begin_quit(&mut self) {
+        *self = Self::Quitting(WindowPhase(Quitting));
+    }
+}
+
+/// Unified window/tray lifecycle state (per-instance ownership prevents parallel test
+/// instances from stealing close prompts or hidden flags; `0` = broadcast).
+static LIFECYCLE: std::sync::Mutex<ShellLifecycle> = std::sync::Mutex::new(ShellLifecycle::new());
 /// Restore previous window size and position on reopen (written by UI settings).
 static REMEMBER: AtomicBool = AtomicBool::new(false);
 /// Per-instance wake channel for window events (close request, tray action, show/hide):
@@ -120,9 +280,7 @@ pub(crate) fn notify() {
 /// stays empty). Called when `visible` transitions from false to true; clears
 /// only the calling thread's instance so other parallel instances stay hidden.
 pub fn shown_by_system() {
-    let mut hidden = HIDDEN.lock().unwrap();
-    let removed = hidden.remove(&instance()) | hidden.remove(&0);
-    drop(hidden);
+    let removed = LIFECYCLE.lock().unwrap().show(instance());
     if removed {
         notify();
     }
@@ -162,13 +320,11 @@ pub fn set_close_action(action: CloseAction) {
 /// Returns whether this instance has an unanswered close request (clears on read).
 /// Requests for other instances are untouched.
 pub fn take_close_request() -> bool {
-    let mut requested = CLOSE_REQUESTED.lock().unwrap();
-    requested.remove(&instance()) || requested.remove(&0)
+    LIFECYCLE.lock().unwrap().take_close_request(instance())
 }
 
 pub fn is_hidden() -> bool {
-    let hidden = HIDDEN.lock().unwrap();
-    hidden.contains(&instance()) || hidden.contains(&0)
+    LIFECYCLE.lock().unwrap().is_hidden(instance())
 }
 
 /// Whether the main window is currently visible and focused (not hidden to tray,
@@ -186,7 +342,7 @@ pub fn is_active() -> bool {
 /// User clicked close (NSH `on_close_press` or benchmark [`simulate_close`]):
 /// returns true to proceed with closing (quit).
 pub fn close_requested() -> bool {
-    if QUITTING.load(Ordering::Relaxed) {
+    if LIFECYCLE.lock().unwrap().is_quitting() {
         return true;
     }
     match mode() {
@@ -196,7 +352,7 @@ pub fn close_requested() -> bool {
             false
         }
         CloseAction::Ask => {
-            CLOSE_REQUESTED.lock().unwrap().insert(instance());
+            LIFECYCLE.lock().unwrap().request_close(instance());
             notify();
             false
         }
@@ -239,7 +395,7 @@ pub fn start() {
 
 /// Hide window (playback continues).
 pub fn hide() {
-    HIDDEN.lock().unwrap().insert(instance());
+    LIFECYCLE.lock().unwrap().hide(instance());
     notify();
     if let Some(window) = main_window() {
         window.hide();
@@ -248,10 +404,7 @@ pub fn hide() {
 
 /// Show and focus window.
 pub fn show() {
-    let mut hidden = HIDDEN.lock().unwrap();
-    hidden.remove(&instance());
-    hidden.remove(&0);
-    drop(hidden);
+    LIFECYCLE.lock().unwrap().show(instance());
     notify();
     if let Some(window) = main_window() {
         window.show();
@@ -285,7 +438,7 @@ pub(crate) fn before_exit() {
 /// destroying the window still goes through `exit_now` after forwarding
 /// `WM_DESTROY` to the upstream wndproc so the tray icon is removed.
 pub fn quit() {
-    QUITTING.store(true, Ordering::Relaxed);
+    LIFECYCLE.lock().unwrap().begin_quit();
     before_exit();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     nsh_core::element::desktop::quit();
@@ -341,3 +494,46 @@ mod platform;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[path = "other.rs"]
 mod platform;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lifecycle_tracks_instances_broadcast_and_quitting() {
+        let mut lc = ShellLifecycle::new();
+        assert!(!lc.is_hidden(1));
+        assert!(!lc.take_close_request(1));
+
+        // Instance 1 close prompt does not leak to instance 2.
+        lc.request_close(1);
+        assert!(!lc.take_close_request(2));
+        assert!(lc.take_close_request(1));
+        assert!(!lc.take_close_request(1));
+
+        // Broadcast (0) hide marks any instance hidden and clears on show.
+        lc.hide(0);
+        assert!(lc.is_hidden(1));
+        assert!(lc.is_hidden(2));
+        assert!(lc.show(1));
+        assert!(!lc.is_hidden(1));
+        assert!(!lc.is_hidden(2));
+
+        // Hiding instance 1 keeps instance 2 visible.
+        lc.hide(1);
+        assert!(lc.is_hidden(1));
+        assert!(!lc.is_hidden(2));
+        assert!(!lc.show(2));
+        assert!(lc.is_hidden(1));
+        assert!(lc.show(1));
+        assert!(!lc.is_hidden(1));
+
+        // Terminal Quitting state rejects further close prompts/hides.
+        lc.begin_quit();
+        assert!(lc.is_quitting());
+        lc.request_close(1);
+        lc.hide(1);
+        assert!(!lc.take_close_request(1));
+        assert!(!lc.is_hidden(1));
+    }
+}

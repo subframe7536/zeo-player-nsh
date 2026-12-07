@@ -391,17 +391,29 @@ impl LibraryStore {
         self.config().keybinds.clone()
     }
 
+    fn update_keybind(
+        &self,
+        action: &str,
+        key: Option<&str>,
+        mut map_of: impl FnMut(&mut LibraryConfig) -> &mut std::collections::BTreeMap<String, String>,
+    ) {
+        self.update_config(|c| {
+            let map = map_of(c);
+            match key {
+                Some(key) => {
+                    map.insert(action.to_owned(), key.to_owned());
+                }
+                None => {
+                    map.remove(action);
+                }
+            }
+        });
+    }
+
     /// Set keybind for an action: `Some(key)` overrides default (empty = explicitly
     /// unbound), `None` removes the override and restores default.
     pub fn set_keybind(&self, action: &str, key: Option<&str>) {
-        self.update_config(|c| match key {
-            Some(key) => {
-                c.keybinds.insert(action.to_owned(), key.to_owned());
-            }
-            None => {
-                c.keybinds.remove(action);
-            }
-        });
+        self.update_keybind(action, key, |c| &mut c.keybinds);
     }
 
     /// Clear all keybind overrides (restore defaults).
@@ -417,14 +429,7 @@ impl LibraryStore {
     /// Set global keybind for an action: `Some(key)` binds, `None` unbinds
     /// (global defaults are unbound, so there is no "restore default" state).
     pub fn set_global_keybind(&self, action: &str, key: Option<&str>) {
-        self.update_config(|c| match key {
-            Some(key) => {
-                c.global_keybinds.insert(action.to_owned(), key.to_owned());
-            }
-            None => {
-                c.global_keybinds.remove(action);
-            }
-        });
+        self.update_keybind(action, key, |c| &mut c.global_keybinds);
     }
 
     /// Clear all global keybind bindings.

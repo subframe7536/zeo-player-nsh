@@ -10,7 +10,7 @@ use zeo_library::config::library_store;
 use zeo_types::config::TrackEntry;
 
 use crate::ids;
-use crate::library::{album_key, index};
+use crate::library::{album_key, by_disc_track, compare, index};
 
 /// Summary of a group (artist / album / genre).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -36,16 +36,6 @@ pub struct GroupJs {
 struct Group {
     summary: GroupJs,
     tracks: Vec<u32>,
-}
-
-fn compare(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_lowercase().cmp(&b.to_lowercase())
-}
-
-fn by_disc_track(a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
-    (a.disk.unwrap_or(0), a.track.unwrap_or(0))
-        .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
-        .then_with(|| compare(&a.title, &b.title))
 }
 
 fn group_by(

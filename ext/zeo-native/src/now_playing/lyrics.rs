@@ -39,20 +39,8 @@ pub(crate) const BLUR_FADE_MS: f32 = 300.0;
 /// Highlight transition duration: matches programmatic scroll (NSH scroll animation is 300 ms).
 pub(crate) const SCROLL_MS: f32 = 300.0;
 
-/// White with `alpha` opacity.
-fn white_a(alpha: f32) -> AdaptiveColor {
-    AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(alpha)
-}
-
-/// `m:ss`。
-fn format_time(seconds: f64) -> String {
-    let total = if seconds.is_finite() && seconds > 0.0 {
-        seconds.floor() as u64
-    } else {
-        0
-    };
-    format!("{}:{:02}", total / 60, total % 60)
-}
+use super::white_a;
+use crate::library::format_time;
 
 /// Lyrics alignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

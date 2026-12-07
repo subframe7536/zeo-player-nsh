@@ -1,5 +1,6 @@
 use super::*;
 use crate::rule::{Field, Op};
+use zeo_types::config::TrackEntry;
 
 fn entry(path: &str) -> TrackEntry {
     TrackEntry(std::sync::Arc::new(zeo_types::config::TrackShared {

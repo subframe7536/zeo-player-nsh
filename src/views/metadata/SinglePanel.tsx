@@ -47,29 +47,59 @@ export type Fields = Record<string, string>;
 /** Cover change: replace with local image / remove. */
 export type CoverChange = { kind: "replace"; src: string } | { kind: "remove" };
 
+export type SaveStatus =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "error"; message: string };
+
 interface SingleDraft {
   path: string;
   original: Fields;
   values: Fields;
   cover: CoverChange | null;
-  saving: boolean;
-  saved: boolean;
-  error: string | null;
+  status: SaveStatus;
+}
+
+export function coverEditJson(cover: CoverChange | null) {
+  return cover == null ? null : cover.kind === "remove" ? { kind: "remove" } : { kind: "replace", src: cover.src };
+}
+
+export function diffFieldEdits(
+  original: Fields,
+  values: Fields,
+  skip?: (id: string) => boolean,
+  requirePresent = false,
+): [string, unknown][] {
+  const fields: [string, unknown][] = [];
+  for (const id of FIELD_IDS) {
+    if (skip?.(id)) continue;
+    if (requirePresent && !(id in values)) continue;
+    const old = original[id] ?? "";
+    const next = (values[id] ?? "").trim();
+    if (next === old) continue;
+    fields.push([id, next === "" ? "clear" : { set: next }]);
+  }
+  return fields;
+}
+
+export async function pickLyricsText(): Promise<{ ok: true; text: string } | { ok: false; error: string } | null> {
+  const file = await MetaTools.pickFile(t("meta.single.pickLyricsTitle"), t("meta.single.pickLyricsFilter"), ["lrc", "txt"]);
+  if (file == null) return null;
+  try {
+    const text = MetaTools.readTextFile(file);
+    if (text.trim() === "") return { ok: false, error: t("meta.single.lyricsEmptyErr") };
+    return { ok: true, text };
+  } catch (e) {
+    return { ok: false, error: formatBatchError(String(e instanceof Error ? e.message : e)) };
+  }
 }
 
 /** Draft -> write-back edits JSON (unchanged fields omitted; cleared fields become "clear"). */
 export function editsJson(path: string, original: Fields, values: Fields, cover: CoverChange | null): string | null {
   const cue = Tags.isCue(path);
-  const fields: [string, unknown][] = [];
-  for (const id of FIELD_IDS) {
-    if (cue && !Tags.cueEditable(id)) continue;
-    if (!(id in values)) continue;
-    const old = original[id] ?? "";
-    const next = values[id].trim();
-    if (next === old) continue;
-    fields.push([id, next === "" ? "clear" : { set: next }]);
-  }
-  const c = cover ? (cover.kind === "remove" ? { kind: "remove" } : { kind: "replace", src: cover.src }) : null;
+  const fields = diffFieldEdits(original, values, (id) => cue && !Tags.cueEditable(id), true);
+  const c = coverEditJson(cover);
   if (fields.length === 0 && c == null) return null;
   return JSON.stringify(cue ? { fields, coverFile: c } : { fields, cover: c });
 }
@@ -110,9 +140,7 @@ export function SinglePanel(props: { path: string; fresh: boolean; onClose: () =
     original: seed,
     values: { ...seed },
     cover: null,
-    saving: false,
-    saved: false,
-    error: null,
+    status: { kind: "idle" },
   });
   const full = signal<FullRow | null>(null);
   let alive = true;
@@ -154,7 +182,7 @@ export function SinglePanel(props: { path: string; fresh: boolean; onClose: () =
                   <GenreInput
                     value={() => draft().values.Genre ?? ""}
                     onChange={(raw) => edit(draft, "Genre", raw)}
-                    disabled={() => draft().saving}
+                    disabled={() => draft().status.kind === "saving"}
                   />
                 </If>
               </View>
@@ -188,8 +216,14 @@ export function SinglePanel(props: { path: string; fresh: boolean; onClose: () =
   );
 }
 
+const isSaving = (d: SingleDraft) => d.status.kind === "saving";
+
 function edit(draft: Signal<SingleDraft>, id: string, value: string) {
-  draft.update((d) => ({ ...d, values: { ...d.values, [id]: value }, saved: false }));
+  draft.update((d) => ({
+    ...d,
+    values: { ...d.values, [id]: value },
+    status: d.status.kind === "saved" ? { kind: "idle" } : d.status,
+  }));
 }
 
 /** Fields that cannot be edited for CUE tracks: dimmed and read-only. */
@@ -206,7 +240,7 @@ function FieldRow(props: { label: string; id: string; draft: Signal<SingleDraft>
           small
           accessibilityLabel={props.label}
           defaultValue={untracked(props.draft).values[props.id] ?? ""}
-          readonly={ro || props.draft().saving}
+          readonly={ro || isSaving(props.draft())}
           style={{ flex: 1, minWidth: 0, opacity: ro ? 0.55 : 1 }}
           onChange={(e) => edit(props.draft, props.id, e.value)}
         />
@@ -231,7 +265,7 @@ function NumberRow(props: {
         small
         accessibilityLabel={label}
         defaultValue={untracked(props.draft).values[id] ?? ""}
-        readonly={ro || props.draft().saving}
+        readonly={ro || isSaving(props.draft())}
         style={{ width: props.width, opacity: ro ? 0.55 : 1 }}
         onChange={(e) => edit(props.draft, id, e.value)}
       />
@@ -315,7 +349,7 @@ function MultiRow(props: {
               height={TextAreaHeight.Grow(props.min, props.max)}
               accessibilityLabel={props.label}
               defaultValue={untracked(props.draft).values[props.id] ?? ""}
-              readonly={ro || props.draft().saving}
+              readonly={ro || isSaving(props.draft())}
               style={{ flex: 1, minWidth: 0, opacity: ro ? 0.55 : 1 }}
               onChange={(e) => edit(props.draft, props.id, e.value)}
             />
@@ -330,19 +364,14 @@ function MultiRow(props: {
 function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<number> }) {
   const cue = Tags.isCue(untracked(props.draft).path);
   const pick = async () => {
-    const file = await MetaTools.pickFile(t("meta.single.pickLyricsTitle"), t("meta.single.pickLyricsFilter"), ["lrc", "txt"]);
-    if (file == null) return;
-    try {
-      const text = MetaTools.readTextFile(file);
-      if (text.trim() === "") {
-        props.draft.update((d) => ({ ...d, error: t("meta.single.lyricsEmptyErr") }));
-        return;
-      }
-      props.draft.update((d) => ({ ...d, values: { ...d.values, Lyrics: text }, saved: false, error: null }));
-      props.remount.update((r) => r + 1);
-    } catch (e) {
-      props.draft.update((d) => ({ ...d, error: formatBatchError(String(e instanceof Error ? e.message : e)) }));
+    const res = await pickLyricsText();
+    if (!res) return;
+    if (!res.ok) {
+      props.draft.update((d) => ({ ...d, status: { kind: "error", message: res.error } }));
+      return;
     }
+    props.draft.update((d) => ({ ...d, values: { ...d.values, Lyrics: res.text }, status: { kind: "idle" } }));
+    props.remount.update((r) => r + 1);
   };
   return (
     <WrapRow label="">
@@ -350,7 +379,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
         variant="outline"
         size="sm"
         label={t("meta.single.importLyrics")}
-        disabled={cue || props.draft().saving}
+        disabled={cue || isSaving(props.draft())}
         onPress={() => void pick()}
       />
     </WrapRow>
@@ -405,16 +434,16 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
     if (c?.kind === "remove") return null;
     return coverForAlways(d().path, 80);
   };
-  const busy = () => !props.ready() || d().saving;
+  const busy = () => !props.ready() || isSaving(d());
   const pick = async () => {
     if (!untracked(props.ready)) return;
     const file = await MetaTools.pickFile(t("meta.single.pickCoverTitle"), t("meta.single.pickCoverFilter"), ["png", "jpg", "jpeg", "webp", "bmp", "gif"]);
     if (file == null) return;
     if (!MetaTools.coverOk(file)) {
-      props.draft.update((x) => ({ ...x, error: t("meta.single.unsupportedImageErr") }));
+      props.draft.update((x) => ({ ...x, status: { kind: "error", message: t("meta.single.unsupportedImageErr") } }));
       return;
     }
-    props.draft.update((x) => ({ ...x, cover: { kind: "replace", src: file }, saved: false, error: null }));
+    props.draft.update((x) => ({ ...x, cover: { kind: "replace", src: file }, status: { kind: "idle" } }));
   };
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -427,7 +456,13 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
           size="sm"
           label={t("meta.single.removeCover")}
           disabled={busy()}
-          onPress={() => props.draft.update((x) => ({ ...x, cover: { kind: "remove" }, saved: false }))}
+          onPress={() =>
+            props.draft.update((x) => ({
+              ...x,
+              cover: { kind: "remove" },
+              status: x.status.kind === "saved" ? { kind: "idle" } : x.status,
+            }))
+          }
         />
         {cue ? <Text style={{ fontSize: 11, lineHeight: 13, color: faint() }}>{t("meta.single.cueCoverHint")}</Text> : null}
       </View>
@@ -558,23 +593,34 @@ function SingleHeader(props: {
 function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const d = () => props.draft();
   const edits = computed(() => editsJson(d().path, d().original, d().values, d().cover));
-  const look = () => (d().saving ? "saving" : d().error ? "failed" : d().saved && edits() == null ? "saved" : "idle");
-  const blocked = () => !props.ready() || d().saving || !allValid(d().values) || edits() == null;
+  const look = () => {
+    const st = d().status;
+    if (st.kind === "saved" && edits() != null) return "idle";
+    return st.kind;
+  };
+  const errTip = () => {
+    const st = d().status;
+    return st.kind === "error" ? st.message : "";
+  };
+  const blocked = () => !props.ready() || isSaving(d()) || !allValid(d().values) || edits() == null;
   const save = () => {
     const x = untracked(props.draft);
     const json = editsJson(x.path, x.original, x.values, x.cover);
     if (json == null) return;
-    props.draft.update((v) => ({ ...v, saving: true, saved: false, error: null }));
+    props.draft.update((v) => ({ ...v, status: { kind: "saving" } }));
     Tags.save(x.path, json).then(
       () =>
         props.draft.update((v) => ({
           ...v,
-          saving: false,
-          saved: true,
+          status: { kind: "saved" },
           original: { ...v.original, ...v.values },
           cover: null,
         })),
-      (e) => props.draft.update((v) => ({ ...v, saving: false, error: String(e instanceof Error ? e.message : e) })),
+      (e) =>
+        props.draft.update((v) => ({
+          ...v,
+          status: { kind: "error", message: String(e instanceof Error ? e.message : e) },
+        })),
     );
   };
   return (
@@ -586,13 +632,13 @@ function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean })
           <ButtonShell variant="default" size="xs" accessibilityLabel={t("meta.single.saved")} disabled>
             <Icon name="check" size={glyphSize("xs")} color={foreground("default")} />
           </ButtonShell>
-        ) : l() === "failed" ? (
+        ) : l() === "error" ? (
           <TextButton
             variant="destructive"
             size="xs"
             label={t("meta.single.saveFailed")}
             accessibilityLabel={t("common.save")}
-            tip={d().error ?? ""}
+            tip={errTip()}
             disabled={blocked()}
             onPress={save}
           />

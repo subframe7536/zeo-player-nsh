@@ -18,11 +18,20 @@ pub(crate) fn fill_ring(
         l.backlog.clear();
         l.backlog_pos = 0;
     }
-    let (src, src_channels, resampler) = if l.eof {
-        let next = l.next.as_mut().expect("next must exist when eof");
-        (&mut next.source, next.src_channels, &mut next.resampler)
-    } else {
-        (&mut l.source, l.src_channels, &mut l.resampler)
+    let (src, src_channels, resampler) = match &mut l.tail {
+        Tail::Gapless(s) => (
+            &mut s.0.next.source,
+            s.0.next.src_channels,
+            &mut s.0.next.resampler,
+        ),
+        Tail::GaplessDraining(s) => (
+            &mut s.0.next.source,
+            s.0.next.src_channels,
+            &mut s.0.next.resampler,
+        ),
+        Tail::Streaming(_) | Tail::Draining(_) | Tail::Transitioning => {
+            (&mut l.source, l.src_channels, &mut l.resampler)
+        }
     };
     let Some(block) = src.next_block()? else {
         return Ok(true);

@@ -262,7 +262,7 @@ impl<'de> Deserialize<'de> for ThemeColor {
             where
                 E: serde::de::Error,
             {
-                Ok(ThemeColor::Custom(v as u32))
+                self.visit_u64(v as u64)
             }
         }
 

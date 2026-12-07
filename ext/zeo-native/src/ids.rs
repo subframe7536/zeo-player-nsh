@@ -11,6 +11,19 @@ struct Table {
     paths: Vec<Arc<str>>,
 }
 
+impl Table {
+    fn intern(&mut self, path: &str) -> u32 {
+        if let Some(&id) = self.ids.get(path) {
+            return id;
+        }
+        let id = self.paths.len() as u32;
+        let key: Arc<str> = Arc::from(path);
+        self.paths.push(key.clone());
+        self.ids.insert(key, id);
+        id
+    }
+}
+
 fn table() -> &'static Mutex<Table> {
     static TABLE: OnceLock<Mutex<Table>> = OnceLock::new();
     TABLE.get_or_init(Mutex::default)
@@ -18,33 +31,13 @@ fn table() -> &'static Mutex<Table> {
 
 /// Returns the id for a path (allocating one on first sight).
 pub(crate) fn id_of(path: &str) -> u32 {
-    let mut t = table().lock().unwrap();
-    if let Some(&id) = t.ids.get(path) {
-        return id;
-    }
-    let id = t.paths.len() as u32;
-    let key: Arc<str> = Arc::from(path);
-    t.paths.push(key.clone());
-    t.ids.insert(key, id);
-    id
+    table().lock().unwrap().intern(path)
 }
 
 /// Returns ids for a batch of paths.
 pub(crate) fn ids_of<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<u32> {
     let mut t = table().lock().unwrap();
-    paths
-        .into_iter()
-        .map(|path| {
-            if let Some(&id) = t.ids.get(path) {
-                return id;
-            }
-            let id = t.paths.len() as u32;
-            let key: Arc<str> = Arc::from(path);
-            t.paths.push(key.clone());
-            t.ids.insert(key, id);
-            id
-        })
-        .collect()
+    paths.into_iter().map(|path| t.intern(path)).collect()
 }
 
 /// Returns the path for an id (`None` if not yet allocated).

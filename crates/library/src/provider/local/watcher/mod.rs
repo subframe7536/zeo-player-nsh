@@ -30,21 +30,157 @@ pub struct WatchStatus {
     pub error: Option<String>,
 }
 
-struct State {
-    watcher: Option<RecommendedWatcher>,
-    roots: Vec<String>,
-    status: WatchStatus,
+/// Typestate wrapper holding shared rescan history across watcher lifecycle phases.
+struct WatchState<S> {
+    state: S,
+    last_rescan: Option<u64>,
+    last_changes: usize,
 }
 
-fn state() -> &'static Mutex<State> {
-    static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-    STATE.get_or_init(|| {
-        Mutex::new(State {
-            watcher: None,
-            roots: Vec::new(),
-            status: WatchStatus::default(),
+struct Stopped;
+
+struct Watching {
+    _watcher: RecommendedWatcher,
+    roots: Vec<String>,
+    ok: usize,
+    error: Option<String>,
+}
+
+struct Failed {
+    error: String,
+}
+
+impl<S> WatchState<S> {
+    fn into_phase<T>(self, state: T) -> WatchState<T> {
+        WatchState {
+            state,
+            last_rescan: self.last_rescan,
+            last_changes: self.last_changes,
+        }
+    }
+
+    fn stop(self) -> WatchState<Stopped> {
+        self.into_phase(Stopped)
+    }
+
+    fn start(
+        self,
+        watcher: RecommendedWatcher,
+        roots: Vec<String>,
+        ok: usize,
+        error: Option<String>,
+    ) -> WatchState<Watching> {
+        self.into_phase(Watching {
+            _watcher: watcher,
+            roots,
+            ok,
+            error,
         })
-    })
+    }
+
+    fn fail(self, error: String) -> WatchState<Failed> {
+        self.into_phase(Failed { error })
+    }
+}
+
+enum WatchMachine {
+    Stopped(WatchState<Stopped>),
+    Watching(WatchState<Watching>),
+    Failed(WatchState<Failed>),
+    Transitioning,
+}
+
+impl WatchMachine {
+    fn new() -> Self {
+        Self::Stopped(WatchState {
+            state: Stopped,
+            last_rescan: None,
+            last_changes: 0,
+        })
+    }
+
+    fn record_rescan(&mut self, at: u64, changes: usize) {
+        match self {
+            Self::Stopped(s) => {
+                s.last_rescan = Some(at);
+                s.last_changes = changes;
+            }
+            Self::Watching(s) => {
+                s.last_rescan = Some(at);
+                s.last_changes = changes;
+            }
+            Self::Failed(s) => {
+                s.last_rescan = Some(at);
+                s.last_changes = changes;
+            }
+            Self::Transitioning => unreachable!("WatchMachine::Transitioning"),
+        }
+    }
+
+    fn status(&self) -> WatchStatus {
+        match self {
+            Self::Stopped(s) => WatchStatus {
+                roots: 0,
+                last_rescan: s.last_rescan,
+                last_changes: s.last_changes,
+                error: None,
+            },
+            Self::Watching(s) => WatchStatus {
+                roots: s.state.ok,
+                last_rescan: s.last_rescan,
+                last_changes: s.last_changes,
+                error: s.state.error.clone(),
+            },
+            Self::Failed(s) => WatchStatus {
+                roots: 0,
+                last_rescan: s.last_rescan,
+                last_changes: s.last_changes,
+                error: Some(s.state.error.clone()),
+            },
+            Self::Transitioning => unreachable!("WatchMachine::Transitioning"),
+        }
+    }
+
+    fn stop(&mut self) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = Self::Stopped(match cur {
+            Self::Stopped(s) => s,
+            Self::Watching(s) => s.stop(),
+            Self::Failed(s) => s.stop(),
+            Self::Transitioning => unreachable!("WatchMachine::Transitioning"),
+        });
+    }
+
+    fn fail(&mut self, error: String) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = Self::Failed(match cur {
+            Self::Stopped(s) => s.fail(error),
+            Self::Watching(s) => s.fail(error),
+            Self::Failed(s) => s.fail(error),
+            Self::Transitioning => unreachable!("WatchMachine::Transitioning"),
+        });
+    }
+
+    fn start(
+        &mut self,
+        watcher: RecommendedWatcher,
+        roots: Vec<String>,
+        ok: usize,
+        error: Option<String>,
+    ) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = Self::Watching(match cur {
+            Self::Stopped(s) => s.start(watcher, roots, ok, error),
+            Self::Watching(s) => s.start(watcher, roots, ok, error),
+            Self::Failed(s) => s.start(watcher, roots, ok, error),
+            Self::Transitioning => unreachable!("WatchMachine::Transitioning"),
+        });
+    }
+}
+
+fn state() -> &'static Mutex<WatchMachine> {
+    static STATE: OnceLock<Mutex<WatchMachine>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(WatchMachine::new()))
 }
 
 /// Forward change events to the debounce thread.
@@ -89,9 +225,10 @@ fn events() -> &'static Mutex<Sender<notify::Event>> {
                         continue;
                     }
                     let changes = reconcile(&batch, lib);
-                    let mut st = state().lock().unwrap();
-                    st.status.last_rescan = Some(crate::config::unix_now());
-                    st.status.last_changes = changes;
+                    state()
+                        .lock()
+                        .unwrap()
+                        .record_rescan(crate::config::unix_now(), changes);
                 }
             })
             .expect("spawn watcher thread");
@@ -337,20 +474,19 @@ pub fn sync() {
     };
     let mut st = state().lock().unwrap();
     if want.is_empty() {
-        st.watcher = None;
-        st.roots.clear();
-        st.status.roots = 0;
-        st.status.error = None;
+        st.stop();
         return;
     }
-    if st.watcher.is_some() && st.roots == want {
+    if let WatchMachine::Watching(active) = &*st
+        && active.state.roots == want
+    {
         return;
     }
-    st.watcher = None;
+    st.stop();
     let mut watcher = match notify::recommended_watcher(on_event) {
         Ok(w) => w,
         Err(error) => {
-            st.status.error = Some(format!("{error}"));
+            st.fail(format!("{error}"));
             return;
         }
     };
@@ -362,14 +498,12 @@ pub fn sync() {
             Err(error) => errors.push(format!("{root}: {error}")),
         }
     }
-    st.watcher = Some(watcher);
-    st.roots = want;
-    st.status.roots = ok;
-    st.status.error = (!errors.is_empty()).then(|| errors.join("\n"));
+    let error = (!errors.is_empty()).then(|| errors.join("\n"));
+    st.start(watcher, want, ok, error);
 }
 
 pub fn status() -> WatchStatus {
-    state().lock().unwrap().status.clone()
+    state().lock().unwrap().status()
 }
 
 #[cfg(test)]

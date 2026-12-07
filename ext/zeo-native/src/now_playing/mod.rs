@@ -9,3 +9,8 @@ mod wave;
 
 pub use lyrics::LyricsScroller;
 pub use wave::WaveBars;
+
+/// White with `alpha` opacity.
+pub(super) fn white_a(alpha: f32) -> nsh_core::prelude::AdaptiveColor {
+    nsh_core::prelude::AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(alpha)
+}

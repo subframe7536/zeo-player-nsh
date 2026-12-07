@@ -1,5 +1,53 @@
 use super::*;
 
+fn play_at(
+    shared: &Arc<Shared>,
+    media: &MediaSession,
+    loaded: &mut Option<Loaded>,
+    path: PathBuf,
+    queue: Arc<Vec<String>>,
+    index: i64,
+    dev_rate: u32,
+    dev_channels: usize,
+) {
+    load_track(
+        shared,
+        media,
+        loaded,
+        path,
+        queue,
+        index,
+        dev_rate,
+        dev_channels,
+    );
+    shared.playing.store(true, Ordering::Relaxed);
+    publish_media(shared, media, true);
+}
+
+fn apply_queue_order(
+    shared: &Arc<Shared>,
+    base_queue: &Arc<Vec<String>>,
+    mode: LoopMode,
+    loaded: &mut Option<Loaded>,
+) {
+    let queue = ordered_queue(base_queue, mode);
+    let mut slot = shared.track.lock().unwrap();
+    let mut t = (**slot).clone();
+    if let Some(path) = &t.path {
+        t.queue_index = queue
+            .iter()
+            .position(|p| p == path)
+            .map(|i| i as i64)
+            .unwrap_or(t.queue_index.max(0));
+    }
+    t.queue = queue;
+    *slot = Arc::new(t);
+    // Order changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
+    if let Some(l) = loaded.as_mut() {
+        l.tail.cancel_prefetch();
+    }
+}
+
 pub(crate) fn handle_cmd(
     shared: &Arc<Shared>,
     media: &MediaSession,
@@ -18,7 +66,7 @@ pub(crate) fn handle_cmd(
                 .position(|p| p.as_str() == path.to_string_lossy().as_ref())
                 .map(|i| i as i64)
                 .unwrap_or(0);
-            load_track(
+            play_at(
                 shared,
                 media,
                 loaded,
@@ -28,8 +76,6 @@ pub(crate) fn handle_cmd(
                 dev_rate,
                 dev_channels,
             );
-            shared.playing.store(true, Ordering::Relaxed);
-            publish_media(shared, media, true);
         }
         EngineCmd::Cue { path, queue, time } => {
             *base_queue = Arc::new(queue);
@@ -123,7 +169,7 @@ pub(crate) fn handle_cmd(
                 .and_then(|i| queue.get(i))
                 .cloned()
             {
-                load_track(
+                play_at(
                     shared,
                     media,
                     loaded,
@@ -133,8 +179,6 @@ pub(crate) fn handle_cmd(
                     dev_rate,
                     dev_channels,
                 );
-                shared.playing.store(true, Ordering::Relaxed);
-                publish_media(shared, media, true);
             }
         }
         EngineCmd::Next | EngineCmd::Previous => {
@@ -147,7 +191,7 @@ pub(crate) fn handle_cmd(
             if let Some(target) = target
                 && let Some(path) = queue.get(target as usize).cloned()
             {
-                load_track(
+                play_at(
                     shared,
                     media,
                     loaded,
@@ -157,32 +201,13 @@ pub(crate) fn handle_cmd(
                     dev_rate,
                     dev_channels,
                 );
-                shared.playing.store(true, Ordering::Relaxed);
-                publish_media(shared, media, true);
             }
         }
         EngineCmd::SetLoopMode(mode) => {
             shared.loop_mode.store(mode as u8, Ordering::Relaxed);
             // Reorder queue for the new mode: Sequential/Single keep base order, Random shuffles;
             // move current track to its position in the new order.
-            let queue = ordered_queue(base_queue, mode);
-            let mut slot = shared.track.lock().unwrap();
-            let mut t = (**slot).clone();
-            if let Some(path) = &t.path {
-                t.queue_index = queue
-                    .iter()
-                    .position(|p| p == path)
-                    .map(|i| i as i64)
-                    .unwrap_or(t.queue_index.max(0));
-            }
-            t.queue = queue;
-            *slot = Arc::new(t);
-            // Order changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
-            if let Some(l) = loaded.as_mut() {
-                l.next = None;
-                l.eof = false;
-                l.boundary = None;
-            }
+            apply_queue_order(shared, base_queue, mode, loaded);
         }
         EngineCmd::QueueAdd(paths) => {
             // Append to base queue and recompute order for current loop mode; move current
@@ -190,24 +215,7 @@ pub(crate) fn handle_cmd(
             let mut base = (**base_queue).clone();
             base.extend(paths);
             *base_queue = Arc::new(base);
-            let queue = ordered_queue(base_queue, shared.loop_mode());
-            let mut slot = shared.track.lock().unwrap();
-            let mut t = (**slot).clone();
-            if let Some(path) = &t.path {
-                t.queue_index = queue
-                    .iter()
-                    .position(|p| p == path)
-                    .map(|i| i as i64)
-                    .unwrap_or(t.queue_index.max(0));
-            }
-            t.queue = queue;
-            *slot = Arc::new(t);
-            // Queue changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
-            if let Some(l) = loaded.as_mut() {
-                l.next = None;
-                l.eof = false;
-                l.boundary = None;
-            }
+            apply_queue_order(shared, base_queue, shared.loop_mode(), loaded);
         }
         // Device events are intercepted in the main loop (see `run`) and never reach here.
         EngineCmd::Device(_) => {}

@@ -376,16 +376,20 @@ impl LibraryStore {
         }
     }
 
-    /// Update genre separators: persist and re-split from cached tags (no file I/O or stat).
-    pub fn set_separators(&self, separators: &[String]) -> Vec<String> {
+    fn update_separators(
+        &self,
+        separators: &[String],
+        mut apply_cfg: impl FnMut(&mut LibraryConfig, &[String]),
+        mut re_split: impl FnMut(&mut TrackShared, &[String]),
+    ) -> Vec<String> {
         let clean = clean_separators(separators);
-        self.update_config(|c| c.genre_separators.clone_from(&clean));
+        self.update_config(|c| apply_cfg(c, &clean));
         let current = self.tracks();
         let updated: Vec<TrackEntry> = current
             .iter()
             .map(|t| {
                 let mut shared = (*t.0).clone();
-                shared.genres = split_genres(&t.meta.genres, &clean);
+                re_split(&mut shared, &clean);
                 TrackEntry(Arc::new(shared))
             })
             .collect();
@@ -393,21 +397,22 @@ impl LibraryStore {
         clean
     }
 
+    /// Update genre separators: persist and re-split from cached tags (no file I/O or stat).
+    pub fn set_separators(&self, separators: &[String]) -> Vec<String> {
+        self.update_separators(
+            separators,
+            |c, clean| c.genre_separators = clean.to_vec(),
+            |shared, clean| shared.genres = split_genres(&shared.meta.genres, clean),
+        )
+    }
+
     /// Update artist separators: persist and re-split from cached tags (no file I/O or stat).
     pub fn set_artist_separators(&self, separators: &[String]) -> Vec<String> {
-        let clean = clean_separators(separators);
-        self.update_config(|c| c.artist_separators.clone_from(&clean));
-        let current = self.tracks();
-        let updated: Vec<TrackEntry> = current
-            .iter()
-            .map(|t| {
-                let mut shared = (*t.0).clone();
-                shared.artists = split_artists(&t.meta.artist, &clean);
-                TrackEntry(Arc::new(shared))
-            })
-            .collect();
-        *self.tracks.write().unwrap() = Arc::new(updated);
-        clean
+        self.update_separators(
+            separators,
+            |c, clean| c.artist_separators = clean.to_vec(),
+            |shared, clean| shared.artists = split_artists(&shared.meta.artist, clean),
+        )
     }
 
     /// Sync all track sources and rebuild the index (runs on the caller's worker

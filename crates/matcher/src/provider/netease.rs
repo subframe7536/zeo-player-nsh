@@ -30,15 +30,69 @@ const MAX_RETRY_ATTEMPTS: u64 = 3;
 
 const COOKIE_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.');
 
-struct NmtidState {
-    cached: Option<String>,
+struct NmtidProbe<S>(S);
+struct Probing {
     retries_left: u8,
+}
+struct Resolved(String);
+
+impl NmtidProbe<Probing> {
+    fn new(retries_left: u8) -> Self {
+        Self(Probing { retries_left })
+    }
+
+    fn resolve_with_fallback(self, fallback: impl FnOnce() -> String) -> NmtidProbe<Resolved> {
+        let _ = self.0.retries_left;
+        NmtidProbe(Resolved(fallback()))
+    }
+
+    fn record_issued(mut self, issued: Option<String>) -> NmtidMachine {
+        match issued {
+            Some(id) => NmtidMachine::Resolved(NmtidProbe(Resolved(id))),
+            None => {
+                self.0.retries_left = self.0.retries_left.saturating_sub(1);
+                NmtidMachine::Probing(self)
+            }
+        }
+    }
+}
+
+enum NmtidMachine {
+    Probing(NmtidProbe<Probing>),
+    Resolved(NmtidProbe<Resolved>),
+    Transitioning,
+}
+
+impl NmtidMachine {
+    fn resolve(&mut self) -> (Option<String>, bool) {
+        match self {
+            Self::Resolved(r) => (Some(r.0.0.clone()), false),
+            Self::Probing(p) if p.0.retries_left > 0 => (None, true),
+            Self::Probing(_) => {
+                let Self::Probing(p) = std::mem::replace(self, Self::Transitioning) else {
+                    unreachable!();
+                };
+                let fallback = format!("00O{}", generate_hex_id(38, false, "nmtid"));
+                *self = Self::Resolved(p.resolve_with_fallback(|| fallback.clone()));
+                (Some(fallback), false)
+            }
+            Self::Transitioning => unreachable!("NmtidMachine::Transitioning"),
+        }
+    }
+
+    fn record_probe(&mut self, issued: Option<String>) {
+        let cur = std::mem::replace(self, Self::Transitioning);
+        *self = match cur {
+            Self::Probing(p) => p.record_issued(issued),
+            other => other,
+        };
+    }
 }
 
 pub struct NetEaseProvider {
     agent: ureq::Agent,
     device_id: String,
-    nmtid: Mutex<NmtidState>,
+    nmtid: Mutex<NmtidMachine>,
     req_seq: AtomicU64,
 }
 
@@ -47,38 +101,24 @@ impl NetEaseProvider {
         Self {
             agent,
             device_id: generate_hex_id(52, true, "device"),
-            nmtid: Mutex::new(NmtidState {
-                cached: None,
-                retries_left: 3,
-            }),
+            nmtid: Mutex::new(NmtidMachine::Probing(NmtidProbe::new(3))),
             req_seq: AtomicU64::new(0),
         }
     }
 
     fn resolve_nmtid(&self) -> (Option<String>, bool) {
-        let mut guard = self.nmtid.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(id) = &guard.cached {
-            return (Some(id.clone()), false);
-        }
         // Server only issues a valid `Set-Cookie: NMTID=...` on eapi requests without NMTID.
-        if guard.retries_left > 0 {
-            return (None, true);
-        }
-        let fallback = format!("00O{}", generate_hex_id(38, false, "nmtid"));
-        guard.cached = Some(fallback.clone());
-        (Some(fallback), false)
+        self.nmtid
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .resolve()
     }
 
     fn record_nmtid_probe(&self, issued: Option<String>) {
-        let mut guard = self.nmtid.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.cached.is_some() {
-            return;
-        }
-        if let Some(id) = issued {
-            guard.cached = Some(id);
-        } else {
-            guard.retries_left = guard.retries_left.saturating_sub(1);
-        }
+        self.nmtid
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .record_probe(issued);
     }
 
     fn build_header(&self, nmtid: Option<&str>) -> Vec<(&'static str, String)> {

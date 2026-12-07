@@ -793,6 +793,28 @@ pub(crate) fn album_key(t: &TrackEntry) -> String {
     format!("{artist}\u{0}{}", t.display_album())
 }
 
+/// Case-insensitive string ordering.
+pub(crate) fn compare(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_lowercase().cmp(&b.to_lowercase())
+}
+
+/// Disc/track-number ordering with case-insensitive title tie-breaker.
+pub(crate) fn by_disc_track(a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
+    (a.disk.unwrap_or(0), a.track.unwrap_or(0))
+        .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
+        .then_with(|| compare(&a.title, &b.title))
+}
+
+/// Formats seconds as `m:ss`.
+pub(crate) fn format_time(seconds: f64) -> String {
+    let total = if seconds.is_finite() && seconds > 0.0 {
+        seconds.floor() as u64
+    } else {
+        0
+    };
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
 /// Refreshes the mirrored config signal immediately after synchronous `LibraryStore` updates (keybinds, roots).
 fn refresh_now() {
     if let Some(s) = global::<Slot>().with_untracked(|s| s.0) {

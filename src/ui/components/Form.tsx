@@ -469,3 +469,24 @@ export type SelectProps = Omit<SelectWithTriggerProps, "trigger">;
 export function Select(props: SelectProps) {
   return <SelectWithTrigger {...props} />;
 }
+
+/** 16x16 checkbox indicator for multi-select combobox dropdown rows. */
+export function ComboboxCheckIndicator(props: { checked: () => boolean }) {
+  return (
+    <View
+      style={{
+        width: 16,
+        height: 16,
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: border(),
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <If when={props.checked()}>
+        <Icon name="check" size={10} color={fg()} />
+      </If>
+    </View>
+  );
+}

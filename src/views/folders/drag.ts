@@ -1,7 +1,7 @@
 // In-app drag and drop (formerly ui-view-folders's drag.rs): track rows and tree rows can be dragged onto
 // a tree row to move the file/folder on disk. Gesture takes over after `DRAG_SLOP` (smaller moves remain clicks);
 // highlights valid target rows on hover and moves on drop.
-import { signal, untracked, type ListRef } from "nsh";
+import { computed, signal, untracked, type ListRef } from "nsh";
 import { Folders } from "zeo-native";
 import { moveInto, treeRows } from "../../store";
 
@@ -21,17 +21,38 @@ export interface DragState {
   name: string;
 }
 
+type TreeGeo = { x: number; y: number; w: number };
+
+export type DragPhase =
+  | { kind: "idle" }
+  | {
+      kind: "dragging";
+      state: DragState;
+      pointer: { x: number; y: number };
+      over: string | null;
+      treeGeo: TreeGeo | null;
+    };
+
+export const dragPhase = signal<DragPhase>({ kind: "idle" });
 /** Non-null while dragging. */
-export const dragActive = signal<DragState | null>(null);
+export const dragActive = computed(() => {
+  const p = dragPhase();
+  return p.kind === "dragging" ? p.state : null;
+});
 /** Hovered valid target tree row path (used for row highlight). */
-export const dragOver = signal<string | null>(null);
+export const dragOver = computed(() => {
+  const p = dragPhase();
+  return p.kind === "dragging" ? p.over : null;
+});
 /** Pointer position (window coordinates) followed by the drag ghost. */
-export const dragPointer = signal<{ x: number; y: number } | null>(null);
+export const dragPointer = computed(() => {
+  const p = dragPhase();
+  return p.kind === "dragging" ? p.pointer : null;
+});
 /** Tree list scroll offset. */
 export const treeScroll = signal(0);
 
 let treeList: ListRef | null = null;
-let treeGeo: { x: number; y: number; w: number } | null = null;
 
 /** Register the sidebar tree list ref (needed for hit-testing measurements). */
 export function setTreeList(ref: ListRef | null): void {
@@ -39,7 +60,7 @@ export function setTreeList(ref: ListRef | null): void {
 }
 
 /** Tree row path under the pointer (window coordinates). */
-function targetAt(x: number, y: number): string | null {
+function targetAt(treeGeo: TreeGeo | null, x: number, y: number): string | null {
   if (!treeGeo || x < treeGeo.x || x > treeGeo.x + treeGeo.w) return null;
   const index = Math.floor((y - treeGeo.y + untracked(treeScroll)) / (TREE_ROW + ROW_GAP));
   if (index < 0) return null;
@@ -48,36 +69,35 @@ function targetAt(x: number, y: number): string | null {
 
 /** Start drag: measure the tree list bounds and place the ghost at the pointer. */
 export function beginDrag(state: DragState, x: number, y: number): void {
-  dragActive.set(state);
-  dragOver.set(null);
-  dragPointer.set({ x, y });
-  treeGeo = null;
+  dragPhase.set({ kind: "dragging", state, pointer: { x, y }, over: null, treeGeo: null });
   void treeList?.measure().then((m) => {
-    if (m) treeGeo = { x: m.pagePosition.x, y: m.pagePosition.y, w: m.bounds.size.width };
+    if (!m) return;
+    const treeGeo = { x: m.pagePosition.x, y: m.pagePosition.y, w: m.bounds.size.width };
+    dragPhase.update((p) => (p.kind === "dragging" ? { ...p, treeGeo } : p));
   });
 }
 
 /** During drag: move ghost with pointer and recompute valid drop target. */
 export function moveDrag(x: number, y: number): void {
-  dragPointer.set({ x, y });
-  const d = untracked(dragActive);
-  const target = targetAt(x, y);
-  dragOver.set(d && target != null && d.sources.every((s) => Folders.dropOk(s, d.dir, target)) ? target : null);
+  dragPhase.update((p) => {
+    if (p.kind !== "dragging") return p;
+    const target = targetAt(p.treeGeo, x, y);
+    const over =
+      target != null && p.state.sources.every((s) => Folders.dropOk(s, p.state.dir, target)) ? target : null;
+    return { ...p, pointer: { x, y }, over };
+  });
 }
 
 /** Drop: recompute target at release position and move if valid. */
 export function finishDrag(x: number, y: number): void {
   moveDrag(x, y);
-  const d = untracked(dragActive);
-  const target = untracked(dragOver);
+  const p = untracked(dragPhase);
   cancelDrag();
-  if (d && target != null) moveInto(d.sources, d.dir, d.name, target);
+  if (p.kind === "dragging" && p.over != null) moveInto(p.state.sources, p.state.dir, p.state.name, p.over);
 }
 
 export function cancelDrag(): void {
-  dragActive.set(null);
-  dragOver.set(null);
-  dragPointer.set(null);
+  dragPhase.set({ kind: "idle" });
 }
 
 /** Drag gesture handlers attached to a row (`start` returns the drag payload on activation). */

@@ -1,33 +1,109 @@
 use super::*;
 
-/// Active output: consumer + device format. Falls back to [`Sink::Null`] when no
-/// device is available—keeps consuming the ring buffer at device pace (advancing
-/// position, play stats, and gapless switching) until `retry_at` opens a real stream.
-pub(crate) struct Output {
-    pub(crate) sink: Option<Sink>,
+/// Real audio output device backed by a cpal stream.
+pub(crate) struct RealSink {
+    pub(crate) stream: cpal::Stream,
+    /// Device ID recorded when opening by specific endpoint on Windows, to detect default device switches.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) device_id: Option<cpal::DeviceId>,
+}
+
+/// Null fallback output while waiting to recover a real device.
+pub(crate) struct NullFallback {
+    pub(crate) sink: NullSink,
+    pub(crate) retry_at: Instant,
+}
+
+/// Typestate output port parameterized by active sink mode (`RealSink` or `NullFallback`).
+pub(crate) struct OutputPort<S> {
     pub(crate) rate: u32,
     pub(crate) channels: usize,
     /// Whether the stream is running (`play()`/`pause()`). Paused when stopped to
     /// save idle CPU and keep Windows audio session inactive.
     pub(crate) running: bool,
-    /// Device ID recorded when opening by specific endpoint on Windows, to detect default device switches.
-    pub(crate) device_id: Option<cpal::DeviceId>,
+    pub(crate) state: S,
+}
+
+/// Active output: either a live cpal stream or the [`NullFallback`] pacing loop.
+pub(crate) enum Output {
+    Real(OutputPort<RealSink>),
+    Null(OutputPort<NullFallback>),
+    #[doc(hidden)]
+    Transitioning,
 }
 
 impl Output {
     /// Real output device is running (cpal stream), not the null fallback.
     pub(crate) fn real(&self) -> bool {
-        matches!(self.sink, Some(Sink::Cpal(_)))
+        matches!(self, Self::Real(_))
+    }
+
+    pub(crate) fn rate(&self) -> u32 {
+        match self {
+            Self::Real(p) => p.rate,
+            Self::Null(p) => p.rate,
+            Self::Transitioning => unreachable!("Output::Transitioning"),
+        }
+    }
+
+    pub(crate) fn channels(&self) -> usize {
+        match self {
+            Self::Real(p) => p.channels,
+            Self::Null(p) => p.channels,
+            Self::Transitioning => unreachable!("Output::Transitioning"),
+        }
+    }
+
+    pub(crate) fn running(&self) -> bool {
+        match self {
+            Self::Real(p) => p.running,
+            Self::Null(p) => p.running,
+            Self::Transitioning => unreachable!("Output::Transitioning"),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(crate) fn device_id(&self) -> Option<&cpal::DeviceId> {
+        match self {
+            Self::Real(p) => p.state.device_id.as_ref(),
+            Self::Null(_) => None,
+            Self::Transitioning => unreachable!("Output::Transitioning"),
+        }
+    }
+
+    /// Retry timestamp when running on the null fallback.
+    pub(crate) fn retry_at(&self) -> Option<Instant> {
+        match self {
+            Self::Null(p) => Some(p.state.retry_at),
+            Self::Real(_) => None,
+            Self::Transitioning => unreachable!("Output::Transitioning"),
+        }
     }
 }
 
-pub(crate) enum Sink {
-    Cpal(cpal::Stream),
-    /// Null fallback when no output device is available: consumes from the ring
-    /// buffer at device pace so the output callback runs identically (EQ, gain,
-    /// `played`, `listened`), keeping playback working on CI / headless machines.
-    /// `running` tracks playback state and pauses consumption when stopped.
-    Null(NullSink),
+impl OutputPort<NullFallback> {
+    /// Probe for a real device when retry is due: drops `NullSink` only if probing succeeds.
+    pub(crate) fn try_upgrade(
+        mut self,
+        shared: &Arc<Shared>,
+        tx: &std::sync::mpsc::Sender<EngineCmd>,
+    ) -> Output {
+        match probe_stream(shared, tx) {
+            Some((stream, rate, channels, device_id)) => {
+                drop(self);
+                Output::Real(OutputPort {
+                    rate,
+                    channels,
+                    running: true,
+                    state: RealSink { stream, device_id },
+                })
+            }
+            None => {
+                self.state.retry_at = Instant::now() + Duration::from_secs(1);
+                Output::Null(self)
+            }
+        }
+    }
 }
 
 pub(crate) struct NullSink {
@@ -138,7 +214,7 @@ fn resolve_default_output() -> Option<(cpal::Device, Option<cpal::DeviceId>)> {
 /// `out.device_id` and return the corresponding [`DeviceEvent`].
 #[cfg(target_os = "windows")]
 pub(crate) fn poll_default_device_change(out: &Output) -> Option<DeviceEvent> {
-    let opened = out.device_id.as_ref()?;
+    let opened = out.device_id()?;
     match cpal::default_host()
         .default_output_device()
         .and_then(|d| d.id().ok())
@@ -188,29 +264,30 @@ pub(crate) fn probe_stream(
 }
 
 /// Open output: uses a real stream if default device works, otherwise falls back
-/// to [`Sink::Null`] (keeping `fallback` format; consumption continues seamlessly).
+/// to [`NullFallback`] (keeping `fallback` format; consumption continues seamlessly).
 pub(crate) fn open_output(
     shared: &Arc<Shared>,
     tx: &std::sync::mpsc::Sender<EngineCmd>,
     fallback: (u32, usize),
 ) -> Output {
     match probe_stream(shared, tx) {
-        Some((stream, rate, channels, device_id)) => Output {
-            sink: Some(Sink::Cpal(stream)),
+        Some((stream, rate, channels, device_id)) => Output::Real(OutputPort {
             rate,
             channels,
             running: true,
-            device_id,
-        },
+            state: RealSink { stream, device_id },
+        }),
         None => {
             let (rate, channels) = fallback;
-            Output {
-                sink: Some(Sink::Null(NullSink::start(shared.clone(), rate, channels))),
+            Output::Null(OutputPort {
                 rate,
                 channels,
                 running: true,
-                device_id: None,
-            }
+                state: NullFallback {
+                    sink: NullSink::start(shared.clone(), rate, channels),
+                    retry_at: Instant::now() + Duration::from_secs(1),
+                },
+            })
         }
     }
 }
@@ -285,35 +362,38 @@ pub(crate) fn build_stream(
 /// idle CPU and keeps Windows audio session inactive; originally added for
 /// issue #11—harmless to keep). Fade-out already finished in command handling.
 pub(crate) fn sync_stream(out: &mut Output, playing: bool) {
-    if playing == out.running {
+    if playing == out.running() {
         return;
     }
-    match out.sink.as_ref() {
-        Some(Sink::Cpal(stream)) => {
+    match out {
+        Output::Real(port) => {
             let ok = if playing {
-                stream.play().map_err(|e| e.to_string())
+                port.state.stream.play().map_err(|e| e.to_string())
             } else {
-                stream.pause().map_err(|e| e.to_string())
+                port.state.stream.pause().map_err(|e| e.to_string())
             };
             match ok {
-                Ok(()) => out.running = playing,
+                Ok(()) => port.running = playing,
                 Err(err) => eprintln!("zeo-player cpal: {err}"),
             }
         }
-        Some(Sink::Null(null)) => {
-            null.running.store(playing, Ordering::Relaxed);
-            out.running = playing;
+        Output::Null(port) => {
+            port.state.sink.running.store(playing, Ordering::Relaxed);
+            port.running = playing;
         }
-        None => {}
+        Output::Transitioning => unreachable!("Output::Transitioning"),
     }
+}
+
+/// Fill target for `(rate, channels)` capped at 2/3 of ring capacity.
+pub(crate) fn target_for_spec(rate: u32, channels: usize, capacity: usize) -> usize {
+    ring_target(rate, channels).min(capacity * 2 / 3).max(1)
 }
 
 /// Fill target: device-format target capped at 2/3 of ring capacity (capacity
 /// is fixed once, so switching to higher rate/channels reduces buffered seconds).
 pub(crate) fn target_for(out: &Output, capacity: usize) -> usize {
-    ring_target(out.rate, out.channels)
-        .min(capacity * 2 / 3)
-        .max(1)
+    target_for_spec(out.rate(), out.channels(), capacity)
 }
 
 /// Decide whether to rebuild the output stream and/or pause after a device event
@@ -333,11 +413,13 @@ pub(crate) fn restore_after_rebuild(
     out: &Output,
     loaded: &mut Option<Loaded>,
 ) {
+    let rate = out.rate();
+    let channels = out.channels();
     let at = shared.current_time();
-    shared.dev_rate.store(out.rate, Ordering::Relaxed);
+    shared.dev_rate.store(rate, Ordering::Relaxed);
     if let Some(l) = loaded.as_mut() {
-        l.resampler = if l.source.sample_rate != out.rate {
-            match ResamplerState::new(l.source.sample_rate, out.rate, out.channels) {
+        l.resampler = if l.source.sample_rate != rate {
+            match ResamplerState::new(l.source.sample_rate, rate, channels) {
                 Ok(r) => Some(r),
                 Err(err) => {
                     set_error(shared, &format!("Failed to create resampler: {err}"));
@@ -349,14 +431,26 @@ pub(crate) fn restore_after_rebuild(
         };
         l.reset_buffers();
         let actual = l.source.seek(at).unwrap_or(at);
-        reset_ring(shared, actual, out.rate);
+        reset_ring(shared, actual, rate);
     } else {
-        reset_ring(shared, at, out.rate);
+        reset_ring(shared, at, rate);
     }
 }
 
+/// Drop `out` before opening a fresh output stream (old device handle must close first).
+pub(crate) fn rebuild_output(
+    out: &mut Output,
+    shared: &Arc<Shared>,
+    tx: &std::sync::mpsc::Sender<EngineCmd>,
+) {
+    let old = std::mem::replace(out, Output::Transitioning);
+    let fallback = (old.rate(), old.channels());
+    drop(old);
+    *out = open_output(shared, tx, fallback);
+}
+
 /// Handle a device event: pause per plan, rebuild stream if needed (drop old
-/// before opening new). Returns `Some(retry_at)` if device is still unavailable.
+/// before opening new).
 pub(crate) fn handle_device(
     ev: DeviceEvent,
     shared: &Arc<Shared>,
@@ -364,7 +458,7 @@ pub(crate) fn handle_device(
     tx: &std::sync::mpsc::Sender<EngineCmd>,
     out: &mut Output,
     loaded: &mut Option<Loaded>,
-) -> Option<Instant> {
+) {
     let (rebuild, pause) = device_plan(
         ev,
         shared.playing.load(Ordering::Relaxed),
@@ -376,18 +470,13 @@ pub(crate) fn handle_device(
         publish_media(shared, media, true);
     }
     if !rebuild {
-        return None;
+        return;
     }
-    drop(out.sink.take());
-    let fallback = (out.rate, out.channels);
-    *out = open_output(shared, tx, fallback);
+    rebuild_output(out, shared, tx);
     // New consumer (real stream or null) starts running; sync immediately when paused
     // so real stream stays inactive and null sink stops popping to save CPU.
     sync_stream(out, shared.playing.load(Ordering::Relaxed));
     if out.real() {
         restore_after_rebuild(shared, out, loaded);
-        None
-    } else {
-        Some(Instant::now() + Duration::from_secs(1))
     }
 }

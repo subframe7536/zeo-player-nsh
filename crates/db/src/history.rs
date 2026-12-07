@@ -95,6 +95,26 @@ pub(crate) fn add_tag_batch_on(
     Ok(batch)
 }
 
+fn query_batches<T>(
+    conn: &Connection,
+    mut build: impl FnMut(i64, u64, String) -> Option<T>,
+) -> rusqlite::Result<Vec<T>> {
+    let mut stmt =
+        conn.prepare_cached("SELECT id, created_at, summary FROM tag_batches ORDER BY id DESC")?;
+    stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, i64>(1)? as u64,
+            r.get::<_, String>(2)?,
+        ))
+    })?
+    .filter_map(|row| match row {
+        Ok((id, created_at, summary)) => build(id, created_at, summary).map(Ok),
+        Err(e) => Some(Err(e)),
+    })
+    .collect()
+}
+
 pub(crate) fn tag_batches_on(conn: &Connection) -> rusqlite::Result<Vec<TagBatch>> {
     let mut by_batch: HashMap<i64, Vec<String>> = HashMap::new();
     {
@@ -105,30 +125,15 @@ pub(crate) fn tag_batches_on(conn: &Connection) -> rusqlite::Result<Vec<TagBatch
             by_batch.entry(batch).or_default().push(path);
         }
     }
-    let mut stmt =
-        conn.prepare_cached("SELECT id, created_at, summary FROM tag_batches ORDER BY id DESC")?;
-    let batches: Vec<TagBatch> = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, i64>(1)? as u64,
-                r.get::<_, String>(2)?,
-            ))
-        })?
-        .filter_map(|row| match row {
-            Ok((id, created_at, summary)) => {
-                let paths = by_batch.remove(&id)?;
-                Some(Ok(TagBatch {
-                    id,
-                    created_at,
-                    summary,
-                    paths,
-                }))
-            }
-            Err(e) => Some(Err(e)),
+    query_batches(conn, |id, created_at, summary| {
+        let paths = by_batch.remove(&id)?;
+        Some(TagBatch {
+            id,
+            created_at,
+            summary,
+            paths,
         })
-        .collect::<Result<_, _>>()?;
-    Ok(batches)
+    })
 }
 
 pub(crate) fn tag_snapshots_on(
@@ -201,30 +206,15 @@ pub(crate) fn tag_batch_details_on(conn: &Connection) -> rusqlite::Result<Vec<Ta
             by_batch.entry(batch).or_default().push(snap);
         }
     }
-    let mut stmt =
-        conn.prepare_cached("SELECT id, created_at, summary FROM tag_batches ORDER BY id DESC")?;
-    let batches: Vec<TagBatchDetail> = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, i64>(1)? as u64,
-                r.get::<_, String>(2)?,
-            ))
-        })?
-        .filter_map(|row| match row {
-            Ok((id, created_at, summary)) => {
-                let snapshots = by_batch.remove(&id)?;
-                Some(Ok(TagBatchDetail {
-                    id,
-                    created_at,
-                    summary,
-                    snapshots,
-                }))
-            }
-            Err(e) => Some(Err(e)),
+    query_batches(conn, |id, created_at, summary| {
+        let snapshots = by_batch.remove(&id)?;
+        Some(TagBatchDetail {
+            id,
+            created_at,
+            summary,
+            snapshots,
         })
-        .collect::<Result<_, _>>()?;
-    Ok(batches)
+    })
 }
 
 /// Recent write-back batches (newest first, with affected paths).

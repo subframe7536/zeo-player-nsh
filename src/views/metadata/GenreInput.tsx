@@ -6,7 +6,7 @@ import { t } from "nsh/i18n";
 import { Combobox, type SelectEntry, type SelectItem } from "nsh/base";
 import { Library } from "zeo-native";
 import { RADIUS_MD } from "../../ui/components/Button";
-import { TriggerChevron } from "../../ui/components/Form";
+import { ComboboxCheckIndicator, TriggerChevron } from "../../ui/components/Form";
 import { Icon } from "../../ui/icons/Icon";
 import { border, card, faint, fg, hover, input, muted, mutedFg, popover } from "../../ui/theme";
 import { libraryVersion } from "../../store";
@@ -120,21 +120,7 @@ export function GenreInput(props: GenreInputProps) {
         itemStyle={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 }}
         renderItem={(e) => (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View
-              style={{
-                width: 16,
-                height: 16,
-                borderRadius: 4,
-                borderWidth: 1,
-                borderColor: border(),
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <If when={genres().includes(e.value)}>
-                <Icon name="check" size={10} color={fg()} />
-              </If>
-            </View>
+            <ComboboxCheckIndicator checked={() => genres().includes(e.value)} />
             <Text style={{ fontSize: 13, lineHeight: 13, color: fg() }}>{entryLabel(e)}</Text>
           </View>
         )}

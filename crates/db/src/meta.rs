@@ -334,45 +334,17 @@ pub(crate) fn move_meta_on(
             stmt.execute(params![new, *stamp as i64, *modified as i64, old])?;
         }
     }
-    {
-        // Per-track lyrics offset follows file move/rename.
-        let mut stmt =
-            conn.prepare_cached("UPDATE lyrics_offsets SET path = ?1 WHERE path = ?2")?;
-        for (old, new, ..) in rows {
-            stmt.execute(params![new, old])?;
-        }
-    }
-    {
-        // Waveform cache also follows (still hits if fingerprint is unchanged, avoiding recomputation).
-        let mut stmt = conn.prepare_cached("UPDATE waveforms SET path = ?1 WHERE path = ?2")?;
-        for (old, new, ..) in rows {
-            stmt.execute(params![new, old])?;
-        }
-    }
-    {
-        // Play records follow file move/rename (history preserved, only path key updated).
-        let mut stmt = conn.prepare_cached("UPDATE plays SET path = ?1 WHERE path = ?2")?;
-        for (old, new, ..) in rows {
-            stmt.execute(params![new, old])?;
-        }
-    }
-    {
-        // Like timestamps also follow (same as plays).
-        let mut stmt = conn.prepare_cached("UPDATE likes SET path = ?1 WHERE path = ?2")?;
-        for (old, new, ..) in rows {
-            stmt.execute(params![new, old])?;
-        }
-    }
-    {
-        // Added timestamps also follow.
-        let mut stmt = conn.prepare_cached("UPDATE added SET path = ?1 WHERE path = ?2")?;
-        for (old, new, ..) in rows {
-            stmt.execute(params![new, old])?;
-        }
-    }
-    {
-        // Tag history snapshots follow (still revertible by new path after rename).
-        let mut stmt = conn.prepare_cached("UPDATE tag_snapshots SET path = ?1 WHERE path = ?2")?;
+    // Per-track auxiliary tables all key by `path` and follow file move/rename identically.
+    for table in [
+        "lyrics_offsets",
+        "waveforms",
+        "plays",
+        "likes",
+        "added",
+        "tag_snapshots",
+    ] {
+        let sql = format!("UPDATE {table} SET path = ?1 WHERE path = ?2");
+        let mut stmt = conn.prepare_cached(&sql)?;
         for (old, new, ..) in rows {
             stmt.execute(params![new, old])?;
         }

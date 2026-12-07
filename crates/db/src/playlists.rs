@@ -78,12 +78,9 @@ fn write_tracks(conn: &Connection, id: u64, tracks: &[String]) -> rusqlite::Resu
     Ok(())
 }
 
-pub(crate) fn replace_in(conn: &mut Connection, lists: &[PlaylistRow]) -> rusqlite::Result<()> {
-    let tx = conn.transaction()?;
-    tx.execute("DELETE FROM playlist_tracks", [])?;
-    tx.execute("DELETE FROM playlists", [])?;
+fn insert_playlist_rows(conn: &Connection, lists: &[PlaylistRow]) -> rusqlite::Result<()> {
     for (pos, list) in lists.iter().enumerate() {
-        tx.execute(
+        conn.execute(
             "INSERT INTO playlists (id, name, kind, favorite, position, rule) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 list.id as i64,
@@ -95,9 +92,17 @@ pub(crate) fn replace_in(conn: &mut Connection, lists: &[PlaylistRow]) -> rusqli
             ],
         )?;
         if !list.smart {
-            write_tracks(&tx, list.id, &list.tracks)?;
+            write_tracks(conn, list.id, &list.tracks)?;
         }
     }
+    Ok(())
+}
+
+pub(crate) fn replace_in(conn: &mut Connection, lists: &[PlaylistRow]) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM playlist_tracks", [])?;
+    tx.execute("DELETE FROM playlists", [])?;
+    insert_playlist_rows(&tx, lists)?;
     tx.commit()
 }
 
@@ -393,22 +398,7 @@ pub(crate) fn import_json_once(conn: &Connection, file: &Path) -> bool {
     // is not worthwhile — run transaction statements directly.
     let result = (|| -> rusqlite::Result<()> {
         conn.execute_batch("BEGIN")?;
-        for (pos, list) in lists.iter().enumerate() {
-            conn.execute(
-                "INSERT INTO playlists (id, name, kind, favorite, position, rule) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    list.id as i64,
-                    list.name,
-                    if list.smart { "smart" } else { "manual" },
-                    list.favorite as i64,
-                    pos as i64,
-                    list.rule
-                ],
-            )?;
-            if !list.smart {
-                write_tracks(conn, list.id, &list.tracks)?;
-            }
-        }
+        insert_playlist_rows(conn, &lists)?;
         conn.execute_batch("COMMIT")
     })();
     match result {

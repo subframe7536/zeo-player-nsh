@@ -256,12 +256,15 @@ fn first_file_index(lines: &[String]) -> usize {
         .unwrap_or(lines.len())
 }
 
-fn apply_header_field(lines: &mut Vec<String>, field: TagField, value: Option<&str>) {
-    let Some((key, sub)) = header_spec(field) else {
-        return;
-    };
-    let end = first_file_index(lines);
-    let matches: Vec<usize> = (0..end)
+fn apply_field_in_range(
+    lines: &mut Vec<String>,
+    range: std::ops::Range<usize>,
+    key: &str,
+    sub: Option<&str>,
+    value: Option<&str>,
+    choose_insert: impl FnOnce(&[String]) -> (usize, String),
+) {
+    let matches: Vec<usize> = range
         .filter(|&i| matches_spec(&lines[i], key, sub))
         .collect();
     match value {
@@ -278,23 +281,34 @@ fn apply_header_field(lines: &mut Vec<String>, field: TagField, value: Option<&s
                     lines.remove(i);
                 }
             } else {
-                // Insert REM after existing REM lines; insert non-REM before the first FILE.
-                let insert_at = if key == "REM" {
-                    (0..end)
-                        .rfind(|&i| line_key(&lines[i]).0 == "REM")
-                        .map_or(0, |i| i + 1)
-                } else {
-                    end
-                };
-                let indent = if insert_at > 0 && insert_at <= end {
-                    leading_ws(&lines[insert_at - 1]).to_owned()
-                } else {
-                    String::new()
-                };
+                let (insert_at, indent) = choose_insert(lines);
                 lines.insert(insert_at, build_line(&indent, key, sub, val));
             }
         }
     }
+}
+
+fn apply_header_field(lines: &mut Vec<String>, field: TagField, value: Option<&str>) {
+    let Some((key, sub)) = header_spec(field) else {
+        return;
+    };
+    let end = first_file_index(lines);
+    apply_field_in_range(lines, 0..end, key, sub, value, |lines| {
+        // Insert REM after existing REM lines; insert non-REM before the first FILE.
+        let insert_at = if key == "REM" {
+            (0..end)
+                .rfind(|&i| line_key(&lines[i]).0 == "REM")
+                .map_or(0, |i| i + 1)
+        } else {
+            end
+        };
+        let indent = if insert_at > 0 && insert_at <= end {
+            leading_ws(&lines[insert_at - 1]).to_owned()
+        } else {
+            String::new()
+        };
+        (insert_at, indent)
+    });
 }
 
 fn find_track_range(lines: &[String], track_no: u32) -> Option<(usize, usize)> {
@@ -333,35 +347,17 @@ fn apply_track_field(
         return Err(format!("Track {track_no:02} not found in CUE"));
     };
     let body_start = start + 1;
-    let matches: Vec<usize> = (body_start..end)
-        .filter(|&i| matches_spec(&lines[i], key, sub))
-        .collect();
-    match value {
-        None => {
-            for &i in matches.iter().rev() {
-                lines.remove(i);
-            }
-        }
-        Some(val) => {
-            if let Some(&first) = matches.first() {
-                let indent = leading_ws(&lines[first]).to_owned();
-                lines[first] = build_line(&indent, key, sub, val);
-                for &i in matches[1..].iter().rev() {
-                    lines.remove(i);
-                }
-            } else {
-                // Prefer inserting before the first INDEX line to match standard CUE layout.
-                let insert_at = (body_start..end)
-                    .find(|&i| line_key(&lines[i]).0 == "INDEX")
-                    .unwrap_or(end);
-                let indent = (body_start..end)
-                    .find(|&i| !lines[i].trim().is_empty())
-                    .map(|i| leading_ws(&lines[i]).to_owned())
-                    .unwrap_or_else(|| format!("{}  ", leading_ws(&lines[start])));
-                lines.insert(insert_at, build_line(&indent, key, sub, val));
-            }
-        }
-    }
+    apply_field_in_range(lines, body_start..end, key, sub, value, |lines| {
+        // Prefer inserting before the first INDEX line to match standard CUE layout.
+        let insert_at = (body_start..end)
+            .find(|&i| line_key(&lines[i]).0 == "INDEX")
+            .unwrap_or(end);
+        let indent = (body_start..end)
+            .find(|&i| !lines[i].trim().is_empty())
+            .map(|i| leading_ws(&lines[i]).to_owned())
+            .unwrap_or_else(|| format!("{}  ", leading_ws(&lines[start])));
+        (insert_at, indent)
+    });
     Ok(())
 }
 

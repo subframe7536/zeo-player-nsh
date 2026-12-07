@@ -18,9 +18,7 @@ const GROW_SECS: f32 = 0.45;
 /// Height of the waveform area.
 const H: f32 = 26.0;
 
-fn white_a(alpha: f32) -> AdaptiveColor {
-    AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(alpha)
-}
+use super::white_a;
 
 /// Schedules one frame of the grow-in tween (`grow` eases out cubic 0->1); stops if generation changes.
 fn schedule_grow(grow: Signal<f32>, generation: Rc<Cell<u64>>, my: u64, start: Instant) {

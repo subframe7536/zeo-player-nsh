@@ -5,7 +5,7 @@ import { t } from "nsh/i18n";
 import { Combobox } from "nsh/base";
 import { Library, MetaTools } from "zeo-native";
 import { RADIUS_MD, TextButton } from "../../ui/components/Button";
-import { TriggerChevron } from "../../ui/components/Form";
+import { ComboboxCheckIndicator, TriggerChevron } from "../../ui/components/Form";
 import { TextInput } from "../../ui/components/TextInput";
 import { Icon } from "../../ui/icons/Icon";
 import { border, card, faint, fg, hover, input, muted, mutedFg, popover } from "../../ui/theme";
@@ -116,21 +116,7 @@ function SeparatorsSection(props: {
           const name = presetName(e.value);
           return (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: 4,
-                  borderWidth: 1,
-                  borderColor: border(),
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <If when={props.get().includes(e.value)}>
-                  <Icon name="check" size={10} color={fg()} />
-                </If>
-              </View>
+              <ComboboxCheckIndicator checked={() => props.get().includes(e.value)} />
               <Text style={{ minWidth: 14, fontSize: 13, lineHeight: 13, fontWeight: "600", color: fg() }}>
                 {name != null ? separatorLabel(e.value) : e.title}
               </Text>

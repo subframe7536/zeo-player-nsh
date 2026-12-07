@@ -50,12 +50,23 @@ pub struct Player {
 /// Saved playback state.
 #[derive(Default)]
 struct Memory {
-    last: Option<LastPlayed>,
-    playing: bool,
+    progress: SavedProgress,
     queue: Option<Arc<Vec<String>>>,
+}
+
+#[derive(Default)]
+enum SavedProgress {
+    #[default]
+    Unsaved,
+    Saved(SavedMemory),
+}
+
+struct SavedMemory {
+    last: LastPlayed,
+    playing: bool,
     /// Timestamp when `last` was last saved: used to estimate expected position
     /// while playing and distinguish seeks from natural progression.
-    saved_at: Option<Instant>,
+    saved_at: Instant,
 }
 
 /// Periodic save interval during playback (track/play-state/seek/queue changes save immediately).
@@ -67,26 +78,24 @@ const SEEK_JUMP_SECS: f64 = 2.0;
 /// toggle, or seek; every [`REMEMBER_EVERY`] during normal playback; never while paused
 /// at a fixed position.
 fn progress_moved(
-    old: Option<&LastPlayed>,
-    was_playing: bool,
-    saved_at: Option<Instant>,
+    prev: Option<&SavedMemory>,
     path: &str,
     time: f64,
     playing: bool,
     now: Instant,
 ) -> bool {
-    let (Some(old), Some(saved_at)) = (old, saved_at) else {
+    let Some(prev) = prev else {
         return true;
     };
-    if old.path != path || was_playing != playing {
+    if prev.last.path != path || prev.playing != playing {
         return true;
     }
-    let elapsed = now.saturating_duration_since(saved_at);
+    let elapsed = now.saturating_duration_since(prev.saved_at);
     let expected = if playing { elapsed.as_secs_f64() } else { 0.0 };
-    if (time - old.time - expected).abs() >= SEEK_JUMP_SECS {
+    if (time - prev.last.time - expected).abs() >= SEEK_JUMP_SECS {
         return true;
     }
-    playing && elapsed >= REMEMBER_EVERY && time != old.time
+    playing && elapsed >= REMEMBER_EVERY && time != prev.last.time
 }
 
 impl Player {
@@ -189,19 +198,14 @@ impl Player {
         }
         let now = Instant::now();
         let mut memory = self.memory.lock().unwrap();
-        let moved = progress_moved(
-            memory.last.as_ref(),
-            memory.playing,
-            memory.saved_at,
-            path,
-            snap.current_time,
-            snap.is_playing,
-            now,
-        ) || (force
-            && memory
-                .last
-                .as_ref()
-                .is_none_or(|old| old.path != path || old.time != snap.current_time));
+        let prev = match &memory.progress {
+            SavedProgress::Saved(s) => Some(s),
+            SavedProgress::Unsaved => None,
+        };
+        let moved = progress_moved(prev, path, snap.current_time, snap.is_playing, now)
+            || (force
+                && prev
+                    .is_none_or(|old| old.last.path != path || old.last.time != snap.current_time));
         let queue = (!memory
             .queue
             .as_ref()
@@ -215,9 +219,11 @@ impl Player {
             time: snap.current_time,
         };
         if moved {
-            memory.last = Some(last.clone());
-            memory.playing = snap.is_playing;
-            memory.saved_at = Some(now);
+            memory.progress = SavedProgress::Saved(SavedMemory {
+                last: last.clone(),
+                playing: snap.is_playing,
+                saved_at: now,
+            });
         }
         if let Some(queue) = &queue {
             memory.queue = Some(queue.clone());
@@ -550,92 +556,35 @@ mod remember_tests {
     fn progress_is_throttled_but_actions_save_immediately() {
         let t0 = Instant::now();
         let at = |secs: u64| t0 + Duration::from_secs(secs);
-        let old = last("a.flac", 30.0);
+        let old = SavedMemory {
+            last: last("a.flac", 30.0),
+            playing: true,
+            saved_at: t0,
+        };
+        let paused = SavedMemory {
+            last: last("a.flac", 30.0),
+            playing: false,
+            saved_at: t0,
+        };
         // First / track change / play-pause toggle: save immediately.
-        assert!(progress_moved(None, true, None, "a.flac", 30.0, true, t0));
-        assert!(progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "b.flac",
-            0.0,
-            true,
-            at(1)
-        ));
-        assert!(progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            31.0,
-            false,
-            at(1)
-        ));
+        assert!(progress_moved(None, "a.flac", 30.0, true, t0));
+        assert!(progress_moved(Some(&old), "b.flac", 0.0, true, at(1)));
+        assert!(progress_moved(Some(&old), "a.flac", 31.0, false, at(1)));
         // Natural progression during playback: skip within 10s, save at 10s.
-        assert!(!progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            35.0,
-            true,
-            at(5)
-        ));
-        assert!(!progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            39.5,
-            true,
-            at(9)
-        ));
-        assert!(progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            40.0,
-            true,
-            at(10)
-        ));
+        assert!(!progress_moved(Some(&old), "a.flac", 35.0, true, at(5)));
+        assert!(!progress_moved(Some(&old), "a.flac", 39.5, true, at(9)));
+        assert!(progress_moved(Some(&old), "a.flac", 40.0, true, at(10)));
         // Seek (deviation >= 2s from expected): save immediately, forward or backward.
-        assert!(progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            90.0,
-            true,
-            at(3)
-        ));
-        assert!(progress_moved(
-            Some(&old),
-            true,
-            Some(t0),
-            "a.flac",
-            5.0,
-            true,
-            at(3)
-        ));
+        assert!(progress_moved(Some(&old), "a.flac", 90.0, true, at(3)));
+        assert!(progress_moved(Some(&old), "a.flac", 5.0, true, at(3)));
         // Paused: fixed position never saves; scrubbing while paused saves.
         assert!(!progress_moved(
-            Some(&old),
-            false,
-            Some(t0),
+            Some(&paused),
             "a.flac",
             30.0,
             false,
             at(60)
         ));
-        assert!(progress_moved(
-            Some(&old),
-            false,
-            Some(t0),
-            "a.flac",
-            12.0,
-            false,
-            at(1)
-        ));
+        assert!(progress_moved(Some(&paused), "a.flac", 12.0, false, at(1)));
     }
 }

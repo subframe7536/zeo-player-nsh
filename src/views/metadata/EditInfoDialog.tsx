@@ -17,8 +17,7 @@ import { closeEditInfo } from "../../store";
 import { matchPrefs, SOURCES, updateMatchPrefs } from "../base/MatchPrefs";
 import { CandidateRow } from "./BatchMatchDialog";
 import { GenreInput } from "./GenreInput";
-import { allValid, type CoverChange, type Fields, FIELD_IDS } from "./SinglePanel";
-import { formatBatchError } from "./widgets";
+import { allValid, type CoverChange, coverEditJson, diffFieldEdits, type Fields, FIELD_IDS, pickLyricsText } from "./SinglePanel";
 
 interface TagDraft {
   path: string;
@@ -66,25 +65,16 @@ function valid(d: TagDraft): boolean {
 /** Draft -> write-back edits: omit unchanged fields, "clear" emptied ones; lyrics write only to the chosen target. */
 function editsJson(d: TagDraft): string {
   const cue = Tags.isCue(d.path);
-  const fields: [string, unknown][] = [];
-  for (const id of FIELD_IDS) {
-    if (cue && !Tags.cueEditable(id)) continue;
-    if (d.lrcTarget && id === "Lyrics") continue;
-    const old = d.original[id] ?? "";
-    const next = trimmed(d.values[id]);
-    if (next === old) continue;
-    fields.push([id, next === "" ? "clear" : { set: next }]);
-  }
+  const fields = diffFieldEdits(d.original, d.values, (id) => (cue && !Tags.cueEditable(id)) || (d.lrcTarget && id === "Lyrics"));
   let lrc: unknown = null;
   if (!cue && d.lrcTarget) {
     const next = d.lrcText.trim();
     if (next !== d.lrcOriginal.trim()) lrc = next === "" ? "clear" : { set: next };
   }
-  const c = (x: CoverChange | null) => (x == null ? null : x.kind === "remove" ? { kind: "remove" } : { kind: "replace", src: x.src });
   return JSON.stringify({
     fields,
-    cover: cue || d.coverTarget ? null : c(d.cover),
-    coverFile: cue || d.coverTarget ? c(d.coverFile) : null,
+    cover: cue || d.coverTarget ? null : coverEditJson(d.cover),
+    coverFile: cue || d.coverTarget ? coverEditJson(d.coverFile) : null,
     lrc,
   });
 }
@@ -444,21 +434,16 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
   const lrcExists = untracked(draft).lrcExists;
   const fileMode = () => draft().lrcTarget;
   const pick = async () => {
-    const file = await MetaTools.pickFile(t("meta.single.pickLyricsTitle"), t("meta.single.pickLyricsFilter"), ["lrc", "txt"]);
-    if (file == null) return;
-    try {
-      const text = MetaTools.readTextFile(file);
-      if (text.trim() === "") {
-        draft.update((d) => ({ ...d, error: t("meta.single.lyricsEmptyErr") }));
-        return;
-      }
-      draft.update((d) =>
-        d.lrcTarget ? { ...d, lrcText: text, error: null } : { ...d, values: { ...d.values, Lyrics: text }, error: null },
-      );
-      props.remount.update((r) => r + 1);
-    } catch (e) {
-      draft.update((d) => ({ ...d, error: formatBatchError(String(e instanceof Error ? e.message : e)) }));
+    const res = await pickLyricsText();
+    if (!res) return;
+    if (!res.ok) {
+      draft.update((d) => ({ ...d, error: res.error }));
+      return;
     }
+    draft.update((d) =>
+      d.lrcTarget ? { ...d, lrcText: res.text, error: null } : { ...d, values: { ...d.values, Lyrics: res.text }, error: null },
+    );
+    props.remount.update((r) => r + 1);
   };
   const hint = () =>
     fileMode()
