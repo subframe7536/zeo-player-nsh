@@ -1,7 +1,7 @@
 // Playlist state: loaded from SQLite (Rust `Playlists`), reloaded on storage version
 // change; ensures Favorites is first, handles like/unlike and add/remove (formerly
 // ui-store playlists.rs).
-import { computed, signal, untracked } from "nsh";
+import { batch, computed, signal, untracked } from "nsh";
 import { t } from "nsh/i18n";
 import { AlertDialog } from "nsh/base";
 import { Playlists, type PlaylistJs } from "zeo-native";
@@ -10,6 +10,9 @@ import { currentPath } from "./engine";
 import { nav, navigate } from "./ui";
 
 const version = await Playlists.version();
+const localVersion = signal(0);
+const bump = () => localVersion.update((n) => n + 1);
+let loadedVersion = -1;
 
 function fromJs(p: PlaylistJs): Playlist {
   const base = { id: p.id, name: p.name, ...(p.favorite ? { favorite: true } : {}) };
@@ -40,10 +43,15 @@ function load(): Playlist[] {
   return fixed;
 }
 
-/** All playlists in sidebar order (reloads on storage version change). */
-export const playlists = computed<Playlist[]>(() => {
+/** All playlists in sidebar order (reloads on storage version change or local write). */
+export const playlists = computed<Playlist[]>((prev) => {
   version();
-  return untracked(load);
+  localVersion();
+  const current = Playlists.versionNow();
+  if (prev != null && current === loadedVersion) return prev;
+  const next = untracked(load);
+  loadedVersion = Playlists.versionNow();
+  return next;
 });
 
 /** Track path set of the Favorites playlist (O(1) lookup). */
@@ -65,6 +73,7 @@ export function isLiked(path: string): boolean {
 /** Toggle favorite for `path`: prepends to Favorites or removes from it. */
 export function toggleLike(path: string): void {
   Playlists.toggleLike(path);
+  bump();
 }
 
 /** Whether the current track is in Favorites (subscribes caller). */
@@ -82,11 +91,13 @@ export function toggleLikeCurrent(): void {
 /** Append tracks to a manual playlist (skips tracks already present). */
 export function addToPlaylist(id: number, paths: string[]): void {
   Playlists.addTracks(id, paths);
+  bump();
 }
 
 /** Remove one track from a manual playlist. */
 export function removeFromPlaylist(id: number, path: string): void {
   Playlists.removeTracks(id, [path]);
+  bump();
 }
 
 /** Playlist editor dialog draft. */
@@ -132,8 +143,11 @@ export function saveDraft(draft: Draft): number {
       dedup(draft.add),
     );
   }
-  editor.set(null);
-  if (draft.id == null) navigate("playlist", id);
+  batch(() => {
+    bump();
+    editor.set(null);
+    if (draft.id == null) navigate("playlist", id);
+  });
   return id;
 }
 
@@ -142,8 +156,11 @@ export function deletePlaylist(id: number): void {
   const p = playlist(id);
   if (!p || p.favorite) return;
   Playlists.delete(id);
-  const now = untracked(nav);
-  if (now.page === "playlist" && now.playlistId === id) navigate("home");
+  batch(() => {
+    bump();
+    const now = untracked(nav);
+    if (now.page === "playlist" && now.playlistId === id) navigate("home");
+  });
 }
 
 /** Confirm before deleting (system dialog). */
