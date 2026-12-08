@@ -2,17 +2,16 @@
 // (formerly playback parts of ui-store install.rs / commands.rs / format.rs).
 import { computed, effect, signal, untracked } from "nsh";
 import { Player } from "zeo-native";
+import { nativeSignal } from "./native";
 
 /** Cold player state (playing/paused, loading, duration, volume, loop mode, current track). */
+export const playback = nativeSignal(Player.snapshot(), () => Player.state());
 /** Current playback position in seconds (~10 Hz). */
+export const playbackTime = nativeSignal(Player.currentTime(), () => Player.time());
 /** Play queue (track IDs). */
+export const queue = nativeSignal(Player.queueNow(), () => Player.queue());
 /** Current track's large artwork (`data:` URI). */
-export const [playback, playbackTime, queue, artwork] = await Promise.all([
-  Player.state(),
-  Player.time(),
-  Player.queue(),
-  Player.artwork(),
-]);
+export const artwork = nativeSignal(Player.artworkNow(), () => Player.artwork());
 
 /** Fine-grained cold playback slices so views/effects only wake when their field changes. */
 export const isPlaying = computed(() => playback().playing);

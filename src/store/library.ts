@@ -4,6 +4,7 @@
 import { computed } from "nsh";
 import { t } from "nsh/i18n";
 import { Library } from "zeo-native";
+import { nativeSignal } from "./native";
 
 export type Appearance = "system" | "light" | "dark";
 export type Language = "system" | "en" | "zh-cn";
@@ -70,17 +71,14 @@ export interface LibraryConfig {
   ffmpeg_path?: string | null;
 }
 
-const [configJson, progress, watcher, libraryVersion] = await Promise.all([
-  Library.config(),
-  Library.progress(),
-  Library.watcher(),
-  Library.version(),
-]);
-
+const configJson = nativeSignal(Library.configNow(), () => Library.config());
 /** Scan progress. */
+export const progress = nativeSignal(Library.progressNow(), () => Library.progress());
 /** Folder watcher status. */
-/** Library version: increments whenever tracks or directory snapshots change. */
-export { libraryVersion, progress, watcher };
+export const watcher = nativeSignal(Library.watcherNow(), () => Library.watcher());
+/** Library version: increments whenever tracks or directory snapshots change
+ * (used only as a re-query trigger, so seeding with 0 just causes one extra refresh). */
+export const libraryVersion = nativeSignal(0, () => Library.version());
 
 /** Library config (notifies only on change). */
 export const config = computed<LibraryConfig>(() => JSON.parse(configJson()) as LibraryConfig);

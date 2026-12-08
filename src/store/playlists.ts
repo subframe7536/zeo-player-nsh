@@ -7,9 +7,10 @@ import { AlertDialog } from "nsh/base";
 import { Playlists, type PlaylistJs } from "zeo-native";
 import { dedup, defaultRule, ensureFavorites, FAVORITES_NAME, type Playlist, type Rule, ruleFromJson, ruleToJson } from "../playlists";
 import { currentPath } from "./engine";
+import { nativeSignal } from "./native";
 import { nav, navigate } from "./ui";
 
-const version = await Playlists.version();
+const version = nativeSignal(Playlists.versionNow(), () => Playlists.version());
 const localVersion = signal(0);
 const bump = () => localVersion.update((n) => n + 1);
 let loadedVersion = -1;
