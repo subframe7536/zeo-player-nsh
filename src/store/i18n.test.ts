@@ -1,8 +1,8 @@
 // Unit tests for `src/store/i18n` and `locales/*.json`: verify locale resolution
-// and that `en.json` / `zh-CN.json` have identical keys and placeholders.
+// and that `en.json` / `zh.json` have identical keys and placeholders.
 import { expect, test } from "nsh/test";
 import en from "../../locales/en.json";
-import zhCn from "../../locales/zh-CN.json";
+import zhCn from "../../locales/zh.json";
 import { resolveLocale } from "./i18n";
 
 function flatten(obj: Record<string, unknown>, prefix = ""): Record<string, string> {
@@ -24,7 +24,7 @@ function placeholders(s: string): string[] {
   return [...s.matchAll(/%\{([^}]+)\}/g)].map((m) => m[1]).sort();
 }
 
-test("en.json and zh-CN.json have identical keys and placeholders", () => {
+test("en.json and zh.json have identical keys and placeholders", () => {
   const enFlat = flatten(en as unknown as Record<string, unknown>);
   const zhFlat = flatten(zhCn as unknown as Record<string, unknown>);
 

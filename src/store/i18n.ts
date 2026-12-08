@@ -17,14 +17,23 @@ export function resolveLocale(
   return first.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 }
 
-/** Currently active UI locale. */
-export const activeLocale = computed<ResolvedLocale>(() =>
-  resolveLocale(config().language, localeSettings().languages),
-);
+/** UI language preference from config. */
+const languagePref = computed(() => config().language);
 
-// Sync nsh/i18n when config or system languages change.
+// Sync nsh/i18n with the preference. "system" must clear the override (`null`)
+// rather than pin a resolved tag: an override is moved to the front of
+// `localeSettings().languages`, so resolving "system" from that list would keep
+// returning the previously chosen language. The Chinese dictionary is `zh` so that
+// NSH's own prefix matching maps system tags like `zh-Hans-CN` to it.
 effect(() => {
-  setLocale(activeLocale());
+  const pref = languagePref();
+  setLocale(pref === "en" ? "en" : pref === "zh-cn" ? "zh" : null);
+});
+
+/** Currently active UI locale (with no override active in "system" mode, `languages` is the system list). */
+export const activeLocale = computed<ResolvedLocale>(() => {
+  const pref = languagePref();
+  return pref === "en" || pref === "zh-cn" ? resolveLocale(pref, null) : resolveLocale(pref, localeSettings().languages);
 });
 
 export function revealLabel(): string {

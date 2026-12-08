@@ -3,7 +3,7 @@
 import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
 
-setLocale("zh-CN");
+setLocale("zh");
 import {
   ALL_ACTIONS,
   GLOBAL_ACTIONS,

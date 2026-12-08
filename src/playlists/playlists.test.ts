@@ -4,7 +4,7 @@
 import { setLocale } from "nsh/i18n";
 import { expect, test } from "nsh/test";
 
-setLocale("zh-CN");
+setLocale("zh");
 import {
   ALL_FIELDS,
   ALL_SORTS,
