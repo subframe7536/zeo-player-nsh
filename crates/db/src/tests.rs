@@ -1,4 +1,4 @@
-use crate::conn::{SCHEMA_V1, SCHEMA_VERSION, migrate};
+use crate::conn::{SCHEMA, SCHEMA_VERSION, migrate};
 use crate::meta::*;
 use crate::stats::*;
 use rusqlite::{Connection, params};
@@ -15,52 +15,70 @@ fn columns(conn: &Connection) -> Vec<String> {
         .unwrap()
 }
 
-/// Migrate v3 DB to v4: four `rg_` columns appear, old rows remain with NULL rg columns.
-#[test]
-fn replaygain_migrate_adds_columns() {
-    let conn = Connection::open_in_memory().unwrap();
-    // Construct a v3 DB: v1 tables + v2/v3 migrations + user_version=3.
-    conn.execute_batch(SCHEMA_V1).unwrap();
-    conn.execute_batch(
-        "ALTER TABLE tracks ADD COLUMN art_hue REAL;
-         ALTER TABLE tracks ADD COLUMN art_sat REAL;
-         UPDATE tracks SET lyrics = NULL;
-         PRAGMA user_version = 3;",
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO tracks (path, stamp, size, modified, title, artist, album, \
-         album_artist, duration, has_art, genres, album_artists, composers) \
-         VALUES ('a.flac', 1, 1, 1, 't', 'a', 'al', 'aa', 1.0, 0, '[]', '[]', '[]')",
-        [],
-    )
-    .unwrap();
+fn version(conn: &Connection) -> i32 {
+    conn.pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap()
+}
 
+/// Fresh DB gets the full baseline; migrating again is a no-op.
+#[test]
+fn fresh_db_gets_baseline() {
+    let conn = Connection::open_in_memory().unwrap();
     migrate(&conn).unwrap();
-    let version: i32 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, SCHEMA_VERSION);
+    assert_eq!(version(&conn), SCHEMA_VERSION);
     let cols = columns(&conn);
-    for col in [
-        "rg_track_gain",
-        "rg_track_peak",
-        "rg_album_gain",
-        "rg_album_peak",
-    ] {
+    for col in ["art_hue", "rg_track_gain", "rating", "lyrics"] {
         assert!(cols.iter().any(|c| c == col), "missing column {col}");
     }
-    // Old row remains with NULL rg columns.
-    let (n, tg): (i64, Option<f64>) = conn
-        .query_row(
-            "SELECT count(*), (SELECT rg_track_gain FROM tracks WHERE path='a.flac') \
-             FROM tracks",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
+    track(&conn, "a.flac", "X");
+    migrate(&conn).unwrap();
+    let n: i64 = conn
+        .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 1);
-    assert_eq!(tg, None);
+}
+
+/// Last pre-beta schema (user_version 12) is identical to the baseline: all rows are kept.
+#[test]
+fn legacy_final_db_keeps_everything() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(SCHEMA).unwrap();
+    conn.execute_batch("PRAGMA user_version = 12;").unwrap();
+    track(&conn, "a.flac", "X");
+    record_play_on(&conn, "a.flac", 1, 10.0).unwrap();
+    migrate(&conn).unwrap();
+    assert_eq!(version(&conn), SCHEMA_VERSION);
+    let n: i64 = conn
+        .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(play_stats_on(&conn, 0, 0, 0, 10).unwrap().total, 1);
+}
+
+/// Older pre-beta DB (here legacy v5): the `tracks` cache is rebuilt, user data is kept,
+/// and missing tables are created.
+#[test]
+fn old_legacy_db_rebuilds_cache_keeps_user_data() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE tracks (path TEXT PRIMARY KEY, stamp INTEGER NOT NULL);
+         CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         CREATE TABLE lyrics_offsets (path TEXT PRIMARY KEY, offset_ms INTEGER NOT NULL);
+         INSERT INTO tracks VALUES ('a.flac', 1);
+         INSERT INTO lyrics_offsets VALUES ('a.flac', 100);
+         PRAGMA user_version = 5;",
+    )
+    .unwrap();
+    migrate(&conn).unwrap();
+    assert_eq!(version(&conn), SCHEMA_VERSION);
+    assert!(columns(&conn).iter().any(|c| c == "rating"));
+    let n: i64 = conn
+        .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(lyrics_offset_on(&conn, "a.flac").unwrap(), 100);
+    record_play_on(&conn, "a.flac", 1, 10.0).unwrap();
+    assert!(crate::playlists::load(&conn).unwrap().is_empty());
 }
 
 /// Round-trip CacheEntry with ReplayGain.
@@ -217,44 +235,6 @@ fn waveform_removed_with_file() {
     set_waveform_bars_on(&conn, "/m/a.flac", 7, &[0.2]).unwrap();
     remove_meta_on(&conn, "/m/a.flac").unwrap();
     assert_eq!(waveform_bars_on(&conn, "/m/a.flac", 7).unwrap(), None);
-}
-
-/// Migrate v4 DB to v5: `lyrics_offsets` table appears, old rows remain.
-#[test]
-fn migrate_from_v4_keeps_tracks() {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(SCHEMA_V1).unwrap();
-    conn.execute_batch(
-        "ALTER TABLE tracks ADD COLUMN art_hue REAL;
-         ALTER TABLE tracks ADD COLUMN art_sat REAL;
-         UPDATE tracks SET lyrics = NULL;
-         ALTER TABLE tracks ADD COLUMN rg_track_gain REAL;
-         ALTER TABLE tracks ADD COLUMN rg_track_peak REAL;
-         ALTER TABLE tracks ADD COLUMN rg_album_gain REAL;
-         ALTER TABLE tracks ADD COLUMN rg_album_peak REAL;
-         PRAGMA user_version = 4;",
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO tracks (path, stamp, size, modified, title, artist, album, \
-         album_artist, duration, has_art, genres, album_artists, composers) \
-         VALUES ('a.flac', 1, 1, 1, 't', 'a', 'al', 'aa', 1.0, 0, '[]', '[]', '[]')",
-        [],
-    )
-    .unwrap();
-
-    migrate(&conn).unwrap();
-    let version: i32 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, SCHEMA_VERSION);
-    let n: i64 = conn
-        .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(n, 1);
-    // New table is writable.
-    set_lyrics_offset_on(&conn, "a.flac", 100).unwrap();
-    assert_eq!(lyrics_offset_on(&conn, "a.flac").unwrap(), 100);
 }
 
 /// Insert a minimal track row into `tracks`.
@@ -430,45 +410,6 @@ fn play_stats_survive_clear() {
     let s = play_stats_on(&conn, 0, 0, 0, 10).unwrap();
     assert_eq!(s.total, 1); // History remains
     assert!(s.top_tracks.is_empty()); // Rankings only show tracks still in library
-}
-
-/// Migrate v5 DB to v6: `plays` table appears, old rows remain.
-#[test]
-fn play_stats_migrate_from_v5() {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(SCHEMA_V1).unwrap();
-    conn.execute_batch(
-        "ALTER TABLE tracks ADD COLUMN art_hue REAL;
-         ALTER TABLE tracks ADD COLUMN art_sat REAL;
-         UPDATE tracks SET lyrics = NULL;
-         ALTER TABLE tracks ADD COLUMN rg_track_gain REAL;
-         ALTER TABLE tracks ADD COLUMN rg_track_peak REAL;
-         ALTER TABLE tracks ADD COLUMN rg_album_gain REAL;
-         ALTER TABLE tracks ADD COLUMN rg_album_peak REAL;
-         CREATE TABLE lyrics_offsets (path TEXT PRIMARY KEY, offset_ms INTEGER NOT NULL);
-         PRAGMA user_version = 5;",
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO tracks (path, stamp, size, modified, title, artist, album, \
-         album_artist, duration, has_art, genres, album_artists, composers) \
-         VALUES ('a.flac', 1, 1, 1, 't', 'a', 'al', 'aa', 1.0, 0, '[]', '[]', '[]')",
-        [],
-    )
-    .unwrap();
-
-    migrate(&conn).unwrap();
-    let version: i32 = conn
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, SCHEMA_VERSION);
-    let n: i64 = conn
-        .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(n, 1);
-    // New table is writable.
-    record_play_on(&conn, "a.flac", 1, 10.0).unwrap();
-    assert_eq!(play_stats_on(&conn, 0, 0, 0, 10).unwrap().total, 1);
 }
 
 /// Tag history: round-trip batches & snapshots, path filtering, three cover states,

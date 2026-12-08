@@ -4,10 +4,19 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-/// Current schema version (`PRAGMA user_version`). Increment when changing tables and migrate in [`migrate`].
-pub(crate) const SCHEMA_VERSION: i32 = 12;
+/// Current schema version (`PRAGMA user_version`). The beta baseline is 1; when changing tables
+/// increment it and append an `if version < N` step in [`migrate`] (never edit [`SCHEMA`] in place).
+pub(crate) const SCHEMA_VERSION: i32 = 1;
 
-pub(crate) const SCHEMA_V1: &str = "
+/// Last schema version of the pre-beta builds (0.0.x). Its tables are identical to [`SCHEMA`].
+const LEGACY_FINAL: i32 = 12;
+
+/// `PRAGMA application_id` stamped on beta-baseline DBs ("ZEO1"). Pre-beta DBs left it 0, which
+/// keeps their `user_version` (1..=12) from being confused with beta versions.
+const APP_ID: i32 = 0x5A45_4F31;
+
+/// Full baseline schema (beta v1). Idempotent (`IF NOT EXISTS`).
+pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS tracks (
     path TEXT PRIMARY KEY,
     stamp INTEGER NOT NULL,
@@ -33,12 +42,96 @@ CREATE TABLE IF NOT EXISTS tracks (
     disk INTEGER,
     disk_total INTEGER,
     album_artists TEXT NOT NULL,
-    composers TEXT NOT NULL
+    composers TEXT NOT NULL,
+    -- Cover dominant color (computed by covers worker during scan; NULL = not computed).
+    art_hue REAL,
+    art_sat REAL,
+    -- ReplayGain tags stored on scan; NULL = engine falls back to reading tags live.
+    rg_track_gain REAL,
+    rg_track_peak REAL,
+    rg_album_gain REAL,
+    rg_album_peak REAL,
+    -- Extended fields for the metadata view; NULL = absent.
+    conductor TEXT,
+    lyricist TEXT,
+    publisher TEXT,
+    copyright TEXT,
+    comment TEXT,
+    rating INTEGER
 );
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Per-track manual lyrics offset (ms; positive = earlier). Follows file moves; preserved across library rebuilds.
+CREATE TABLE IF NOT EXISTS lyrics_offsets (
+    path TEXT PRIMARY KEY,
+    offset_ms INTEGER NOT NULL
+);
+-- Play records: one row written when crossing the stats threshold. Follows file moves;
+-- preserved on file deletion and library rebuilds.
+CREATE TABLE IF NOT EXISTS plays (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL,
+    played_at INTEGER NOT NULL,
+    listened REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plays_path ON plays(path);
+CREATE INDEX IF NOT EXISTS plays_time ON plays(played_at);
+-- Like timestamps (home \"Newly Liked\"), mirroring the \"Favorites\" playlist.
+CREATE TABLE IF NOT EXISTS likes (
+    path TEXT PRIMARY KEY,
+    liked_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS likes_time ON likes(liked_at);
+-- Added timestamps (home \"Recently Added\"): recorded when a path is first seen.
+CREATE TABLE IF NOT EXISTS added (
+    path TEXT PRIMARY KEY,
+    added_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS added_time ON added(added_at DESC, path);
+-- Waveform bar cache keyed by path + file fingerprint. Follows moves, cleared on delete,
+-- preserved across library rebuilds.
+CREATE TABLE IF NOT EXISTS waveforms (
+    path TEXT PRIMARY KEY,
+    stamp INTEGER NOT NULL,
+    bars BLOB NOT NULL
+);
+-- Tag write-back history: one batch per write-back with a pre-write snapshot per file
+-- (only touched fields; cover bytes only if touched) for \"Revert\". Keeps recent batches only.
+CREATE TABLE IF NOT EXISTS tag_batches (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    summary TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tag_snapshots (
+    id INTEGER PRIMARY KEY,
+    batch INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    cover_touched INTEGER NOT NULL,
+    cover BLOB,
+    cover_mime TEXT
+);
+CREATE INDEX IF NOT EXISTS tag_snapshots_batch ON tag_snapshots(batch);
+CREATE INDEX IF NOT EXISTS tag_snapshots_path ON tag_snapshots(path);
+-- Playlists ordered by sidebar position; manual tracks ordered by insertion; smart rules as raw JSON.
+-- Imported once from the legacy playlists.json by `playlists::import_json_once`.
+CREATE TABLE IF NOT EXISTS playlists (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('manual','smart')),
+    favorite INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL,
+    rule TEXT
+);
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    PRIMARY KEY (playlist_id, position)
+);
+CREATE INDEX IF NOT EXISTS playlist_tracks_path ON playlist_tracks(path);
 ";
 
 pub(crate) const COLUMNS: &str = "path, stamp, size, modified, title, artist, album, album_artist, duration, has_art, \
@@ -80,146 +173,22 @@ pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
 }
 
 pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
-    let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let app_id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    let mut version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if app_id != APP_ID && version > 0 {
+        // Pre-beta DB: bring it to the beta baseline.
+        if version < LEGACY_FINAL {
+            // Older builds lack `tracks` columns. `tracks` is only a metadata cache (missing rows
+            // are re-read from disk), so rebuild it; user data tables are kept and completed below.
+            conn.execute_batch("DROP TABLE IF EXISTS tracks")?;
+        }
+        version = 0;
+    }
     if version < 1 {
-        conn.execute_batch(SCHEMA_V1)?;
+        conn.execute_batch(SCHEMA)?;
+        conn.pragma_update(None, "application_id", APP_ID)?;
     }
-    if version < 2 {
-        // Cover dominant color (computed by covers worker during scan; NULL on older rows = not computed).
-        conn.execute_batch(
-            "ALTER TABLE tracks ADD COLUMN art_hue REAL;
-             ALTER TABLE tracks ADD COLUMN art_sat REAL;",
-        )?;
-    }
-    if version < 3 {
-        // Lyrics are no longer stored in the global cache / DB (embedded lyrics are read on demand
-        // and only cached near the playback position): clear old lyrics text; keep column, write NULL for new rows.
-        conn.execute_batch("UPDATE tracks SET lyrics = NULL")?;
-    }
-    if version < 4 {
-        // ReplayGain tags stored on scan; NULL on pre-migration rows so the engine falls back
-        // to reading tags live (`metadata::read_replaygain`).
-        conn.execute_batch(
-            "ALTER TABLE tracks ADD COLUMN rg_track_gain REAL;
-             ALTER TABLE tracks ADD COLUMN rg_track_peak REAL;
-             ALTER TABLE tracks ADD COLUMN rg_album_gain REAL;
-             ALTER TABLE tracks ADD COLUMN rg_album_peak REAL;",
-        )?;
-    }
-    if version < 5 {
-        // Per-track manual lyrics offset (ms; positive = earlier). Follows file moves;
-        // preserved across library rebuilds.
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS lyrics_offsets (
-                path TEXT PRIMARY KEY,
-                offset_ms INTEGER NOT NULL
-            );",
-        )?;
-    }
-    if version < 6 {
-        // Play records: one row written when crossing the stats threshold. Follows file moves;
-        // preserved on file deletion and library rebuilds.
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS plays (
-                id INTEGER PRIMARY KEY,
-                path TEXT NOT NULL,
-                played_at INTEGER NOT NULL,
-                listened REAL NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS plays_path ON plays(path);
-            CREATE INDEX IF NOT EXISTS plays_time ON plays(played_at);",
-        )?;
-    }
-    if version < 7 {
-        // Like timestamps (needed by home "Newly Liked"): mirrors the "Favorites" playlist;
-        // pre-upgrade likes are backfilled with `liked_at = 0` at startup (not counted as new).
-        // Added timestamps (needed by home "Recently Added"): records `added_at` when a path is first seen;
-        // pre-upgrade tracks are backfilled with file mtime at startup.
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS likes (
-                path TEXT PRIMARY KEY,
-                liked_at INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS added (
-                path TEXT PRIMARY KEY,
-                added_at INTEGER NOT NULL
-            );",
-        )?;
-    }
-    if version < 8 {
-        // Persist conductor, lyricist, publisher, copyright, comment, and rating
-        // so the metadata view can read SQLite directly; NULL on older rows = absent.
-        conn.execute_batch(
-            "ALTER TABLE tracks ADD COLUMN conductor TEXT;
-             ALTER TABLE tracks ADD COLUMN lyricist TEXT;
-             ALTER TABLE tracks ADD COLUMN publisher TEXT;
-             ALTER TABLE tracks ADD COLUMN copyright TEXT;
-             ALTER TABLE tracks ADD COLUMN comment TEXT;
-             ALTER TABLE tracks ADD COLUMN rating INTEGER;",
-        )?;
-    }
-    if version < 9 {
-        // Waveform bar cache: keyed by path + file fingerprint, invalidated automatically when fingerprint changes;
-        // follows file moves/renames, cleared on delete; preserved across library rebuilds (like lyrics offsets).
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS waveforms (
-                path TEXT PRIMARY KEY,
-                stamp INTEGER NOT NULL,
-                bars BLOB NOT NULL
-            );",
-        )?;
-    }
-    if version < 10 {
-        // Tag write-back history: one batch per write-back, storing a pre-write snapshot per file
-        // (only touched fields; cover bytes included only if cover was touched) for "Revert".
-        // Follows file moves, cleared on file deletion; keeps only recent batches (`history::KEEP_BATCHES`).
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS tag_batches (
-                id INTEGER PRIMARY KEY,
-                created_at INTEGER NOT NULL,
-                summary TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS tag_snapshots (
-                id INTEGER PRIMARY KEY,
-                batch INTEGER NOT NULL,
-                path TEXT NOT NULL,
-                fields TEXT NOT NULL,
-                cover_touched INTEGER NOT NULL,
-                cover BLOB,
-                cover_mime TEXT
-            );
-            CREATE INDEX IF NOT EXISTS tag_snapshots_batch ON tag_snapshots(batch);
-            CREATE INDEX IF NOT EXISTS tag_snapshots_path ON tag_snapshots(path);",
-        )?;
-    }
-    if version < 11 {
-        conn.execute_batch(
-            "CREATE INDEX IF NOT EXISTS likes_time ON likes(liked_at);
-             CREATE INDEX IF NOT EXISTS added_time ON added(added_at DESC, path);",
-        )?;
-    }
-    if version < 12 {
-        // Playlists (replacing playlists.json): ordered by sidebar position; manual playlist tracks
-        // ordered by insertion; smart playlist rules stored as raw JSON (upper-layer `Rule` serde form).
-        // Imported once from the legacy file on first open by `playlists::import_json_once`.
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS playlists (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                kind TEXT NOT NULL CHECK(kind IN ('manual','smart')),
-                favorite INTEGER NOT NULL DEFAULT 0,
-                position INTEGER NOT NULL,
-                rule TEXT
-            );
-            CREATE TABLE IF NOT EXISTS playlist_tracks (
-                playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-                position INTEGER NOT NULL,
-                path TEXT NOT NULL,
-                PRIMARY KEY (playlist_id, position)
-            );
-            CREATE INDEX IF NOT EXISTS playlist_tracks_path ON playlist_tracks(path);",
-        )?;
-    }
+    // Future schema changes: `if version < 2 { ... }` etc.
     if version < SCHEMA_VERSION {
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
