@@ -798,6 +798,8 @@
       "trayHint": "继续播放",
       "quit": "退出",
       "quitHint": "停止播放并退出",
+      "coloredTrayTitle": "使用彩色托盘图标",
+      "coloredTrayDesc": "关闭后使用单色图标，跟随菜单栏 / 任务栏文字颜色。",
       "rememberTitle": "记住窗口大小和位置",
       "rememberDesc": "关闭后窗口大小与位置不再保存。"
     },
@@ -1108,6 +1110,9 @@
     "pause": "暂停",
     "previous": "上一首",
     "next": "下一首",
+    "loopList": "循环：顺序",
+    "loopSingle": "循环：单曲",
+    "loopRandom": "循环：随机",
     "show": "显示 Zeo Player",
     "quit": "退出 Zeo Player"
   },

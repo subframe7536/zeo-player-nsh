@@ -798,6 +798,8 @@
       "trayHint": "Keep playing",
       "quit": "Quit",
       "quitHint": "Stop and quit",
+      "coloredTrayTitle": "Use colored tray icon",
+      "coloredTrayDesc": "Off uses a monochrome icon that follows the menu bar / taskbar text color.",
       "rememberTitle": "Remember Window Size & Position",
       "rememberDesc": "Window size and position will not be saved when off."
     },
@@ -1108,6 +1110,9 @@
     "pause": "Pause",
     "previous": "Previous",
     "next": "Next",
+    "loopList": "Loop: List",
+    "loopSingle": "Loop: Single",
+    "loopRandom": "Loop: Shuffle",
     "show": "Show Zeo Player",
     "quit": "Quit Zeo Player"
   },

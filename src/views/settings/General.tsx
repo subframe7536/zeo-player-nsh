@@ -479,6 +479,14 @@ export function WindowSection() {
         checked={config().remember_frame}
         onChange={(v) => setConfig("remember_frame", v)}
       />
+      {supported ? (
+        <PrefRow
+          title={t("settings.window.coloredTrayTitle")}
+          desc={t("settings.window.coloredTrayDesc")}
+          checked={config().colored_tray_icon}
+          onChange={(v) => setConfig("colored_tray_icon", v)}
+        />
+      ) : null}
     </SettingSection>
   );
 }

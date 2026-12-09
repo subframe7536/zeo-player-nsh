@@ -2,13 +2,19 @@
 // hide to tray (UI teardown & memory release), tray icon & actions, remember
 // window placement, and hidden startup -> reveal when ready. The close/hide state
 // machine lives in Rust `zeo-shell` (needed by platform code); this subscribes to its events.
-import { computed, effect, platform, signal, untracked } from "nsh";
+import { computed, effect, signal, untracked } from "nsh";
 import { Tray, type WindowRef } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Player, Shell } from "zeo-native";
-import { playPauseSvgUri } from "../ui/icons/PlayPause";
+// SVG: monochrome template (both platforms tint it with the menu bar / taskbar text color).
+// PNG: colored green tile, rendered from resources/tray/*-win.svg. `colored_tray_icon` picks the
+// format (Rust default: off on macOS, on elsewhere).
+import playSvg from "../../resources/tray/play.svg";
+import pauseSvg from "../../resources/tray/pause.svg";
+import playPng from "../../resources/tray/play-win.png";
+import pausePng from "../../resources/tray/pause-win.png";
 import { forgetCovers } from "./covers";
-import { currentArtist, currentPath, currentTitle, shownPlaying, toggle } from "./engine";
+import { currentArtist, currentPath, currentTitle, cycleLoopMode, loopMode, shownPlaying, toggle } from "./engine";
 import { type CloseAction, config, setConfig } from "./library";
 import { activeLocale } from "./i18n";
 
@@ -55,6 +61,13 @@ export function answerClose(action: CloseAction): void {
 
 // Tray icon and menu track current track, playback state, and locale
 // (omit progress so we don't rebuild the tray every 100 ms).
+/** Tray menu label per loop mode; clicking the item cycles to the next mode. */
+const LOOP_LABEL: Record<string, "tray.loopList" | "tray.loopSingle" | "tray.loopRandom"> = {
+  list: "tray.loopList",
+  single: "tray.loopSingle",
+  random: "tray.loopRandom",
+};
+
 const trayKey = computed(
   () => ({
     title: currentTitle(),
@@ -74,19 +87,18 @@ const trayKey = computed(
 );
 effect(() => {
   const { title, artist, playing, hasTrack } = trayKey();
-  const isMac = platform.os === "macos";
-  const scale = isMac ? 0.8 : 0.75;
-  const dy = isMac && hasTrack ? -1 : 0;
+  const [play, pause] = config().colored_tray_icon ? [playPng, pausePng] : [playSvg, pauseSvg];
   const off = !hasTrack;
   const tooltip = hasTrack ? (artist ? `${title} — ${artist}` : title) : "Zeo Player";
   Tray.set({
-    icon: playPauseSvgUri(playing, !isMac, dy, scale),
+    icon: playing ? pause : play,
     tooltip,
     title: hasTrack ? [{ text: title }] : [],
     menu: [
       { label: playing ? t("tray.pause") : t("tray.play"), disabled: off, onSelect: toggle },
       { label: t("tray.previous"), disabled: off, onSelect: () => Player.prev() },
       { label: t("tray.next"), disabled: off, onSelect: () => Player.next() },
+      { label: t(LOOP_LABEL[loopMode()] ?? "tray.loopList"), onSelect: cycleLoopMode },
       { type: "separator" },
       { label: t("tray.show"), onSelect: () => Shell.show() },
       { label: t("tray.quit"), onSelect: () => Shell.quit() },

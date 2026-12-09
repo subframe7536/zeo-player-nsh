@@ -115,6 +115,10 @@ impl LibraryStore {
         self.update_config(|c| c.fade_ms = ms);
     }
 
+    pub fn set_colored_tray_icon(&self, on: bool) {
+        self.update_config(|c| c.colored_tray_icon = on);
+    }
+
     pub fn set_lyrics_align(&self, align: LyricsAlign) {
         self.update_config(|c| c.lyrics_align = align);
     }

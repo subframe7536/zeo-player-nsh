@@ -23,7 +23,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **`ext/zeo-native`** (`#[native_module("zeo-native")]`): domain services for TSX — `Boot`, `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Meta`, `MetaTable`, `MetaTools`, `Matcher`, `Playlists`, `Tags`, `Updater`, `Shell` (+ `TestKit`, debug only). The **only Rust components** are `LyricsScroller` and `WaveBars` (full player) plus `ShellHook`; don't add more — build UI in TSX.
 - **Domain crates (`crates/zeo-*`)**, bottom-up; lower crates never depend on upper ones (use injected callbacks like `set_window_apply_hook`, engine `set_hwnd`, `zeo_types::prefs`):
   - `zeo-types` → `zeo-db` (SQLite, incl. playlists) → `zeo-metadata` (tags/covers/lyrics/CUE; no audio decoding) → `zeo-library` → `zeo-engine` (playback + all audio decode/encode, waveforms, ffmpeg conversion); `zeo-matcher` (online metadata).
-  - Infra: `zeo-icons` (logo + tray SVGs), `zeo-shell` (window close/tray state machine, Windows hooks, memory trimming).
+  - Infra: `zeo-shell` (window close/tray state machine, Windows hooks, memory trimming).
 
 ### Conventions
 
@@ -86,6 +86,8 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - Windows media keys use the app's own low-level keyboard hook (`zeo-player-kbhook`, issue #11).
 
 ## App Icons
+
+Tray icons live in `resources/tray/`: `play.svg` / `pause.svg` are macOS templates; NSH also tints SVG tray icons on Windows (alpha only), so Windows uses `play-win.png` / `pause-win.png`, rendered from the `*-win.svg` sources (`pnpm dlx sharp-cli -i resources/tray/play-win.svg -o resources/tray/ -f png resize 64 64`).
 
 `resources/icon.svg` is the single source for `icon.png`, `icon-windows.png` and `icon-windows.ico`. Transparent-pixel RGB must come from an `rx=0` square render, or the edges get dark fringes.
 

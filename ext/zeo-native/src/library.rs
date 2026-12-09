@@ -342,7 +342,7 @@ impl Library {
 
     /// Updates one config entry and persists it, applying immediate side effects
     /// (player, window, rescan). `key` is a `library.json` field name and
-    /// `value` is its JSON value: `font`, `fade_ms` (<= 5000), `lyrics_align`,
+    /// `value` is its JSON value: `font`, `fade_ms` (<= 5000), `lyrics_align`, `colored_tray_icon`,
     /// `appearance`, `theme_color`, `sidebar_section`, `min_duration_secs` /
     /// `min_size_kb` (rescans after saving), `genre_separators`,
     /// `artist_separators`, `watch`, `prefer_local_lyrics`,
@@ -368,6 +368,11 @@ impl Library {
                 optimistic(|c| c.fade_ms = ms);
                 player().set_fade_ms(ms);
                 later(move || lib().set_fade_ms(ms));
+            }
+            "colored_tray_icon" => {
+                let v: bool = parse(&key, &value)?;
+                optimistic(|c| c.colored_tray_icon = v);
+                later(move || lib().set_colored_tray_icon(v));
             }
             "lyrics_align" => {
                 let v = parse(&key, &value)?;

@@ -27,6 +27,10 @@ pub struct LibraryConfig {
     /// Action when closing the window.
     #[serde(default)]
     pub close_action: CloseAction,
+    /// 托盘图标用彩色 PNG（绿色底板）；关闭则用单色 SVG 模板（跟随菜单栏 / 任务栏文字色）。
+    /// 默认 macOS 关、其它平台开。
+    #[serde(default = "default_colored_tray_icon")]
+    pub colored_tray_icon: bool,
     /// Fade duration for play / pause / seek / track switch (ms; 0 disables).
     #[serde(default = "default_fade_ms")]
     pub fade_ms: u32,
@@ -157,6 +161,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_colored_tray_icon() -> bool {
+    !cfg!(target_os = "macos")
+}
+
 impl Default for LibraryConfig {
     fn default() -> Self {
         LibraryConfig {
@@ -167,6 +175,7 @@ impl Default for LibraryConfig {
             watch: false,
             font: None,
             close_action: CloseAction::Ask,
+            colored_tray_icon: default_colored_tray_icon(),
             fade_ms: default_fade_ms(),
             loop_mode: crate::audio::LoopMode::default(),
             lyrics_align: LyricsAlign::default(),

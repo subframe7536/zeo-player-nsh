@@ -36,6 +36,7 @@ export interface LibraryConfig {
   watch: boolean;
   font: string | null;
   close_action: CloseAction;
+  colored_tray_icon: boolean;
   fade_ms: number;
   loop_mode: "list" | "single" | "random";
   lyrics_align: LyricsAlign;
