@@ -18,15 +18,17 @@ runs:
         if (-not (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { choco install llvm -y --no-progress }
         "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
 
-    # Track the stable channel only: `nsh-*` in Cargo.toml follows crates.io
-    # versions (see the `nsh-pin` section in AGENTS.md). The release publish job
-    # runs `nsh update-manifest` on Ubuntu, so Linux needs it too (`install.sh`
-    # ships prebuilt `linux-x86_64` binaries; GTK warnings only affect running
-    # the app, not the CLI).
+    # Pin the CLI to the version in `Cargo.toml` (`nsh-core`, the `nsh-pin` section in
+    # AGENTS.md): the latest release may be newer than the pin and not yet adopted
+    # (`node scripts/update-nsh.mjs` moves the pin). The release publish job runs
+    # `nsh update-manifest` on Ubuntu, so Linux needs it too (`install.sh` ships
+    # prebuilt `linux-x86_64` binaries; GTK warnings only affect running the app,
+    # not the CLI).
     - name: Install nsh (macOS / Linux)
       if: runner.os != 'Windows'
       shell: bash
       run: |
+        export NSH_VERSION="v$(sed -nE 's/^nsh-core = \{ version = "([^"]+)".*/\1/p' Cargo.toml)"
         curl -fsSL https://nsh.dev/install.sh | sh
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
@@ -34,6 +36,7 @@ runs:
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
+        $env:NSH_VERSION = 'v' + ((Select-String -Path Cargo.toml -Pattern '^nsh-core = \{ version = "([^"]+)"').Matches[0].Groups[1].Value)
         irm https://nsh.dev/install.ps1 | iex
         "$env:LOCALAPPDATA\nsh\bin" >> $env:GITHUB_PATH
 
