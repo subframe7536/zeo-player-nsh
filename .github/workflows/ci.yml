@@ -88,13 +88,14 @@ jobs:
         run: |
           brew install ffmpeg
           node scripts/make-test-music.mjs
-      - name: Setup FFmpeg (Windows)
-        if: runner.os == 'Windows'
-        uses: FedericoCarboni/setup-ffmpeg@v3
+      # Chocolatey rather than FedericoCarboni/setup-ffmpeg: its release lookup started
+      # failing ("Cannot get latest release").
       - name: Test corpus (Windows)
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
+          choco install ffmpeg -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/make-test-music.mjs
       - name: Test changed crates
         if: needs.scope.outputs.test != '' && needs.scope.outputs.test != 'FULL'
