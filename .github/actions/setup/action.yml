@@ -42,3 +42,11 @@ runs:
 
     - shell: bash
       run: nsh --version
+
+    - uses: pnpm/setup@v3
+      with:
+        runtime: node@24
+        cache: true
+
+    - name: Install NPM Packages
+      run: pn i
