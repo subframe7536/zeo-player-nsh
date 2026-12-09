@@ -5,7 +5,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Rules
 
 - **Ask before every `git commit` and `git push`.** Never commit or push on your own.
-- **NSH pin**: Track the NSH stable channel only via `sh scripts/update-nsh.sh`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.8.1 (98b97b1 stable)`, version `0.8.1`<!-- /nsh-pin -->).
+- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.8.1 (98b97b1 stable)`, version `0.8.1`<!-- /nsh-pin -->).
 - **Cross-platform**: Keep both macOS and Windows building. Gate OS-specific code with `cfg(target_os = ...)`; don't add a macOS-only path without a Windows counterpart or a documented gap.
 - **Docs & workarounds**: Update `README.md` when behavior changes. Record upstream NSH limitations in `upstream.md` and work around them in-app—never patch NSH crates locally.
 - **Toolchains**: Resolve `$CARGO_HOME` / `$RUSTUP_HOME` first, falling back to `~/.cargo` / `~/.rustup` only when unset.
@@ -33,7 +33,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **Persistence**: `library.json` and settings live in the `dirs` data dir; playlists live in SQLite (`zeo_db::playlists_*`, imported once from `playlists.json`, renamed `.bak`). Keep formats backward-compatible or migrate them.
 - **Updater**: checks/downloads go through `nsh/updater` (`src/store/update.ts`); `nsh.json` `"updater": { "github": … }`. The update-mirror and proxy settings are applied by Rust `updater.rs` via `nsh_core::runtime::set_updater_transport` (installed in `Boot.startup`), read per request. Dev runs have no update channel (`shellInfo().version` is null).
 - **OTA**: `checkUpdate` tries `checkForPackage` first (signed code-only `.nshpkg`, ~0.8 MB, applied by `restartToPackage`) and falls back to the full app update. Trust chain: `keys/root.pub` (in `nsh.json` `updater.packages.roots`) → `keys/release.cert` (certifies the release key; valid 10 years from 2026-12-06, re-certify with `nsh certify --days 3650` before it ends) → packages signed with `keys/release.secret`; the manifest is signed with `keys/update.secret` (`updater.publicKey`). `*.secret` are gitignored — keep the root offline, and set repo secrets `RELEASE_SECRET` / `UPDATE_SECRET` for `release.yml`. Bump `nsh.json` `build` on every release (a package is only taken when its build is newer); an OTA package can't change Rust/`zeo-native`, so bump `version` and ship a full archive too when the runtime or native module changes (`AppUpdate.shell`).
-- **CI scope**: `scripts/ci-scope.sh <base>` maps diffs to `crates/*` / `ext/zeo-native` and runs `cargo test -p` on changed crates + `cargo check --all-targets` on reverse-dependents; `UI=1` (TSX files, or anything `zeo-native` depends on) adds `nsh check .` + `nsh test`. `Cargo.toml`/`.lock`/`.github/`/`scripts/` trigger a full run.
+- **CI scope**: `scripts/ci-scope.mjs <base>` maps diffs to `crates/*` / `ext/zeo-native` and runs `cargo test -p` on changed crates + `cargo check --all-targets` on reverse-dependents; `UI=1` (TSX files, or anything `zeo-native` depends on) adds `nsh check .` + `nsh test`. `Cargo.toml`/`.lock`/`.github/`/`scripts/` trigger a full run.
 
 ## UI & NSH Patterns
 
@@ -118,7 +118,7 @@ uv run --with pillow python -c "from PIL import Image; Image.open('resources/ico
 ## Commands & Testing
 
 ```sh
-sh scripts/update-nsh.sh  # sync the stable version across Cargo.toml, AGENTS.md, Cargo.lock + nsh check
+node scripts/update-nsh.mjs  # sync the stable version across Cargo.toml, AGENTS.md, Cargo.lock + nsh check
 nsh check .               # cargo check + type check
 nsh test .                # TS unit tests (src/**/*.test.ts) + headless UI tests (tests/*.test.tsx)
 cargo test --workspace    # Rust unit tests (crates/*, ext/zeo-native)
@@ -128,7 +128,7 @@ nsh package . --target windows
 ```
 
 - **Pre-completion**: Run `nsh check .` and `nsh test .` before reporting a change as done. CI (`.github/workflows/ci.yml`) runs both on macOS & Windows.
-- **Test fixtures**: Run `sh scripts/make-test-music.sh` (requires `ffmpeg`) to generate `.nsh/tmp/zeo-player-test-music` and `.nsh/tmp/zeo-player-test-formats` (keep new format samples out of `zeo-player-test-music`).
+- **Test fixtures**: Run `node scripts/make-test-music.mjs` (requires `ffmpeg`) to generate `.nsh/tmp/zeo-player-test-music` and `.nsh/tmp/zeo-player-test-formats` (keep new format samples out of `zeo-player-test-music`).
 - **UI & ignored tests**: UI tests share one process (Rust singletons are shared); start apps with `tests/support.ts` `start()`. Wait for fading overlays with `waitFor(sel, { state: "gone" })` before `press`. Tests that play audio or write playlists / global config must run inside `withPlayLock`. Visual regression: `rm -rf .nsh/screens/latest && mkdir -p .nsh/screens/latest && nsh test tests/screens.test.tsx --target macos`, compared against `.nsh/screens/baseline`. Run `#[ignore]` tests one at a time (`cargo test --release -- --ignored scan_reports_progress` / `watcher_rescans` / `real_track_waveform`).
 - **Windows tests & cross-check**: Windows tests need `LIBCLANG_PATH` pointing to LLVM `bin` (`libclang.dll`). Cross-check Windows from macOS via `cargo-xwin`:
   `PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH" cargo xwin check --target x86_64-pc-windows-msvc`

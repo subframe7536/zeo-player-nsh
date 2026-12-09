@@ -1,13 +1,27 @@
 // Sidebar: search box, library navigation, playlists/tags/folders section, settings entry
 // (formerly ui-frame's sidebar.rs). Fixed width `SIDEBAR`; clicking search opens the command palette.
-import { effect, platform, Text, untracked, View } from "nsh";
-import { t } from "nsh/i18n";
-import { NavRow } from "../ui/components/NavRow";
-import { TagsSidebarList } from "../views/browse/TagsSidebar";
-import { AddFolderButton, TreeSidebarList } from "../views/folders/Folders";
-import { AddPlaylistButton, PlaylistsSidebarList } from "../views/playlists/Playlists";
-import { SelectWithTrigger, type SelectOption } from "../ui/components/Form";
-import { Icon, type IconName } from "../ui/icons/Icon";
+import { effect, platform, Text, untracked, View } from 'nsh'
+import { t } from 'nsh/i18n'
+
+import {
+  nav,
+  navigate,
+  playlists,
+  progress,
+  scan,
+  setSearchOpen,
+  setSettingsOpen,
+  setSidebarSection,
+  settingsOpen,
+  sidebarSection,
+} from '../store'
+import type { Page } from '../store'
+import type { SidebarSection } from '../store/library'
+import { SelectWithTrigger } from '../ui/components/Form'
+import type { SelectOption } from '../ui/components/Form'
+import { NavRow } from '../ui/components/NavRow'
+import { Icon } from '../ui/icons/Icon'
+import type { IconName } from '../ui/icons/Icon'
 import {
   alpha,
   bg,
@@ -18,35 +32,26 @@ import {
   SIDEBAR,
   sidebarBorder,
   topInset,
-} from "../ui/theme";
-import {
-  nav,
-  navigate,
-  type Page,
-  playlists,
-  progress,
-  scan,
-  setSearchOpen,
-  setSettingsOpen,
-  setSidebarSection,
-  settingsOpen,
-  sidebarSection,
-} from "../store";
-import type { SidebarSection } from "../store/library";
+} from '../ui/theme'
+import { TagsSidebarList } from '../views/browse/TagsSidebar'
+import { AddFolderButton, TreeSidebarList } from '../views/folders/Folders'
+import { AddPlaylistButton, PlaylistsSidebarList } from '../views/playlists/Playlists'
 
-const LIBRARY: [Page, "nav.home" | "nav.library" | "nav.artists" | "nav.albums" | "nav.metadata", IconName][] = [
-  ["home", "nav.home", "home"],
-  ["library", "nav.library", "note"],
-  ["artists", "nav.artists", "mic"],
-  ["albums", "nav.albums", "disc"],
-  ["metadata", "nav.metadata", "edit"],
-];
+const LIBRARY: Array<
+  [Page, 'nav.home' | 'nav.library' | 'nav.artists' | 'nav.albums' | 'nav.metadata', IconName]
+> = [
+  ['home', 'nav.home', 'home'],
+  ['library', 'nav.library', 'note'],
+  ['artists', 'nav.artists', 'mic'],
+  ['albums', 'nav.albums', 'disc'],
+  ['metadata', 'nav.metadata', 'edit'],
+]
 
 /** Search box height. */
-const SEARCH_H = 28;
+const SEARCH_H = 28
 
 const sectionLabel = (s: SidebarSection) =>
-  s === "playlists" ? t("nav.playlists") : s === "tags" ? t("nav.tags") : t("nav.folders");
+  s === 'playlists' ? t('nav.playlists') : s === 'tags' ? t('nav.tags') : t('nav.folders')
 
 export function Sidebar() {
   return (
@@ -55,7 +60,7 @@ export function Sidebar() {
       style={{
         width: SIDEBAR,
         flexShrink: 0,
-        overflow: "hidden",
+        overflow: 'hidden',
         backgroundColor: sidebar(),
         borderRightWidth: 1,
         borderRightColor: sidebarBorder(),
@@ -65,57 +70,71 @@ export function Sidebar() {
       <View style={{ height: topInset(), flexShrink: 0 }} />
       <Body />
     </View>
-  );
+  )
 }
 
 function Body() {
-  const shortcutHint = platform.os === "macos" ? "⌘K" : "Ctrl K";
+  const shortcutHint = platform.os === 'macos' ? '⌘K' : 'Ctrl K'
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
       {/* Search area: input-styled button with placeholder and shortcut hint; opens command palette on click. */}
-      <View style={{ paddingHorizontal: 10, height: SEARCH_H, overflow: "hidden" }}>
+      <View style={{ paddingHorizontal: 10, height: SEARCH_H, overflow: 'hidden' }}>
         <View
           role="button"
-          accessibilityLabel={t("nav.search")}
+          accessibilityLabel={t('nav.search')}
           onPress={() => setSearchOpen(true)}
           style={{
-            width: "100%",
+            width: '100%',
             height: SEARCH_H,
-            flexDirection: "row",
-            alignItems: "center",
+            flexDirection: 'row',
+            alignItems: 'center',
             borderRadius: SEARCH_H / 2,
-            cursor: "pointer",
+            cursor: 'pointer',
             borderWidth: 1,
             borderColor: border(),
             backgroundColor: bg(),
           }}
-          hoverStyle={{ backgroundColor: alpha(primary(), 0.06), borderColor: alpha(primary(), 0.3) }}
+          hoverStyle={{
+            backgroundColor: alpha(primary(), 0.06),
+            borderColor: alpha(primary(), 0.3),
+          }}
           activeStyle={{ opacity: 0.7 }}
         >
-          <View style={{ width: 28, height: "100%", alignItems: "center", justifyContent: "center" }}>
+          <View
+            style={{ width: 28, height: '100%', alignItems: 'center', justifyContent: 'center' }}
+          >
             <Icon name="search" size={14} color={faint()} />
           </View>
           <View
             style={{
               flex: 1,
               minWidth: 0,
-              height: "100%",
-              flexDirection: "row",
-              alignItems: "center",
+              height: '100%',
+              flexDirection: 'row',
+              alignItems: 'center',
               paddingRight: 8,
               gap: 6,
-              overflow: "hidden",
+              overflow: 'hidden',
             }}
           >
-            <Text style={{ flex: 1, minWidth: 0, numberOfLines: 1, fontSize: 13, lineHeight: 13, color: faint() }}>
-              {t("nav.searchPlaceholder")}
+            <Text
+              style={{
+                flex: 1,
+                minWidth: 0,
+                numberOfLines: 1,
+                fontSize: 13,
+                lineHeight: 13,
+                color: faint(),
+              }}
+            >
+              {t('nav.searchPlaceholder')}
             </Text>
             <Text
               style={{
                 flexShrink: 0,
                 fontSize: 10,
                 lineHeight: 10,
-                fontWeight: "500",
+                fontWeight: '500',
                 color: faint(),
                 paddingHorizontal: 5,
                 paddingVertical: 2,
@@ -135,7 +154,7 @@ function Body() {
             style={{
               fontSize: 11,
               lineHeight: 11,
-              fontWeight: "600",
+              fontWeight: '600',
               letterSpacing: 0.6,
               color: faint(),
               paddingHorizontal: 10,
@@ -143,20 +162,22 @@ function Body() {
               paddingBottom: 6,
             }}
           >
-            {t("nav.libraryGroup")}
+            {t('nav.libraryGroup')}
           </Text>
         </View>
-        {LIBRARY.map(([target, labelKey, glyph]) => (
-          <NavRow
-            glyph={glyph}
-            label={t(labelKey)}
-            selected={nav().page === target}
-            onPress={() => {
-              setSearchOpen(false);
-              navigate(target);
-            }}
-          />
-        ))}
+        <Each of={LIBRARY}>
+          {(item) => (
+            <NavRow
+              glyph={item()[2]}
+              label={t(item()[1])}
+              selected={nav().page === item()[0]}
+              onPress={() => {
+                setSearchOpen(false)
+                navigate(item()[0])
+              }}
+            />
+          )}
+        </Each>
       </View>
       <LowerSection />
       {/* Bottom settings entry: separated from the list above by a divider and extra top padding. */}
@@ -169,28 +190,35 @@ function Body() {
           borderTopColor: sidebarBorder(),
         }}
       >
-        <NavRow glyph="settings" label={t("nav.settings")} selected={settingsOpen()} onPress={() => setSettingsOpen(true)} />
+        <NavRow
+          glyph="settings"
+          label={t('nav.settings')}
+          selected={settingsOpen()}
+          onPress={() => setSettingsOpen(true)}
+        />
       </View>
     </View>
-  );
+  )
 }
 
 function RescanButton() {
-  const scanning = () => progress().scanning;
+  const scanning = () => progress().scanning
   return (
     <View
       role="button"
-      accessibilityLabel={t("nav.rescan")}
+      accessibilityLabel={t('nav.rescan')}
       desktop={{ windowDrag: false }}
       onPress={() => {
-        if (!scanning()) scan();
+        if (!scanning()) {
+          scan()
+        }
       }}
       style={{
         width: 22,
         height: 22,
         borderRadius: 6,
-        alignItems: "center",
-        justifyContent: "center",
+        alignItems: 'center',
+        justifyContent: 'center',
         opacity: scanning() ? 0.4 : 1,
       }}
       hoverStyle={scanning() ? undefined : { backgroundColor: alpha(primary(), 0.08) }}
@@ -198,104 +226,120 @@ function RescanButton() {
     >
       <Icon name="refresh" size={14} color={faint()} />
     </View>
-  );
+  )
 }
 
 function LowerSection() {
   // Automatically sync lower sidebar section when main view changes.
   effect(() => {
-    const page = nav().page;
+    const page = nav().page
     untracked(() => {
-      if (page === "folders") setSidebarSection("folders");
-      else if (page === "genres") setSidebarSection("tags");
-      else if (page === "playlist") setSidebarSection("playlists");
-    });
-  });
+      if (page === 'folders') {
+        setSidebarSection('folders')
+      } else if (page === 'genres') {
+        setSidebarSection('tags')
+      } else if (page === 'playlist') {
+        setSidebarSection('playlists')
+      }
+    })
+  })
 
-  const options = (): SelectOption[] => [
+  const options = (): Array<SelectOption> => [
     {
-      label: t("nav.playlists"),
+      label: t('nav.playlists'),
       pick: () => {
-        setSidebarSection("playlists");
-        const page = untracked(nav).page;
-        if (page === "folders" || page === "genres") {
-          const first = untracked(playlists)[0];
-          if (first) navigate("playlist", first.id);
+        setSidebarSection('playlists')
+        const page = untracked(nav).page
+        if (page === 'folders' || page === 'genres') {
+          const first = untracked(playlists)[0]
+          if (first) {
+            navigate('playlist', first.id)
+          }
         }
       },
     },
     {
-      label: t("nav.tags"),
+      label: t('nav.tags'),
       pick: () => {
-        setSidebarSection("tags");
-        navigate("genres");
+        setSidebarSection('tags')
+        navigate('genres')
       },
     },
     {
-      label: t("nav.folders"),
+      label: t('nav.folders'),
       pick: () => {
-        setSidebarSection("folders");
-        navigate("folders");
+        setSidebarSection('folders')
+        navigate('folders')
       },
     },
-  ];
+  ]
 
   const trigger = (
     <View
       role="button"
-      accessibilityLabel={t("nav.switchView")}
+      accessibilityLabel={t('nav.switchView')}
       style={{
         width: 116,
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: 'row',
+        alignItems: 'center',
         gap: 4,
         paddingHorizontal: 10,
         paddingTop: 16,
         paddingBottom: 6,
-        cursor: "pointer",
+        cursor: 'pointer',
       }}
     >
-      <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: "600", letterSpacing: 0.6, color: faint() }}>
+      <Text
+        style={{
+          fontSize: 11,
+          lineHeight: 11,
+          fontWeight: '600',
+          letterSpacing: 0.6,
+          color: faint(),
+        }}
+      >
         {sectionLabel(sidebarSection())}
       </Text>
       <Icon name="chevronDown" size={10} color={faint()} />
     </View>
-  );
+  )
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
       {/* Subheader row: view switcher on the left, section quick actions (new playlist / rescan + add folder) on the right. */}
-      <View style={{ height: 33, flexDirection: "row", alignItems: "center", paddingHorizontal: 10 }}>
+      <View
+        style={{ height: 33, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }}
+      >
         <View style={{ flex: 1 }}>
           <SelectWithTrigger
             current={sectionLabel(sidebarSection())}
-            label={t("nav.switchView")}
+            label={t('nav.switchView')}
             options={options()}
             width={116}
             trigger={trigger}
           />
         </View>
         <View style={{ paddingTop: 10 }}>
-          <If when={sidebarSection() === "playlists"}>
+          <If when={sidebarSection() === 'playlists'}>
             <AddPlaylistButton />
           </If>
-          <If when={sidebarSection() === "folders"}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <If when={sidebarSection() === 'folders'}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <RescanButton />
               <AddFolderButton />
             </View>
           </If>
         </View>
       </View>
-      <If when={sidebarSection() === "tags"}>
+      <If when={sidebarSection() === 'tags'}>
         <TagsSidebarList />
       </If>
-      <If when={sidebarSection() === "playlists"}>
+      <If when={sidebarSection() === 'playlists'}>
         <PlaylistsSidebarList />
       </If>
-      <If when={sidebarSection() === "folders"}>
+      <If when={sidebarSection() === 'folders'}>
         <TreeSidebarList />
       </If>
     </View>
-  );
+  )
 }

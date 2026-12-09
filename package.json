@@ -1,0 +1,15 @@
+{
+  "name": "zeo-player-nsh",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "qa": "oxlint --fix --type-aware --type-check && oxfmt"
+  },
+  "devDependencies": {
+    "@subf/config": "^0.7.1",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "tsrs": "7.1.0-rc.2"
+  },
+  "packageManager": "pnpm@12.28.0"
+}

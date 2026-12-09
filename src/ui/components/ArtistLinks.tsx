@@ -1,37 +1,42 @@
 // Artist link row: clickable artist names shared by track rows, player bar, and
 // full-screen player — clicking a name opens the Artist detail page; " / " separator
 // is not clickable.
-import { signal, Text, View } from "nsh";
-import { openArtist } from "../../store/ui";
-import { alpha, fg, mutedFg } from "../theme";
+import { signal, Text, View } from 'nsh'
+
+import { openArtist } from '../../store/ui'
+import { alpha, fg, mutedFg } from '../theme'
 
 export interface ArtistLinksProps {
   /** Split artist names (empty array renders "Unknown Artist"). */
-  artists: string[];
-  size: number;
+  artists: Array<string>
+  size: number
   /** Line height (defaults to font size; track rows use taller lineHeight so two lines aren't cramped). */
-  lineHeight?: number;
+  lineHeight?: number
   /** Text color (defaults to muted; full-screen player uses translucent white). */
-  color?: string;
+  color?: string
   /** Hover color (defaults to foreground). */
-  hoverColor?: string;
+  hoverColor?: string
 }
 
 /** Artist link row: single-line, horizontal, `minWidth: 0`, clipped overflow;
  * muted names, brightened on hover, navigates to Artist page on press. */
 export function ArtistLinks(props: ArtistLinksProps) {
-  const lh = () => props.lineHeight ?? props.size;
-  const normal = () => props.color ?? mutedFg();
-  const hot = () => props.hoverColor ?? fg();
+  const lh = () => props.lineHeight ?? props.size
+  const normal = () => props.color ?? mutedFg()
+  const hot = () => props.hoverColor ?? fg()
   return (
     <If
       when={props.artists.length > 0}
-      else={<Text style={{ fontSize: props.size, lineHeight: lh(), color: normal() }}>Unknown Artist</Text>}
+      else={
+        <Text style={{ fontSize: props.size, lineHeight: lh(), color: normal() }}>
+          Unknown Artist
+        </Text>
+      }
     >
-      <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
         <Each of={props.artists} key="index">
           {(name, index) => {
-            const hov = signal(false);
+            const hov = signal(false)
             return (
               <>
                 <If when={index() > 0}>
@@ -50,20 +55,27 @@ export function ArtistLinks(props: ArtistLinksProps) {
                 <View
                   role="button"
                   accessibilityLabel={name()}
-                  style={{ minWidth: 0, cursor: "pointer" }}
+                  style={{ minWidth: 0, cursor: 'pointer' }}
                   onMouseEnter={() => hov.set(true)}
                   onMouseLeave={() => hov.set(false)}
                   onPress={() => openArtist(name())}
                 >
-                  <Text style={{ numberOfLines: 1, fontSize: props.size, lineHeight: lh(), color: hov() ? hot() : normal() }}>
+                  <Text
+                    style={{
+                      numberOfLines: 1,
+                      fontSize: props.size,
+                      lineHeight: lh(),
+                      color: hov() ? hot() : normal(),
+                    }}
+                  >
                     {name()}
                   </Text>
                 </View>
               </>
-            );
+            )
           }}
         </Each>
       </View>
     </If>
-  );
+  )
 }

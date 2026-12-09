@@ -1,6 +1,6 @@
 ---
 name: update-nsh
-description: 'Update the NSH dependency pin in this repo: run scripts/update-nsh.sh, re-check every upstream.md workaround against the new upstream revision, remove entries whose fix landed, and verify the build. Use whenever asked to update/bump nsh or to re-check upstream.md.'
+description: 'Update the NSH dependency pin in this repo: run scripts/update-nsh.mjs, re-check every upstream.md workaround against the new upstream revision, remove entries whose fix landed, and verify the build. Use whenever asked to update/bump nsh or to re-check upstream.md.'
 ---
 
 # Update NSH and re-check upstream workarounds
@@ -14,7 +14,7 @@ an audit without the pin update checks nothing new.
 ## 1. Run the script
 
 ```sh
-sh scripts/update-nsh.sh
+node scripts/update-nsh.mjs
 ```
 
 It runs `nsh update stable`, rewrites the `nsh-*` version specifiers in the

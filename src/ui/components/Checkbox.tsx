@@ -2,20 +2,25 @@
 // keyboard activation, accessibility) styled like shadcn Checkbox: 16 pt square
 // (`rounded-[4px] border shadow-xs`), primary fill + check/minus icon (10 pt,
 // primary foreground) when checked/indeterminate, 6 pt hit slop around indicator.
-import { split, View } from "nsh";
-import { Checkbox as BaseCheckbox, type CheckboxProps as BaseCheckboxProps } from "nsh/base";
-import { Icon } from "../icons/Icon";
-import { border, primary, primaryFg } from "../theme";
+import { split, View } from 'nsh'
+import { Checkbox as BaseCheckbox } from 'nsh/base'
+import type { CheckboxProps as BaseCheckboxProps } from 'nsh/base'
 
-export interface CheckboxProps extends Omit<BaseCheckboxProps, "checked" | "indeterminate" | "onChange" | "indicator"> {
+import { Icon } from '../icons/Icon'
+import { border, primary, primaryFg } from '../theme'
+
+export interface CheckboxProps extends Omit<
+  BaseCheckboxProps,
+  'checked' | 'indeterminate' | 'onChange' | 'indicator'
+> {
   /** Whether checked (read from caller state). */
-  checked: boolean;
+  checked: boolean
   /** Whether indeterminate (takes precedence over `checked`). */
-  indeterminate?: boolean;
+  indeterminate?: boolean
   /** Accessibility label. */
-  label: string;
+  label: string
   /** Target value requested on press (indeterminate/unchecked -> `true`, checked -> `false`). */
-  onChange: (next: boolean) => void;
+  onChange: (next: boolean) => void
 }
 
 /** Tri-state checkbox: `checked` and `indeterminate` are controlled by caller
@@ -23,14 +28,14 @@ export interface CheckboxProps extends Omit<BaseCheckboxProps, "checked" | "inde
  * receives the target value on press (indeterminate/unchecked -> `true`, checked -> `false`). */
 export function Checkbox(props: CheckboxProps) {
   const [own, rest] = split(props, [
-    "checked",
-    "indeterminate",
-    "label",
-    "onChange",
-    "style",
-    "indicatorClass",
-    "indicatorStyle",
-  ] as const);
+    'checked',
+    'indeterminate',
+    'label',
+    'onChange',
+    'style',
+    'indicatorClass',
+    'indicatorStyle',
+  ] as const)
   return (
     <BaseCheckbox
       accessibilityLabel={own.label}
@@ -38,11 +43,13 @@ export function Checkbox(props: CheckboxProps) {
       {...rest}
       checked={own.checked}
       indeterminate={own.indeterminate ?? false}
-      style={[{ alignItems: "center", justifyContent: "center" }, own.style]}
+      style={[{ alignItems: 'center', justifyContent: 'center' }, own.style]}
       // Primary fill/border for checked/indeterminate applied directly by state
       // (skipped when disabled): indicator `checked:` class variants in TS do not
       // follow controlled state.
-      indicatorClass={["shadow-xs transition-colors duration-150", own.indicatorClass ?? ""].join(" ")}
+      indicatorClass={['shadow-xs transition-colors duration-150', own.indicatorClass ?? ''].join(
+        ' ',
+      )}
       indicatorStyle={[
         {
           width: 16,
@@ -50,9 +57,9 @@ export function Checkbox(props: CheckboxProps) {
           borderRadius: 4,
           borderWidth: 1,
           borderColor: border(),
-          backgroundColor: "transparent",
-          alignItems: "center",
-          justifyContent: "center",
+          backgroundColor: 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
         },
         (own.checked || own.indeterminate) && !props.disabled
           ? { backgroundColor: primary(), borderColor: primary() }
@@ -70,5 +77,5 @@ export function Checkbox(props: CheckboxProps) {
       }
       onChange={(e) => own.onChange(e.checked)}
     />
-  );
+  )
 }

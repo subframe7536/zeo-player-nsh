@@ -9,7 +9,7 @@ name: Release
 # step creates the tag on `GITHUB_SHA`).
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:

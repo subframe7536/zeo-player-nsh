@@ -630,7 +630,7 @@ mod tests {
         drop(early);
     }
 
-    /// 2s sample per format (from `scripts/make-test-music.sh` `zeo-player-test-formats`):
+    /// 2s sample per format (from `scripts/make-test-music.mjs` `zeo-player-test-formats`):
     /// opens, decodes enough frames, seeks accurately at 1.0s, matches title/quality,
     /// and generates waveform successfully.
     #[test]

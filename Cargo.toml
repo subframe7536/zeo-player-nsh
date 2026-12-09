@@ -6,7 +6,7 @@ resolver = "3"
 members = ["crates/*", "ext/*"]
 
 # Shared dependency versions across crates: `nsh-*` tracks the NSH stable
-# channel only; `sh scripts/update-nsh.sh` aligns them in one command —
+# channel only; `node scripts/update-nsh.mjs` aligns them in one command —
 # stable uses crates.io version numbers.
 [workspace.dependencies]
 nsh-core = { version = "0.8.1", features = ["svg", "shader"] }

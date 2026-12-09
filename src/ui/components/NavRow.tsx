@@ -1,21 +1,31 @@
 // Sidebar navigation row: icon + label, shared by navigation, settings, and playlists.
-import { split, Text, View, type ViewProps } from "nsh";
-import { Icon, type IconName } from "../icons/Icon";
-import { alpha, fg, primary, sidebarFg } from "../theme";
+import { split, Text, View } from 'nsh'
+import type { ViewProps } from 'nsh'
 
-export interface NavRowProps extends Omit<ViewProps, "children" | "onPress"> {
-  glyph: IconName;
+import { Icon } from '../icons/Icon'
+import type { IconName } from '../icons/Icon'
+import { alpha, fg, primary, sidebarFg } from '../theme'
+
+export interface NavRowProps extends Omit<ViewProps, 'children' | 'onPress'> {
+  glyph: IconName
   /** Label text and accessibility label (static string for nav, playlist name for playlists). */
-  label: string;
+  label: string
   /** Whether this is the active route. */
-  selected: boolean;
-  onPress: () => void;
+  selected: boolean
+  onPress: () => void
 }
 
 /** A row in the sidebar: icon + label. Not a button — only indicates the active
  * route: no press feedback, and repeat clicks on the same item do not flicker. */
 export function NavRow(props: NavRowProps) {
-  const [own, rest] = split(props, ["glyph", "label", "selected", "onPress", "style", "hoverStyle"] as const);
+  const [own, rest] = split(props, [
+    'glyph',
+    'label',
+    'selected',
+    'onPress',
+    'style',
+    'hoverStyle',
+  ] as const)
   return (
     <View
       role="link"
@@ -25,25 +35,33 @@ export function NavRow(props: NavRowProps) {
       onPress={() => own.onPress()}
       style={[
         {
-          width: "100%",
+          width: '100%',
           height: 34,
-          flexDirection: "row",
-          alignItems: "center",
+          flexDirection: 'row',
+          alignItems: 'center',
           // Icon center fixed at 30 pt (10 outer margin + 10 row padding + half of 20 pt
           // icon box), aligning with the left edge of the Library section heading.
           paddingLeft: 10,
           paddingRight: 10,
           gap: 10,
           borderRadius: 8,
-          overflow: "hidden",
-          cursor: "pointer",
-          backgroundColor: own.selected ? alpha(primary(), 0.12) : "transparent",
+          overflow: 'hidden',
+          cursor: 'pointer',
+          backgroundColor: own.selected ? alpha(primary(), 0.12) : 'transparent',
         },
         own.style,
       ]}
       hoverStyle={[{ backgroundColor: alpha(primary(), 0.08) }, own.hoverStyle]}
     >
-      <View style={{ width: 20, height: 20, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          flexShrink: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <Icon name={own.glyph} size={17} color={own.selected ? primary() : sidebarFg()} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -52,7 +70,7 @@ export function NavRow(props: NavRowProps) {
             numberOfLines: 1,
             fontSize: 14,
             lineHeight: 14,
-            fontWeight: "500",
+            fontWeight: '500',
             color: own.selected ? fg() : sidebarFg(),
           }}
         >
@@ -60,5 +78,5 @@ export function NavRow(props: NavRowProps) {
         </Text>
       </View>
     </View>
-  );
+  )
 }

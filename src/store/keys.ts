@@ -1,9 +1,10 @@
 // Keybinds: effective map (config overrides + defaults), conflicts, in-window and
 // global shortcut bindings, and action dispatch (formerly ui-store keybinds.rs
 // and root component `keys()`).
-import { cleanup, computed, effect, keymap, untracked } from "nsh";
-import { GlobalShortcut, windowState } from "nsh/desktop";
-import { Player, Shell } from "zeo-native";
+import { cleanup, computed, effect, keymap, untracked } from 'nsh'
+import { GlobalShortcut, windowState } from 'nsh/desktop'
+import { Player, Shell } from 'zeo-native'
+
 import {
   ALL_ACTIONS,
   conflictedActions,
@@ -12,13 +13,13 @@ import {
   globalConflictedActions,
   inFullPlayer,
   isHold,
-  type KeyAction,
   keyLabel,
-  type Keybinds,
-} from "../keybinds";
-import { cycleLoopMode, playbackVolume, setVolume, toggle, toggleMute } from "./engine";
-import { config } from "./library";
-import { toggleLikeCurrent } from "./playlists";
+} from '../keybinds'
+import type { KeyAction, Keybinds } from '../keybinds'
+
+import { cycleLoopMode, playbackVolume, setVolume, toggle, toggleMute } from './engine'
+import { config } from './library'
+import { toggleLikeCurrent } from './playlists'
 import {
   fullScreen,
   keysSuspended,
@@ -29,114 +30,132 @@ import {
   setSettingsOpen,
   settingsOpen,
   welcome,
-} from "./ui";
+} from './ui'
 
 function shallowRecordEqual(a: Record<string, string>, b: Record<string, string>): boolean {
-  if (a === b) return true;
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) if (a[k] !== b[k]) return false;
-  return true;
+  if (a === b) {
+    return true
+  }
+  const ka = Object.keys(a)
+  if (ka.length !== Object.keys(b).length) {
+    return false
+  }
+  for (const k of ka) {
+    if (a[k] !== b[k]) {
+      return false
+    }
+  }
+  return true
 }
 
-const rawKeybinds = computed(() => config().keybinds ?? {}, { equals: shallowRecordEqual });
-const rawGlobalKeybinds = computed(() => config().global_keybinds ?? {}, { equals: shallowRecordEqual });
+const rawKeybinds = computed(() => config().keybinds ?? {}, { equals: shallowRecordEqual })
+const rawGlobalKeybinds = computed(() => config().global_keybinds ?? {}, {
+  equals: shallowRecordEqual,
+})
 
 /** Effective in-window keybind map (action -> key; empty string = unbound). */
-export const keybinds = computed<Keybinds>(() => effectiveKeybinds(rawKeybinds()));
+export const keybinds = computed<Keybinds>(() => effectiveKeybinds(rawKeybinds()))
 /** Effective global keybind map. */
-export const globalKeybinds = computed<Keybinds>(() => effectiveGlobalKeybinds(rawGlobalKeybinds()));
+export const globalKeybinds = computed<Keybinds>(() => effectiveGlobalKeybinds(rawGlobalKeybinds()))
 /** Conflicted in-window keybind actions. */
-export const conflicted = computed(() => conflictedActions(keybinds()));
+export const conflicted = computed(() => conflictedActions(keybinds()))
 /** Conflicted global keybind actions (duplicates within global map or collisions with local). */
-export const globalConflicted = computed(() => globalConflictedActions(globalKeybinds(), keybinds()));
+export const globalConflicted = computed(() =>
+  globalConflictedActions(globalKeybinds(), keybinds()),
+)
 
 /** Key label for an action (`⌘→` / `Ctrl+→`; empty string if unbound). */
 export function keyLabelOf(action: KeyAction): string {
-  const key = keybinds().get(action) ?? "";
-  return key === "" ? "" : keyLabel(key);
+  const key = keybinds().get(action) ?? ''
+  return key === '' ? '' : keyLabel(key)
 }
 
 /** Tooltip text: `"Previous ⌘←"`; returns just `title` if unbound. */
 export function keyTipOf(title: string, action: KeyAction): string {
-  const label = keyLabelOf(action);
-  return label === "" ? title : `${title} ${label}`;
+  const label = keyLabelOf(action)
+  return label === '' ? title : `${title} ${label}`
 }
 
 /** Main window is visible and focused (not hidden to tray, minimized, or covered);
  * defaults to "not hidden to tray" before platform window state is available. */
 function windowActive(): boolean {
-  if (Shell.isHidden()) return false;
-  const state = untracked(windowState);
-  return state ? state.visible && !state.minimized && state.focused : true;
+  if (Shell.isHidden()) {
+    return false
+  }
+  const state = untracked(windowState)
+  return state ? state.visible && !state.minimized && state.focused : true
 }
 
 /** Dispatch `action`. `full_close` is handled by the full-screen player itself. */
 export function runKeybind(action: KeyAction): void {
-  const volumeStep = (d: number) => setVolume(untracked(playbackVolume) + d);
+  const volumeStep = (d: number) => setVolume(untracked(playbackVolume) + d)
   switch (action) {
-    case "toggle":
-      return toggle();
-    case "prev":
-      return Player.prev();
-    case "next":
-      return Player.next();
-    case "seek_back":
-    case "full_seek_back":
-      return Player.seekBy(-5);
-    case "seek_fwd":
-    case "full_seek_fwd":
-      return Player.seekBy(5);
-    case "full_seek_back_big":
-      return Player.seekBy(-30);
-    case "full_seek_fwd_big":
-      return Player.seekBy(30);
-    case "vol_down":
-    case "full_vol_down":
-      return volumeStep(-0.05);
-    case "vol_up":
-    case "full_vol_up":
-      return volumeStep(0.05);
-    case "mute":
-      return toggleMute();
-    case "like":
-      return toggleLikeCurrent();
-    case "loop_mode":
-      return cycleLoopMode();
-    case "palette":
-      return setSearchOpen(!untracked(searchOpen));
-    case "palette_open":
-      return setSearchOpen(true);
-    case "settings_open":
-      return setSettingsOpen(true);
-    case "full_screen":
-      return setFullScreen(!untracked(fullScreen));
-    case "nav_home":
-      return navigate("home");
-    case "nav_library":
-      return navigate("library");
-    case "nav_artists":
-      return navigate("artists");
-    case "nav_albums":
-      return navigate("albums");
-    case "nav_metadata":
-      return navigate("metadata");
-    case "nav_folders":
-      return navigate("folders");
-    case "nav_genres":
-      return navigate("genres");
-    case "open_window":
-      return Shell.show();
+    case 'toggle':
+      return toggle()
+    case 'prev':
+      return Player.prev()
+    case 'next':
+      return Player.next()
+    case 'seek_back':
+    case 'full_seek_back':
+      return Player.seekBy(-5)
+    case 'seek_fwd':
+    case 'full_seek_fwd':
+      return Player.seekBy(5)
+    case 'full_seek_back_big':
+      return Player.seekBy(-30)
+    case 'full_seek_fwd_big':
+      return Player.seekBy(30)
+    case 'vol_down':
+    case 'full_vol_down':
+      return volumeStep(-0.05)
+    case 'vol_up':
+    case 'full_vol_up':
+      return volumeStep(0.05)
+    case 'mute':
+      return toggleMute()
+    case 'like':
+      return toggleLikeCurrent()
+    case 'loop_mode':
+      return cycleLoopMode()
+    case 'palette':
+      return setSearchOpen(!untracked(searchOpen))
+    case 'palette_open':
+      return setSearchOpen(true)
+    case 'settings_open':
+      return setSettingsOpen(true)
+    case 'full_screen':
+      return setFullScreen(!untracked(fullScreen))
+    case 'nav_home':
+      return navigate('home')
+    case 'nav_library':
+      return navigate('library')
+    case 'nav_artists':
+      return navigate('artists')
+    case 'nav_albums':
+      return navigate('albums')
+    case 'nav_metadata':
+      return navigate('metadata')
+    case 'nav_folders':
+      return navigate('folders')
+    case 'nav_genres':
+      return navigate('genres')
+    case 'open_window':
+      return Shell.show()
     // Close topmost overlay (command palette, settings) first; otherwise follow window close button.
-    case "close_window":
-      if (untracked(searchOpen)) return setSearchOpen(false);
-      if (untracked(settingsOpen)) return setSettingsOpen(false);
-      return Shell.closePress();
+    case 'close_window':
+      if (untracked(searchOpen)) {
+        return setSearchOpen(false)
+      }
+      if (untracked(settingsOpen)) {
+        return setSettingsOpen(false)
+      }
+      return Shell.closePress()
     // Show and focus if hidden, minimized, or unfocused; otherwise follow window close path.
-    case "toggle_window":
-      return windowActive() ? Shell.closePress() : Shell.show();
-    case "full_close":
-      return;
+    case 'toggle_window':
+      return windowActive() ? Shell.closePress() : Shell.show()
+    case 'full_close':
+      break
   }
 }
 
@@ -145,38 +164,57 @@ export function runKeybind(action: KeyAction): void {
  * screen only open/close/toggle window are kept; full-player keys live in full player. */
 export function bindWindowKeys(): void {
   effect(() => {
-    if (keysSuspended()) return;
-    const map = keybinds();
-    const bad = conflicted();
-    const onWelcome = welcome();
-    const offs: (() => void)[] = [];
+    if (keysSuspended()) {
+      return
+    }
+    const map = keybinds()
+    const bad = conflicted()
+    const onWelcome = welcome()
+    const offs: Array<() => void> = []
     for (const action of ALL_ACTIONS) {
-      if (inFullPlayer(action)) continue;
-      if (onWelcome && action !== "open_window" && action !== "close_window" && action !== "toggle_window") continue;
-      const key = map.get(action) ?? "";
-      if (key === "" || bad.has(action)) continue;
+      if (inFullPlayer(action)) {
+        continue
+      }
+      if (
+        onWelcome &&
+        action !== 'open_window' &&
+        action !== 'close_window' &&
+        action !== 'toggle_window'
+      ) {
+        continue
+      }
+      const key = map.get(action) ?? ''
+      if (key === '' || bad.has(action)) {
+        continue
+      }
       try {
-        offs.push(keymap.bind(key, () => runKeybind(action), isHold(action) ? { repeat: true } : undefined));
+        offs.push(
+          keymap.bind(key, () => runKeybind(action), isHold(action) ? { repeat: true } : undefined),
+        )
       } catch {
         // Platform-reserved key (see upstream.md): skip if unbindable.
       }
     }
-    cleanup(() => offs.forEach((off) => off()));
-  });
+    cleanup(() => offs.forEach((off) => off()))
+  })
 }
 
 // Global shortcuts (active outside window / hidden to tray): rebind all when
 // effective map or capture state changes — clearing during capture prevents
 // registered global keys from swallowing the pressed candidate key.
 effect(() => {
-  if (keysSuspended()) return;
-  const map = globalKeybinds();
-  const bad = globalConflicted();
-  const keys: string[] = [];
-  for (const [action, key] of map) {
-    if (key === "" || bad.has(action)) continue;
-    keys.push(key);
-    void GlobalShortcut.register(key, () => runKeybind(action)).catch(() => false);
+  if (keysSuspended()) {
+    return
   }
-  cleanup(() => keys.forEach((key) => GlobalShortcut.unregister(key)));
-});
+  const map = globalKeybinds()
+  const bad = globalConflicted()
+  const keys: Array<string> = []
+  for (const [action, key] of map) {
+    if (key === '' || bad.has(action)) {
+      continue
+    }
+    keys.push(key)
+    void GlobalShortcut.register(key, () => runKeybind(action)).catch(() => false)
+  }
+  cleanup(() => keys.forEach((key) => GlobalShortcut.unregister(key)))
+})

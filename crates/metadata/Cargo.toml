@@ -7,7 +7,13 @@ publish = false
 [dependencies]
 # lofty tags / covers (audio decoding is in zeo-engine::codec).
 lofty = "0.25"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+image = { version = "0.25", default-features = false, features = [
+  "jpeg",
+  "png",
+  "webp",
+  "bmp",
+  "gif",
+] }
 color-thief = "0.2.2"
 # Tag mojibake repair / external text file decoding (GBK, Big5, Shift-JIS, ...), already a transitive dependency.
 encoding_rs = "0.8"

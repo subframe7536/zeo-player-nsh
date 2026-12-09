@@ -5,35 +5,35 @@ name: CI
 on:
   push:
     paths:
-      - "crates/**"
-      - "ext/**"
-      - "src/**"
-      - "tests/**"
-      - "scripts/**"
-      - "App.tsx"
-      - "tsconfig.json"
-      - "theme.json"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "nsh.json"
-      - ".github/**"
+      - 'crates/**'
+      - 'ext/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'App.tsx'
+      - 'tsconfig.json'
+      - 'theme.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'nsh.json'
+      - '.github/**'
   pull_request:
     paths:
-      - "crates/**"
-      - "ext/**"
-      - "src/**"
-      - "tests/**"
-      - "scripts/**"
-      - "App.tsx"
-      - "tsconfig.json"
-      - "theme.json"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "nsh.json"
-      - ".github/**"
+      - 'crates/**'
+      - 'ext/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'App.tsx'
+      - 'tsconfig.json'
+      - 'theme.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'nsh.json'
+      - '.github/**'
 
 jobs:
-  # Only build/test diffed crates, never the full workspace: `scripts/ci-scope.sh`
+  # Only build/test diffed crates, never the full workspace: `scripts/ci-scope.mjs`
   # maps changed files to crates, then computes the reverse-dependency closure via
   # `cargo metadata` — changed crates run `cargo test`, while dependents only run
   # `cargo check` (API breakage is caught at check time with no codegen).
@@ -69,7 +69,7 @@ jobs:
             echo "CHECK_PKGS=FULL" >> "$GITHUB_OUTPUT"
             echo "UI=1" >> "$GITHUB_OUTPUT"
           else
-            sh scripts/ci-scope.sh "$base" | tee "$GITHUB_OUTPUT"
+            node scripts/ci-scope.mjs "$base" | tee "$GITHUB_OUTPUT"
           fi
 
   test:
@@ -87,7 +87,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install ffmpeg
-          sh scripts/make-test-music.sh
+          node scripts/make-test-music.mjs
       - name: Setup FFmpeg (Windows)
         if: runner.os == 'Windows'
         uses: FedericoCarboni/setup-ffmpeg@v3
@@ -95,7 +95,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          bash scripts/make-test-music.sh
+          node scripts/make-test-music.mjs
       - name: Test changed crates
         if: needs.scope.outputs.test != '' && needs.scope.outputs.test != 'FULL'
         shell: bash

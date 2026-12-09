@@ -30,7 +30,12 @@
   --accent-text: #047857;
 
   --hero-gradient: linear-gradient(125deg, #047857 0%, #10b981 55%, #0ea5a4 100%);
-  --glow-top: radial-gradient(ellipse 70% 55% at 50% -10%, rgba(16, 185, 129, 0.14) 0%, rgba(56, 189, 248, 0.06) 48%, transparent 76%);
+  --glow-top: radial-gradient(
+    ellipse 70% 55% at 50% -10%,
+    rgba(16, 185, 129, 0.14) 0%,
+    rgba(56, 189, 248, 0.06) 48%,
+    transparent 76%
+  );
   --glow-side: radial-gradient(circle at 85% 45%, rgba(16, 185, 129, 0.08) 0%, transparent 55%);
   --grid-line: rgba(15, 23, 42, 0.032);
 
@@ -43,8 +48,10 @@
   --bg-btn-sec: #ffffff;
   --bg-btn-sec-hover: #f1f5f3;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -55,7 +62,7 @@
 
 /* Dark mode (follows system or manual toggle) */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme='light']) {
     --bg-page: #0a0e0c;
     --bg-surface: #111714;
     --bg-surface-soft: #161f1a;
@@ -79,7 +86,12 @@
     --accent-text: #34d399;
 
     --hero-gradient: linear-gradient(125deg, #a7f3d0 0%, #34d399 52%, #10b981 100%);
-    --glow-top: radial-gradient(ellipse 70% 55% at 50% -10%, rgba(16, 185, 129, 0.16) 0%, rgba(20, 184, 166, 0.06) 48%, transparent 76%);
+    --glow-top: radial-gradient(
+      ellipse 70% 55% at 50% -10%,
+      rgba(16, 185, 129, 0.16) 0%,
+      rgba(20, 184, 166, 0.06) 48%,
+      transparent 76%
+    );
     --glow-side: radial-gradient(circle at 85% 45%, rgba(16, 185, 129, 0.09) 0%, transparent 55%);
     --grid-line: rgba(255, 255, 255, 0.03);
 
@@ -94,7 +106,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
   --bg-page: #0a0e0c;
   --bg-surface: #111714;
@@ -119,7 +131,12 @@
   --accent-text: #34d399;
 
   --hero-gradient: linear-gradient(125deg, #a7f3d0 0%, #34d399 52%, #10b981 100%);
-  --glow-top: radial-gradient(ellipse 70% 55% at 50% -10%, rgba(16, 185, 129, 0.16) 0%, rgba(20, 184, 166, 0.06) 48%, transparent 76%);
+  --glow-top: radial-gradient(
+    ellipse 70% 55% at 50% -10%,
+    rgba(16, 185, 129, 0.16) 0%,
+    rgba(20, 184, 166, 0.06) 48%,
+    transparent 76%
+  );
   --glow-side: radial-gradient(circle at 85% 45%, rgba(16, 185, 129, 0.09) 0%, transparent 55%);
   --grid-line: rgba(255, 255, 255, 0.03);
 
@@ -133,24 +150,38 @@
   --bg-btn-sec-hover: rgba(255, 255, 255, 0.09);
 }
 
-:root[data-theme="light"] {
+:root[data-theme='light'] {
   color-scheme: light;
 }
 
 /* Theme toggle icon visibility */
-.icon-sun { display: none; }
-.icon-moon { display: block; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .icon-sun { display: block; }
-  :root:not([data-theme="light"]) .icon-moon { display: none; }
+.icon-sun {
+  display: none;
+}
+.icon-moon {
+  display: block;
 }
 
-:root[data-theme="dark"] .icon-sun { display: block; }
-:root[data-theme="dark"] .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .icon-sun {
+    display: block;
+  }
+  :root:not([data-theme='light']) .icon-moon {
+    display: none;
+  }
+}
+
+:root[data-theme='dark'] .icon-sun {
+  display: block;
+}
+:root[data-theme='dark'] .icon-moon {
+  display: none;
+}
 
 /* Base reset */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -170,7 +201,9 @@ body {
   line-height: 1.65;
   overflow-x: hidden;
   min-height: 100vh;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
 a:focus-visible,
@@ -195,8 +228,18 @@ button:focus-visible {
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.2) 60%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.2) 60%, transparent 100%);
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.2) 60%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.2) 60%,
+    transparent 100%
+  );
 }
 
 .ambient-glow {
@@ -299,7 +342,10 @@ button:focus-visible {
   color: var(--text-muted);
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .icon-btn:hover {
@@ -327,7 +373,11 @@ button:focus-visible {
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .btn-sm {
@@ -401,8 +451,15 @@ button:focus-visible {
 }
 
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 
 .hero-title {
@@ -488,7 +545,10 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 
 .bento-card:hover {
@@ -587,7 +647,7 @@ button:focus-visible {
 }
 
 .mini-list li::before {
-  content: "";
+  content: '';
   position: absolute;
   left: 0;
   top: 0.62em;
@@ -635,7 +695,9 @@ button:focus-visible {
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .download-card:hover {
@@ -807,7 +869,9 @@ button:focus-visible {
     animation: none;
   }
 
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     transition-duration: 0.01ms !important;
   }
 }

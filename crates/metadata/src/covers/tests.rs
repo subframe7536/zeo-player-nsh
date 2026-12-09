@@ -44,7 +44,7 @@ fn corpus_cover_pipeline() {
         "/.nsh/tmp/zeo-player-test-music/sine.flac"
     ));
     if !path.is_file() {
-        eprintln!("skip: corpus missing (run sh scripts/make-test-music.sh)");
+        eprintln!("skip: corpus missing (run node scripts/make-test-music.mjs)");
         return;
     }
     let info = crate::read_meta(path).expect("read_meta");
@@ -68,7 +68,7 @@ fn cover_source_respects_local_first() {
         "/.nsh/tmp/zeo-player-test-music/sine.flac"
     ));
     if !path.is_file() || find_sidecar(path).is_none() {
-        eprintln!("skip: corpus missing (run sh scripts/make-test-music.sh)");
+        eprintln!("skip: corpus missing (run node scripts/make-test-music.mjs)");
         return;
     }
     let hue_of = |src: Option<CoverSrc>| match src? {

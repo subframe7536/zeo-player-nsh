@@ -1,3 +1,4 @@
 .nsh/
 target/
 keys/*.secret
+node_modules
