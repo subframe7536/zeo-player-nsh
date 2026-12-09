@@ -618,6 +618,14 @@ export function WindowSection() {
           onChange={(v) => setConfig('colored_tray_icon', v)}
         />
       </If>
+      <If when={platform.os === 'macos'}>
+        <PrefRow
+          title={t('settings.window.trayTitleTitle')}
+          desc={t('settings.window.trayTitleDesc')}
+          checked={config().show_tray_title}
+          onChange={(v) => setConfig('show_tray_title', v)}
+        />
+      </If>
     </SettingSection>
   )
 }

@@ -87,7 +87,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 
 ## App Icons
 
-Tray icons live in `resources/tray/`: `play.svg` / `pause.svg` are macOS templates; NSH also tints SVG tray icons on Windows (alpha only), so Windows uses `play-win.png` / `pause-win.png`, rendered from the `*-win.svg` sources (`pnpm dlx sharp-cli -i resources/tray/play-win.svg -o resources/tray/ -f png resize 64 64`).
+Tray icons live in `resources/tray/`: `play.svg` / `pause.svg` are monochrome templates; NSH tints SVG tray icons on both platforms (alpha only on Windows), so the colored icon (`colored_tray_icon`) is a PNG: `*-win.png` (full-bleed tile) on Windows, `*-mac.png` (same tile with a transparent margin, so the menu bar title isn't cramped) on macOS. Render them from the `*-win.svg` / `*-mac.svg` sources (`pnpm dlx sharp-cli -i resources/tray/play-win.svg -o resources/tray/ -f png resize 64 64`). The tray title (`show_tray_title`) only exists on macOS.
 
 `resources/icon.svg` is the single source for `icon.png`, `icon-windows.png` and `icon-windows.ico`. Transparent-pixel RGB must come from an `rx=0` square render, or the edges get dark fringes.
 

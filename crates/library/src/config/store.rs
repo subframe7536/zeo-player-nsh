@@ -119,6 +119,10 @@ impl LibraryStore {
         self.update_config(|c| c.colored_tray_icon = on);
     }
 
+    pub fn set_show_tray_title(&self, on: bool) {
+        self.update_config(|c| c.show_tray_title = on);
+    }
+
     pub fn set_lyrics_align(&self, align: LyricsAlign) {
         self.update_config(|c| c.lyrics_align = align);
     }

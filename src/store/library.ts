@@ -38,6 +38,7 @@ export interface LibraryConfig {
   font: string | null
   close_action: CloseAction
   colored_tray_icon: boolean
+  show_tray_title: boolean
   fade_ms: number
   loop_mode: 'list' | 'single' | 'random'
   lyrics_align: LyricsAlign

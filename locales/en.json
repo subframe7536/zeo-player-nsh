@@ -800,6 +800,8 @@
       "quitHint": "Stop and quit",
       "coloredTrayTitle": "Use colored tray icon",
       "coloredTrayDesc": "Off uses a monochrome icon that follows the menu bar / taskbar text color.",
+      "trayTitleTitle": "Show Track Title in Menu Bar",
+      "trayTitleDesc": "Shows the current track title next to the menu bar icon.",
       "rememberTitle": "Remember Window Size & Position",
       "rememberDesc": "Window size and position will not be saved when off."
     },

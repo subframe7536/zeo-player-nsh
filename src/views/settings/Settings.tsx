@@ -176,7 +176,7 @@ const SECTIONS: Array<Section> = [
   {
     pane: 'window',
     title: () => t('settings.window.closeTitle'),
-    keys: 'close window minimize tray icon colored color svg png quit 彩色 图标 ask remember size position 关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复',
+    keys: 'close window minimize tray icon colored color svg png quit 彩色 图标 ask remember size position menu bar title track 关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复 菜单栏 曲名 标题',
     build: WindowSection,
   },
   {

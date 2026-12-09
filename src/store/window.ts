@@ -2,18 +2,22 @@
 // hide to tray (UI teardown & memory release), tray icon & actions, remember
 // window placement, and hidden startup -> reveal when ready. The close/hide state
 // machine lives in Rust `zeo-shell` (needed by platform code); this subscribes to its events.
-import { computed, effect, signal, untracked } from 'nsh'
+import { computed, effect, platform, signal, untracked } from 'nsh'
 import { Tray } from 'nsh/desktop'
 import type { WindowRef } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Player, Shell } from 'zeo-native'
 
-import pausePng from '../../resources/tray/pause-win.png'
+import pauseMacPng from '../../resources/tray/pause-mac.png'
+import pauseWinPng from '../../resources/tray/pause-win.png'
 import pauseSvg from '../../resources/tray/pause.svg'
-import playPng from '../../resources/tray/play-win.png'
+import playMacPng from '../../resources/tray/play-mac.png'
+import playWinPng from '../../resources/tray/play-win.png'
 // SVG: monochrome template (both platforms tint it with the menu bar / taskbar text color).
-// PNG: colored green tile, rendered from resources/tray/*-win.svg. `colored_tray_icon` picks the
-// format (Rust default: off on macOS, on elsewhere).
+// PNG: colored green tile, rendered from resources/tray/*-{mac,win}.svg. `colored_tray_icon` picks
+// the format (Rust default: off on macOS, on elsewhere). The macOS tile keeps a transparent margin
+// like the template so the menu bar title doesn't sit against it; Windows has no title, so its
+// tile fills the icon.
 import playSvg from '../../resources/tray/play.svg'
 
 import { forgetCovers } from './covers'
@@ -29,6 +33,9 @@ import {
 import { activeLocale } from './i18n'
 import { config, setConfig } from './library'
 import type { CloseAction } from './library'
+
+const mac = platform.os === 'macos'
+const [playPng, pausePng] = mac ? [playMacPng, pauseMacPng] : [playWinPng, pauseWinPng]
 
 /** Close was clicked; waiting for user to choose "Tray / Quit". */
 export const closePrompt = signal(false)
@@ -118,7 +125,7 @@ effect(() => {
   Tray.set({
     icon: playing ? pause : play,
     tooltip,
-    title: hasTrack ? [{ text: title }] : [],
+    title: hasTrack && config().show_tray_title ? [{ text: title }] : [],
     menu: [
       { label: playing ? t('tray.pause') : t('tray.play'), disabled: off, onSelect: toggle },
       { label: t('tray.previous'), disabled: off, onSelect: () => Player.prev() },

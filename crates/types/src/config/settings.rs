@@ -31,6 +31,9 @@ pub struct LibraryConfig {
     /// 默认 macOS 关、其它平台开。
     #[serde(default = "default_colored_tray_icon")]
     pub colored_tray_icon: bool,
+    /// 托盘图标旁显示当前曲名（仅 macOS 菜单栏支持标题，Windows 托盘无标题）。
+    #[serde(default = "default_true")]
+    pub show_tray_title: bool,
     /// Fade duration for play / pause / seek / track switch (ms; 0 disables).
     #[serde(default = "default_fade_ms")]
     pub fade_ms: u32,
@@ -176,6 +179,7 @@ impl Default for LibraryConfig {
             font: None,
             close_action: CloseAction::Ask,
             colored_tray_icon: default_colored_tray_icon(),
+            show_tray_title: default_true(),
             fade_ms: default_fade_ms(),
             loop_mode: crate::audio::LoopMode::default(),
             lyrics_align: LyricsAlign::default(),

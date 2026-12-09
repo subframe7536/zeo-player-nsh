@@ -800,6 +800,8 @@
       "quitHint": "停止播放并退出",
       "coloredTrayTitle": "使用彩色托盘图标",
       "coloredTrayDesc": "关闭后使用单色图标，跟随菜单栏 / 任务栏文字颜色。",
+      "trayTitleTitle": "在菜单栏显示曲名",
+      "trayTitleDesc": "在菜单栏图标旁显示当前播放的曲名。",
       "rememberTitle": "记住窗口大小和位置",
       "rememberDesc": "关闭后窗口大小与位置不再保存。"
     },
