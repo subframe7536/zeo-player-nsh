@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 生成测试用音频语料(需要 ffmpeg,跨平台,无需 sh):
-// .nsh/tmp/zeo-player-test-music   — 曲库语料,供 ext/zeo-native/src/e2e.rs 与 tests/*.test.tsx 使用
-//   (6 个音频文件 + lrc + png;文件数量会被断言,新增格式样例请放到 formats 目录)
-// .nsh/tmp/zeo-player-test-formats — 每种格式一个 2s 样例,供编解码 / seek / 标签 / 波形测试使用
-// 用法: node scripts/make-test-music.mjs [语料目录]
+// Generates the audio test corpus (needs ffmpeg; cross-platform, no sh):
+// .nsh/tmp/zeo-player-test-music   — library corpus for ext/zeo-native/src/e2e.rs and tests/*.test.tsx
+//   (6 audio files + lrc + png; the file count is asserted, so put new format samples in the formats dir)
+// .nsh/tmp/zeo-player-test-formats — one 2s sample per format, for decode / seek / tag / waveform tests
+// Usage: node scripts/make-test-music.mjs [corpus dir]
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,7 +17,7 @@ if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).error) {
   process.exit(1)
 }
 
-/** 运行 ffmpeg(参数数组直传,不经过 shell,无引号转义问题)。 */
+/** Runs ffmpeg (args passed as an array, no shell, so no quoting issues). */
 const ffmpeg = (...args) =>
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args], { stdio: 'inherit' })
 const lavfi = (src) => ['-f', 'lavfi', '-i', src]
@@ -38,9 +38,9 @@ reset(dir)
 fs.mkdirSync(path.join(dir, 'sub'))
 const at = (...p) => path.join(dir, ...p)
 
-// sine.flac 内嵌红色封面 ——「跟随封面」强调色测试需要 art_hue。
-// 分两步:先写 10s 音频(留足播放窗口),再把封面作为 attached_pic 封装进去
-// (一步完成会让音频流被截断到图片输入的长度)。
+// sine.flac embeds a red cover — the "follow cover" accent test needs art_hue.
+// Two steps: write 10s of audio first (enough playback window), then mux the cover in as
+// attached_pic (doing it in one step truncates the audio stream to the image input's length).
 ffmpeg(...lavfi('color=c=0xd0342c:size=64x64'), '-frames:v', '1', at('.cover.png'))
 ffmpeg(
   ...lavfi(tone),
@@ -72,7 +72,7 @@ ffmpeg(
 )
 fs.renameSync(at('.sine.flac'), at('sine.flac'))
 fs.rmSync(at('.cover.png'))
-// 旁路封面 sine.png(蓝色,区别于内嵌的红色):开启「优先本地图片」时使用。
+// Sidecar cover sine.png (blue, unlike the embedded red one): used when "prefer local images" is on.
 ffmpeg(...lavfi('color=c=0x2c50d0:size=64x64'), '-frames:v', '1', at('sine.png'))
 ffmpeg(...lavfi(tone), '-t', '2', '-ac', '2', at('sine.wav'))
 ffmpeg(...lavfi(quiet), '-t', '3', '-ac', '2', '-b:a', '128k', at('quiet.mp3'))
@@ -94,8 +94,8 @@ fs.writeFileSync(
   ].join('\n'),
 )
 
-// 新格式样例:2s 正弦波,标题为「格式 <stem>」。`raw.aac` 是不带标签容器的裸 ADTS 流,
-// 标题回退为文件名 stem「raw」(测试有断言)。
+// Format samples: 2s sine waves titled "格式 <stem>". `raw.aac` is a bare ADTS stream with no
+// tag container, so its title falls back to the file stem "raw" (asserted by tests).
 reset(fmtDir)
 const f = (name) => path.join(fmtDir, name)
 const enc = (src, codec, name, extra = []) =>
@@ -103,7 +103,7 @@ const enc = (src, codec, name, extra = []) =>
 enc(tone, 'aac', 'aac.m4a', ['-b:a', '128k', ...meta('title', '格式 aac')])
 enc(tone, 'alac', 'alac.m4a', meta('title', '格式 alac'))
 enc(tone, 'aac', 'raw.aac', ['-b:a', '128k', '-f', 'adts'])
-// 不是所有 ffmpeg 构建都带 libvorbis;使用内置实验性 vorbis 编码器(-strict -2)。
+// Not every ffmpeg build has libvorbis; use the built-in experimental vorbis encoder (-strict -2).
 enc(tone, 'vorbis', 'vorbis.ogg', ['-strict', '-2', ...meta('title', '格式 vorbis')])
 enc(quiet, 'libopus', 'opus.opus', ['-b:a', '128k', ...meta('title', '格式 opus')])
 enc(quiet, 'libopus', 'opus_in_ogg.ogg', [
@@ -115,8 +115,8 @@ enc(quiet, 'libopus', 'opus_in_ogg.ogg', [
 ])
 enc(tone, 'wavpack', 'lossless.wv', meta('title', '格式 wv'))
 enc(tone, 'pcm_s16be', 'pcm.aiff', meta('title', '格式 pcm'))
-// APE:ffmpeg 没有编码器;仅当安装了 Monkey's Audio `mac` 时生成,
-// 用到 `lossless.ape` 的测试缺文件会自行跳过。
+// APE: ffmpeg has no encoder; only generated when Monkey's Audio `mac` is installed.
+// Tests using `lossless.ape` skip themselves when the file is missing.
 if (!spawnSync('mac', [], { stdio: 'ignore' }).error) {
   const src = f('.ape-src.wav')
   enc(tone, 'pcm_s16le', '.ape-src.wav')
@@ -124,7 +124,7 @@ if (!spawnSync('mac', [], { stdio: 'ignore' }).error) {
   spawnSync('mac', [f('lossless.ape'), '-t', 'Title=格式 ape'], { stdio: 'ignore' })
   fs.rmSync(src, { force: true })
 }
-// 带 ReplayGain 标签的 FLAC:read_meta / read_replaygain / 增益测试使用。
+// FLAC with ReplayGain tags: used by read_meta / read_replaygain / gain tests.
 enc(tone, 'flac', 'rg.flac', [
   ...meta('title', '格式 rg'),
   ...meta('REPLAYGAIN_TRACK_GAIN', '-6.00 dB'),

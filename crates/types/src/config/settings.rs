@@ -27,11 +27,12 @@ pub struct LibraryConfig {
     /// Action when closing the window.
     #[serde(default)]
     pub close_action: CloseAction,
-    /// 托盘图标用彩色 PNG（绿色底板）；关闭则用单色 SVG 模板（跟随菜单栏 / 任务栏文字色）。
-    /// 默认 macOS 关、其它平台开。
+    /// Colored PNG tray icon (green tile); when off, a monochrome SVG template that follows the
+    /// menu bar / taskbar text color. Defaults to off on macOS, on elsewhere.
     #[serde(default = "default_colored_tray_icon")]
     pub colored_tray_icon: bool,
-    /// 托盘图标旁显示当前曲名（仅 macOS 菜单栏支持标题，Windows 托盘无标题）。
+    /// Show the current track title next to the tray icon (macOS menu bar only; the Windows tray
+    /// has no title).
     #[serde(default = "default_true")]
     pub show_tray_title: bool,
     /// Fade duration for play / pause / seek / track switch (ms; 0 disables).

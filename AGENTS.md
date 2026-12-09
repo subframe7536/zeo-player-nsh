@@ -10,7 +10,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **Docs & workarounds**: Update `README.md` when behavior changes. Record upstream NSH limitations in `upstream.md` and work around them in-app—never patch NSH crates locally.
 - **Toolchains**: Resolve `$CARGO_HOME` / `$RUSTUP_HOME` first, falling back to `~/.cargo` / `~/.rustup` only when unset.
 - **Formatting**: Run `cargo fmt` before ending every turn.
-- **Language & commits**: `README.md` and code comments are in Chinese (match surrounding style). Commit messages are in English: short summary line + bullet list per area.
+- **Language & commits**: Code comments are in English. `README.md` is English with a Chinese `README_CN.md`; keep both in sync. Commit messages are in English: short summary line + bullet list per area.
 
 ## Architecture
 
@@ -28,7 +28,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ### Conventions
 
 - **JS boundary**: Track lists cross into JS as numeric ids (`ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `rule/`, folder filters) stays in Rust. Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
-- **Exports**: every `#[module]` fn / `JsObject` field needs a Chinese doc comment (it becomes `.nsh/types/zeo-native.d.ts`; fields are camelCase in TS).
+- **Exports**: every `#[module]` fn / `JsObject` field needs an English doc comment (it becomes `.nsh/types/zeo-native.d.ts`; fields are camelCase in TS).
 - **Config**: `Library.config(cx)` mirrors `LibraryConfig` as JSON; every write goes through `Library.set(key, json)` (TS `setConfig`), which applies player/window side effects and persists.
 - **Persistence**: `library.json` and settings live in the `dirs` data dir; playlists live in SQLite (`zeo_db::playlists_*`, imported once from `playlists.json`, renamed `.bak`). Keep formats backward-compatible or migrate them.
 - **Updater**: checks/downloads go through `nsh/updater` (`src/store/update.ts`); `nsh.json` `"updater": { "github": … }`. The update-mirror and proxy settings are applied by Rust `updater.rs` via `nsh_core::runtime::set_updater_transport` (installed in `Boot.startup`), read per request. Dev runs have no update channel (`shellInfo().version` is null).

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// 发布:把版本写入 `nsh.json`(`version = <参数>`,`build` += 1),
-// 提交 "Release v<ver>",创建 tag `v<ver>` 并推送(默认推送当前分支与 tag;
-// `--no-push` 只保留本地改动)。
+// Release: writes the version into `nsh.json` (`version = <arg>`, `build` += 1) and
+// `package.json` (`version`), commits "Release v<ver>", creates tag `v<ver>` and pushes
+// (by default the current branch and the tag; `--no-push` keeps everything local).
 //
 //   node scripts/release.mjs 0.3.0            # bump + commit + tag + push
-//   node scripts/release.mjs 0.3.0 --no-push  # 同上,但不推送
+//   node scripts/release.mjs 0.3.0 --no-push  # same, without pushing
 //
-// 推送 tag 会触发 `release.yml`:构建两个平台、生成 `latest.json` 并发布 GitHub Release。
+// Pushing the tag triggers `release.yml`: builds both platforms, generates `latest.json` and
+// publishes the GitHub Release.
 //
-// `Cargo.toml` 保持 `0.0.0`(alpha 前不维护):应用版本来自 `nsh.json` ——
-// 产物文件名、更新清单与关于页(`nsh/updater`、`appInfo()` 的 `version` / `app_build`)都读它。
+// `Cargo.toml` stays at `0.0.0` (not maintained before alpha): the app version comes from
+// `nsh.json` — artifact names, the update manifest and the About page (`nsh/updater`,
+// `appInfo()`'s `version` / `app_build`) all read it.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,7 +31,8 @@ const git = (...a) =>
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
   fail('Usage: node scripts/release.mjs <semver> [--no-push] (e.g. 0.3.0)')
 }
-// 发布提交只能包含 `nsh.json`:工作区不干净时无法保证 tag 落在预期的提交上。
+// The release commit may only contain `nsh.json` / `package.json`: with a dirty tree the tag
+// can't be guaranteed to land on the intended commit.
 if (git('status', '--porcelain').trim() !== '') {
   fail('Working tree is dirty: commit or stash changes before releasing')
 }
@@ -37,7 +40,7 @@ try {
   git('rev-parse', '-q', '--verify', `refs/tags/v${version}`)
   fail(`tag v${version} already exists`)
 } catch {
-  // tag 不存在,继续
+  // tag doesn't exist, continue
 }
 
 const text = fs.readFileSync('nsh.json', 'utf8')
@@ -48,8 +51,13 @@ fs.writeFileSync(
   text.replace(/("version":\s*")[^"]+/, `$1${version}`).replace(/("build":\s*)\d+/, `$1${build}`),
 )
 
+// Only touch the top-level `version` (the first match is the top-level field), keeping the formatting.
+const pkg = fs.readFileSync('package.json', 'utf8')
+console.log(`==> package.json: version ${version}`)
+fs.writeFileSync('package.json', pkg.replace(/("version":\s*")[^"]+/, `$1${version}`))
+
 console.log(`==> git commit + tag v${version}`)
-git('add', 'nsh.json')
+git('add', 'nsh.json', 'package.json')
 git('commit', '-m', `Release v${version}`)
 git('tag', `v${version}`)
 

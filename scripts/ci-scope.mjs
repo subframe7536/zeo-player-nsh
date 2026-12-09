@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// 计算当前 diff 需要测试/检查的 crate,让 CI 只构建受影响的部分。
+// Works out which crates the current diff needs tested / checked, so CI only builds what's affected.
 //
 //   node scripts/ci-scope.mjs <base-ref> [head-ref]
 //
-// 输出三行(可直接写入 $GITHUB_OUTPUT):
-//   TEST_PKGS="zeo-metadata zeo-db"      — 有改动的 crate,运行 `cargo test -p`
-//   CHECK_PKGS="zeo-engine zeo-native …" — 传递依赖它们的 crate,运行 `cargo check`
-//                                          以发现 API 破坏(不生成代码,开销小)
-//   UI=1                                 — 运行 `nsh check .` + `nsh test`:TSX UI
-//                                          (App.tsx / src / tests)或所引用的
-//                                          `zeo-native`(及其依赖)有改动
-// TEST / CHECK = "FULL" 表示全量运行(清单/CI 变更、base 不存在等)。
+// Prints three lines (can be written straight to $GITHUB_OUTPUT):
+//   TEST_PKGS="zeo-metadata zeo-db"      — changed crates, run `cargo test -p`
+//   CHECK_PKGS="zeo-engine zeo-native …" — crates transitively depending on them, run `cargo check`
+//                                          to catch API breakage (no codegen, cheap)
+//   UI=1                                 — run `nsh check .` + `nsh test`: the TSX UI
+//                                          (App.tsx / src / tests) or the `zeo-native`
+//                                          it imports (or its deps) changed
+// TEST / CHECK = "FULL" means a full run (manifest / CI changes, missing base, etc.).
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
@@ -57,7 +57,7 @@ for (const f of changed) {
   ) {
     ui = '1'
   } else if (
-    // 工作区级文件影响所有 crate:全量运行(少见,不走捷径)。
+    // Workspace-level files affect every crate: full run (rare, no shortcuts).
     /^(Cargo\.toml|Cargo\.lock)$/.test(f) ||
     /^(\.github|scripts|\.cargo)\//.test(f)
   ) {
@@ -74,11 +74,11 @@ if (pkgs.size === 0) {
   process.exit(0)
 }
 
-// 反向依赖闭包:改动 A 需要检查 A 的所有传递依赖者(API 破坏在那里暴露)。
-// `cargo metadata` 提供工作区内的依赖边。
+// Reverse-dependency closure: changing A means checking every transitive dependent of A
+// (that's where API breakage shows). `cargo metadata` gives the workspace dependency edges.
 const meta = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps']))
 const names = new Set(meta.packages.map((p) => p.name))
-const dependents = new Map() // dep -> Set<依赖它的包>
+const dependents = new Map() // dep -> Set<packages depending on it>
 for (const p of meta.packages) {
   for (const d of p.dependencies) {
     if (names.has(d.name) && d.kind !== 'dev') {
@@ -97,7 +97,7 @@ while (queue.length > 0) {
   }
 }
 
-// UI 引用 `zeo-native`:它(或其依赖)有改动时也要跑 UI 测试。
+// The UI imports `zeo-native`: when it (or its deps) changed, run the UI tests too.
 if (all.has('zeo-native')) {
   ui = '1'
 }
