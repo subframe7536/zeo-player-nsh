@@ -196,11 +196,6 @@ impl Shell {
         MemoryUsage::default()
     }
 
-    /// SVG data URI for the app icon (title bar logo): `size` pt square (declared size is rasterization size).
-    pub fn logo_uri(size: f64) -> String {
-        zeo_icons::logo_uri(size as f32).to_string()
-    }
-
     /// For benchmark scripts (debug): simulates clicking the window close button.
     pub fn simulate_close() {
         #[cfg(debug_assertions)]

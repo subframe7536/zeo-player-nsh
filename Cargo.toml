@@ -24,7 +24,6 @@ zeo-metadata = { path = "crates/metadata" }
 zeo-matcher = { path = "crates/matcher" }
 zeo-library = { path = "crates/library" }
 zeo-engine = { path = "crates/engine" }
-zeo-icons = { path = "crates/icons" }
 zeo-shell = { path = "crates/shell" }
 
 # Test builds (`cargo test` / `nsh test` use the `test` profile, inheriting `dev`):

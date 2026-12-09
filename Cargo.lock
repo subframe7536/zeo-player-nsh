@@ -4801,13 +4801,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zeo-icons"
-version = "0.0.0"
-dependencies = [
- "nsh-core",
-]
-
-[[package]]
 name = "zeo-library"
 version = "0.0.0"
 dependencies = [
@@ -4869,7 +4862,6 @@ dependencies = [
  "ureq",
  "zeo-db",
  "zeo-engine",
- "zeo-icons",
  "zeo-library",
  "zeo-matcher",
  "zeo-metadata",

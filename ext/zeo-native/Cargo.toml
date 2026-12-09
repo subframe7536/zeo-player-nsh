@@ -18,7 +18,6 @@ serde_json.workspace = true
 dunce.workspace = true
 dirs.workspace = true
 zeo-shell.workspace = true
-zeo-icons.workspace = true
 # Re-exported domain crates (used in tests as `zeo_native::config`, etc.).
 zeo-types.workspace = true
 zeo-db.workspace = true

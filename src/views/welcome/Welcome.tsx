@@ -5,7 +5,8 @@
 // drag bar at the top and "Skip" clearing `controlsRight()`. Step index is page-local, always starting from 0.
 import { computed, createAnimatedValue, Image, keymap, reduceMotion, Scroll, signal, Text, untracked, View, windowSize } from "nsh";
 import { t } from "nsh/i18n";
-import { Folders, Library, Shell } from "zeo-native";
+import { Folders, Library } from "zeo-native";
+import logo from "../../../resources/icon.svg";
 import { IconButton, OutlineButton, TextButton } from "../../ui/components/Button";
 import { Icon, type IconName } from "../../ui/icons/Icon";
 import {
@@ -42,7 +43,6 @@ const HERO_TITLE = 32;
 /** Minimum width of feature cards. */
 const CARD_MIN_W = 180;
 
-const LOGO = Shell.logoUri(104);
 const lastSeg = (p: string) => p.split(/[\\/]/).filter((x) => x !== "").pop() ?? p;
 
 /** Step header: large title + short description. */
@@ -58,7 +58,7 @@ function StepHeader(props: { title: string; desc: string }) {
 function WelcomeStep() {
   return (
     <View style={{ alignItems: "center", gap: 16 }}>
-      <Image src={LOGO} style={{ width: 104, height: 104, pointerEvents: "none" }} />
+      <Image src={logo} style={{ width: 104, height: 104, pointerEvents: "none" }} />
       <Text style={{ fontSize: HERO_TITLE, lineHeight: HERO_TITLE, fontWeight: "600", color: fg(), marginTop: 12 }}>
         {t("welcome.heroTitle")}
       </Text>

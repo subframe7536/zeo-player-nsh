@@ -3,10 +3,8 @@
 // caption buttons) so narrow windows don't overlap them. Remaining area drags the window.
 import { Image, Text, View } from "nsh";
 import { titleBar } from "nsh/desktop";
-import { Shell } from "zeo-native";
+import logo from "../../resources/icon.svg";
 import { controlsRight, fg, topInset } from "../ui/theme";
-
-const LOGO = Shell.logoUri(18);
 
 export function TitleBar() {
   const inset = () => Math.max(titleBar().left, controlsRight()) + 12;
@@ -26,7 +24,7 @@ export function TitleBar() {
       }}
     >
       <View style={{ flexDirection: "row", flexShrink: 0, alignItems: "center", gap: 8 }}>
-        <Image src={LOGO} style={{ width: 18, height: 18, pointerEvents: "none" }} />
+        <Image src={logo} style={{ width: 18, height: 18, pointerEvents: "none" }} />
         <Text style={{ flexShrink: 0, fontSize: 14, lineHeight: 14, fontWeight: "600", color: fg() }}>Zeo Player</Text>
       </View>
     </View>

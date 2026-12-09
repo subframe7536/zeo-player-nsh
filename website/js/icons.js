@@ -1,5 +1,5 @@
 /**
- * Icon set: reuses Lucide 24×24 path definitions from `crates/icons/src/glyph.rs`
+ * Icon set: reuses Lucide 24×24 path definitions from `src/ui/icons/svg/`
  * so icons match the native Zeo Player UI.
  */
 
