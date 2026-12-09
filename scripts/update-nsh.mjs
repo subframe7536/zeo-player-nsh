@@ -3,7 +3,7 @@
 //
 //   node scripts/update-nsh.mjs
 //
-// 只跟踪 stable:`nsh update stable` 安装最新 stable CLI,依赖使用 crates.io 版本号。
+// 只跟踪 stable:`nsh upgrade stable` 安装最新 stable CLI,依赖使用 crates.io 版本号。
 // 未安装 `nsh` 时通过官方脚本安装 stable。
 //
 // 同步 `Cargo.toml` 的依赖版本、`AGENTS.md` 的 `nsh-pin` 段、`Cargo.lock`,并运行 `nsh check`。
@@ -43,8 +43,9 @@ if (!installed()) {
   }
 }
 
-console.log('==> nsh update stable')
-run('nsh', ['update', 'stable'])
+// 0.9.0 起 CLI 自更新是 `nsh upgrade`;`nsh update` 改为更新应用的 nshm。
+console.log('==> nsh upgrade stable')
+run('nsh', ['upgrade', 'stable'])
 const full = nshVersion()
 console.log(`==> CLI: ${full}`)
 

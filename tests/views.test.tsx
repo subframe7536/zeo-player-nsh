@@ -82,10 +82,10 @@ test('Sidebar section switches and syncs with main view', async () => {
   await app.waitFor('text:测试歌曲')
 }, 60_000)
 
-// Context menu mutual exclusion: opening another menu closes the previous one
-// (since upstream 0.5.0 secondary clicks are included in PressOutside, handled by platform);
-// clicking outside any menu also closes an open menu.
-test('Context menus replace each other', async () => {
+// Context menu mutual exclusion: since NSH 0.9.0 a secondary click outside an open menu only
+// closes it (`nsh_core::input::context_menu_target` → `Dismiss`, the same on every desktop) and
+// opens no new menu; the next right-click opens the new one. A primary click outside also closes it.
+test('Context menus never stack', async () => {
   const app = await start()
   if (!hasCorpus()) {
     return
@@ -103,14 +103,17 @@ test('Context menus replace each other', async () => {
   await app.waitFor('role:menuitem[新建子文件夹…]')
   expect(app.count('role:menu')).toBe(1)
 
-  // Open track row menu: tree menu closes, track menu opens — still only one.
+  // Right-click a track row: only closes the tree menu, opens nothing.
+  await app.rightClick('label:mono')
+  await app.waitFor('role:menuitem[新建子文件夹…]', { state: 'gone', timeout: 2000 })
+  expect(app.count('role:menu')).toBe(0)
+
+  // Right-click again: track menu opens — still only one.
   await app.rightClick('label:mono')
   await app.waitFor('role:menuitem[重命名文件…]')
-  await app.waitFor('role:menuitem[新建子文件夹…]', { state: 'gone', timeout: 2000 })
   expect(app.count('role:menu')).toBe(1)
 
-  // Click outside any menu (page header): PressOutside closes the menu. Headless driver
-  // has no secondary press (see upstream.md), so use primary press to cover the same close path.
+  // Click outside any menu (page header): PressOutside closes the menu.
   await app.press('text:文件夹 >> nth=0')
   await app.waitFor('role:menuitem[重命名文件…]', { state: 'gone', timeout: 2000 })
   expect(app.count('role:menu')).toBe(0)
@@ -342,33 +345,36 @@ test(
 )
 
 // Sidebar search button: clicking opens command palette directly, supporting track search and page navigation.
-test('Sidebar search opens command palette', async () => {
-  const app = await start()
-  if (!hasCorpus()) {
-    return
-  }
-  await app.press('label:搜索')
-  await app.waitFor('label:命令面板')
-  const t = app.texts()
-  expect(t.some((s) => s === '页面' || s === '首页')).toBe(true)
-  // Search tracks
-  await app.type('label:命令面板', 'short')
-  await app.wait(50)
-  expect(app.texts()).toContain('short')
+// Plays a track: hold the play lock so playback is paused afterwards (a running player keeps
+// later tests' `clear` from settling).
+test('Sidebar search opens command palette', () =>
+  withPlayLock(async () => {
+    const app = await start()
+    if (!hasCorpus()) {
+      return
+    }
+    await app.press('label:搜索')
+    await app.waitFor('label:命令面板')
+    const t = app.texts()
+    expect(t.some((s) => s === '页面' || s === '首页')).toBe(true)
+    // Search tracks
+    await app.type('label:命令面板', 'short')
+    await app.wait(50)
+    expect(app.texts()).toContain('short')
 
-  // Select track to play and close palette
-  await app.press('short.flac')
-  await app.waitFor('label:命令面板', { state: 'gone', timeout: 2000 })
+    // Select track to play and close palette
+    await app.press('short.flac')
+    await app.waitFor('label:命令面板', { state: 'gone', timeout: 2000 })
 
-  // Open again, search and navigate to Metadata page
-  await app.press('label:搜索')
-  await app.waitFor('label:命令面板')
-  await app.type('label:命令面板', '元数据')
-  await app.wait(50)
-  await app.press('role:option[元数据]')
-  await app.waitFor('label:命令面板', { state: 'gone', timeout: 2000 })
-  await app.waitFor('label:列显示设置')
-})
+    // Open again, search and navigate to Metadata page
+    await app.press('label:搜索')
+    await app.waitFor('label:命令面板')
+    await app.type('label:命令面板', '元数据')
+    await app.wait(50)
+    await app.press('role:option[元数据]')
+    await app.waitFor('label:命令面板', { state: 'gone', timeout: 2000 })
+    await app.waitFor('label:列显示设置')
+  }))
 
 test('Sidebar does not show total track count', async () => {
   const app = await start()

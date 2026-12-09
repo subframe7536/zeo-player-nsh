@@ -5,7 +5,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Rules
 
 - **Ask before every `git commit` and `git push`.** Never commit or push on your own.
-- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.8.1 (98b97b1 stable)`, version `0.8.1`<!-- /nsh-pin -->).
+- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.9.0 (24aaed6 stable)`, version `0.9.0`<!-- /nsh-pin -->).
 - **Cross-platform**: Keep both macOS and Windows building. Gate OS-specific code with `cfg(target_os = ...)`; don't add a macOS-only path without a Windows counterpart or a documented gap.
 - **Docs & workarounds**: Update `README.md` when behavior changes. Record upstream NSH limitations in `upstream.md` and work around them in-app—never patch NSH crates locally.
 - **Toolchains**: Resolve `$CARGO_HOME` / `$RUSTUP_HOME` first, falling back to `~/.cargo` / `~/.rustup` only when unset.
@@ -73,7 +73,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 
 ## Windowing, Single Instance & File Ops
 
-- **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch (macOS `open -n` gap is accepted, see `upstream.md`).
+- **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch.
 - **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/store/window.ts`, capped by `REVEAL_MAX_MS`) to avoid flicker. On Windows, `zeo_shell::restart()` uses `nsh_core::restart::spawn_after_exit` + `exit_now`, not NSH's `desktop::restart`.
 - **File operations**: Moves/renames go through `LibraryStore::move_path` + `zeo_db::playlists_move_path`; deletes through `remove_under` + `zeo_db::playlists_remove_under` (see `ext/zeo-native/src/folders`).
 

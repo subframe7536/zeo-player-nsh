@@ -9,7 +9,6 @@ import {
   Easing,
   Image,
   keymap,
-  platform,
   reduceMotion,
   signal,
   Text,
@@ -295,8 +294,7 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
   })
   const swap = useSwap()
   const lyricsShown = useLyricsShown()
-  // Backdrop blur: baked into the image on macOS (container filter doesn't render), applied on container on Windows.
-  const win = platform.os === 'windows'
+  // Backdrop blur: a container `filter` on both platforms (macOS renders view blur since NSH 0.9.0).
   const layer = (src: () => string | null, alpha: Animated) => (
     <View
       style={{
@@ -306,13 +304,12 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
         bottom: -40,
         left: -40,
         opacity: alpha,
-        filter: win ? 'blur(32px)' : undefined,
+        filter: 'blur(32px)',
       }}
     >
       <If when={src() !== null && src() !== undefined}>
         <Image
           src={src() ?? ''}
-          blurRadius={win ? undefined : 32}
           style={{
             position: 'absolute',
             top: -40,

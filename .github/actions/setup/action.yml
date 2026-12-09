@@ -48,5 +48,7 @@ runs:
         runtime: node@24
         cache: true
 
+    # `nsh check` type-checks `oxfmt.config.ts` / `oxlint.config.ts`, which import `@subf/config`.
     - name: Install NPM Packages
-      run: pn i
+      shell: bash
+      run: pnpm install --frozen-lockfile

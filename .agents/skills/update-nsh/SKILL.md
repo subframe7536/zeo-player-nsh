@@ -17,7 +17,8 @@ an audit without the pin update checks nothing new.
 node scripts/update-nsh.mjs
 ```
 
-It runs `nsh update stable`, rewrites the `nsh-*` version specifiers in the
+It runs `nsh upgrade stable` (0.9.0 renamed CLI self-update; `nsh update`
+now updates the app's nshm), rewrites the `nsh-*` version specifiers in the
 root `Cargo.toml` to `version = ...`, refreshes the `<!-- nsh-pin -->` note
 in `AGENTS.md`, runs `cargo update` on the nsh crates and finishes with
 `nsh check .`.
