@@ -91,7 +91,13 @@ const titleOf = (w: ExportWhat) =>
   t(w === 'lyrics' ? 'meta.exportDialog.lyricsTitle' : 'meta.exportDialog.coverTitle')
 const descOf = (w: ExportWhat) =>
   t(w === 'lyrics' ? 'meta.exportDialog.lyricsDesc' : 'meta.exportDialog.coverDesc')
-const COVER_FORMATS = MetaTools.coverFormats()
+/** Cover output formats; ids must match the Rust `CoverFormat` parsing. */
+const COVER_FORMATS = [
+  { id: 'original', label: 'Keep original' },
+  { id: 'jpeg', label: 'JPEG' },
+  { id: 'png', label: 'PNG' },
+  { id: 'webp', label: 'WebP (Lossless)' },
+]
 
 export function ExportDialog(props: {
   what: ExportWhat

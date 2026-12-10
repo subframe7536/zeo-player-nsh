@@ -2,8 +2,9 @@
 // library/, covers.rs, lyrics.rs, window.rs).
 import { computed, platform, signal, Text, untracked, View } from 'nsh'
 import { Progress } from 'nsh/base'
+import { Application } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
-import { Browse, Folders, Library, Shell } from 'zeo-native'
+import { Browse, Folders, Library } from 'zeo-native'
 
 import {
   config,
@@ -475,7 +476,7 @@ export function ListCoversSection() {
             variant="default"
             size="sm"
             label={t('settings.covers.restartNow')}
-            onPress={() => Shell.restart()}
+            onPress={() => Application.restart()}
           />
         </View>
       </If>

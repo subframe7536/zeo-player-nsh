@@ -3,7 +3,7 @@
 // and root component `keys()`).
 import { cleanup, computed, effect, keymap, untracked } from 'nsh'
 import { GlobalShortcut, windowState } from 'nsh/desktop'
-import { Player, Shell } from 'zeo-native'
+import { Player } from 'zeo-native'
 
 import {
   ALL_ACTIONS,
@@ -20,6 +20,7 @@ import type { KeyAction, Keybinds } from '../keybinds'
 import { cycleLoopMode, playbackVolume, setVolume, toggle, toggleMute } from './engine'
 import { config } from './library'
 import { toggleLikeCurrent } from './playlists'
+import { hidden, requestClose, showWindow } from './window'
 import {
   fullScreen,
   keysSuspended,
@@ -79,7 +80,7 @@ export function keyTipOf(title: string, action: KeyAction): string {
 /** Main window is visible and focused (not hidden to tray, minimized, or covered);
  * defaults to "not hidden to tray" before platform window state is available. */
 function windowActive(): boolean {
-  if (Shell.isHidden()) {
+  if (hidden()) {
     return false
   }
   const state = untracked(windowState)
@@ -141,7 +142,7 @@ export function runKeybind(action: KeyAction): void {
     case 'nav_genres':
       return navigate('genres')
     case 'open_window':
-      return Shell.show()
+      return showWindow()
     // Close topmost overlay (command palette, settings) first; otherwise follow window close button.
     case 'close_window':
       if (untracked(searchOpen)) {
@@ -150,10 +151,10 @@ export function runKeybind(action: KeyAction): void {
       if (untracked(settingsOpen)) {
         return setSettingsOpen(false)
       }
-      return Shell.closePress()
+      return requestClose()
     // Show and focus if hidden, minimized, or unfocused; otherwise follow window close path.
     case 'toggle_window':
-      return windowActive() ? Shell.closePress() : Shell.show()
+      return windowActive() ? requestClose() : showWindow()
     case 'full_close':
       break
   }

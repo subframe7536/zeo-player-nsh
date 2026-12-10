@@ -3,9 +3,7 @@
 // highlights valid target rows on hover and moves on drop.
 import { computed, signal, untracked } from 'nsh'
 import type { ListRef } from 'nsh'
-import { Folders } from 'zeo-native'
-
-import { moveInto, treeRows } from '../../store'
+import { dropAllowed, moveInto, treeRows } from '../../store'
 
 /** Drag distance threshold (pt) before taking over the gesture. */
 export const DRAG_SLOP = 6
@@ -95,7 +93,7 @@ export function moveDrag(x: number, y: number): void {
     const over =
       target !== null &&
       target !== undefined &&
-      p.state.sources.every((s) => Folders.dropOk(s, p.state.dir, target))
+      p.state.sources.every((s) => dropAllowed(s, p.state.dir, target))
         ? target
         : null
     return { ...p, pointer: { x, y }, over }

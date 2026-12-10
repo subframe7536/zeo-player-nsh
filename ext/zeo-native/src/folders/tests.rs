@@ -112,40 +112,6 @@ fn place_shows_folder_subtree() {
 }
 
 #[test]
-fn drop_target_rejects_noops_and_cycles() {
-    // File / folder dropped into another folder: allowed.
-    assert!(drop_ok("/m/a/1.mp3", false, "/m/b", '/'));
-    assert!(drop_ok("/m/a", true, "/x", '/'));
-    // Dropped onto itself or its current parent: rejected (no-op).
-    assert!(!drop_ok("/m/a", true, "/m/a", '/'));
-    assert!(!drop_ok("/m/a", true, "/m", '/'));
-    assert!(!drop_ok("/m/a/1.mp3", false, "/m/a", '/'));
-    // Folder cannot be dropped into its own subtree.
-    assert!(!drop_ok("/m/a", true, "/m/a/b", '/'));
-    // Subtree check compares path segments: `/m/abc` is not a descendant of `/m/ab`.
-    assert!(drop_ok("/m/ab", true, "/m/abc", '/'));
-    // Trailing separators do not affect the check.
-    assert!(!drop_ok("/m/a/", true, "/m", '/'));
-    // Same rules for Windows paths.
-    assert!(drop_ok("C:\\m\\a", true, "C:\\x", '\\'));
-    assert!(!drop_ok("C:\\m\\a", true, "C:\\m\\a\\b", '\\'));
-    assert!(!drop_ok("C:\\m\\a", true, "C:\\m", '\\'));
-}
-
-#[test]
-fn multi_drop_target_validates_all_items() {
-    let sources = vec!["/m/a/1.mp3", "/m/a/2.mp3"];
-    // Target /m/b: all valid.
-    assert!(sources.iter().all(|s| drop_ok(s, false, "/m/b", '/')));
-    // Target is current parent /m/a: all invalid.
-    assert!(!sources.iter().all(|s| drop_ok(s, false, "/m/a", '/')));
-
-    let mixed = vec!["/m/a/1.mp3", "/m/b/2.mp3"];
-    // Mixed sources dropped into /m/b: 2.mp3 is already in /m/b, so rejected as a whole.
-    assert!(!mixed.iter().all(|s| drop_ok(s, false, "/m/b", '/')));
-}
-
-#[test]
 fn move_into_renames_and_reports_collisions() {
     let base = std::env::temp_dir().join(format!("zeo-move-into-test-{}", std::process::id()));
     let src = base.join("src");
@@ -239,14 +205,6 @@ fn rename_dest_keeps_extension() {
     assert_eq!(parent_dir("/m/a", '/').as_deref(), Some("/m"));
     assert_eq!(parent_dir("C:\\m\\a", '\\').as_deref(), Some("C:\\m"));
     assert_eq!(parent_dir("C:\\a", '\\').as_deref(), Some("C:\\"));
-}
-
-#[test]
-fn rename_default_is_stem_for_files() {
-    assert_eq!(rename_default("/m/a/b", true), "b");
-    assert_eq!(rename_default("/m/a/s.mp3", false), "s");
-    assert_eq!(rename_default("/m/a/s", false), "s");
-    assert_eq!(rename_default("C:\\m\\s.flac", false), "s");
 }
 
 #[test]

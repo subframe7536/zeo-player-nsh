@@ -1,9 +1,10 @@
-// Window & tray (formerly window part of ui-store install.rs): close prompt,
-// hide to tray (UI teardown & memory release), tray icon & actions, remember
-// window placement, and hidden startup -> reveal when ready. The close/hide state
-// machine lives in Rust `zeo-shell` (needed by platform code); this subscribes to its events.
+// Window & tray: the "Close window" policy (ask / hide to tray / quit), the close
+// prompt, hiding to the tray (UI teardown & memory release), the tray icon and menu,
+// remembering the window placement, and hidden startup -> reveal when ready.
+// The window itself is NSH's (`nsh/desktop`): this store holds only the app's
+// policy on top of it, so no Rust code patches the window.
 import { computed, effect, platform, signal, untracked } from 'nsh'
-import { Tray } from 'nsh/desktop'
+import { Application, Tray } from 'nsh/desktop'
 import type { WindowRef } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Player, Shell } from 'zeo-native'
@@ -37,6 +38,15 @@ import type { CloseAction } from './library'
 const mac = platform.os === 'macos'
 const [playPng, pausePng] = mac ? [playMacPng, pauseMacPng] : [playWinPng, pauseWinPng]
 
+/** The main window (bound on first render): the hide / show / focus target. */
+let main: WindowRef | null = null
+
+/** Bind the main window (called by the window content on its first render, before
+ * startup finishes, so a close / quit request can already hide it). */
+export function bindWindow(win: WindowRef): void {
+  main = win
+}
+
 /** Close was clicked; waiting for user to choose "Tray / Quit". */
 export const closePrompt = signal(false)
 /** "Remember my choice" checkbox state in the close prompt. */
@@ -51,12 +61,14 @@ function enterTray(): void {
   forgetCovers()
   Shell.releaseMemory()
   setTimeout(() => {
-    if (!Shell.isHidden() || trimTimer) {
+    if (!untracked(hidden) || trimTimer) {
       return
     }
+    // The views are gone, so their decoded images can go too.
+    Shell.clearImageBudget()
     Shell.trimMemory()
     trimTimer = setInterval(() => {
-      if (!Shell.isHidden()) {
+      if (!untracked(hidden)) {
         if (trimTimer) {
           clearInterval(trimTimer)
         }
@@ -68,15 +80,45 @@ function enterTray(): void {
   }, 1000)
 }
 
-void Shell.on((event) => {
-  if (event.closePrompt) {
-    closePrompt.set(true)
+/** Show and focus the window (tray "Show", Dock reopen, second instance). */
+export function showWindow(): void {
+  hidden.set(false)
+  main?.show()
+  main?.focus()
+}
+
+/** Hide the window to the tray (playback continues): the UI tears down, caches drop. */
+export function hideWindow(): void {
+  if (untracked(hidden)) {
+    return
   }
-  if (event.hidden && !untracked(hidden)) {
-    enterTray()
+  hidden.set(true)
+  main?.hide()
+  enterTray()
+}
+
+/** "Close window" setting: ask (prompt), hide to the tray, or quit. */
+export function requestClose(): void {
+  switch (untracked(config).close_action) {
+    case 'tray':
+      hideWindow()
+      return
+    case 'quit':
+      Application.quit()
+      return
+    default:
+      closePrompt.set(true)
   }
-  hidden.set(event.hidden)
-})
+}
+
+/** ⌘Q / Ctrl+Q / Quit menu: like close, or quits at once when already hidden to the tray. */
+export function requestQuit(): void {
+  if (untracked(hidden)) {
+    Application.quit()
+    return
+  }
+  requestClose()
+}
 
 /** Answer the close prompt: persists choice if "Remember" is checked, then executes it. */
 export function answerClose(action: CloseAction): void {
@@ -85,9 +127,9 @@ export function answerClose(action: CloseAction): void {
     setConfig('close_action', action)
   }
   if (action === 'tray') {
-    Shell.hide()
+    hideWindow()
   } else if (action === 'quit') {
-    Shell.quit()
+    Application.quit()
   }
 }
 
@@ -132,8 +174,8 @@ effect(() => {
       { label: t('tray.next'), disabled: off, onSelect: () => Player.next() },
       { label: t(LOOP_LABEL[loopMode()] ?? 'tray.loopList'), onSelect: cycleLoopMode },
       { type: 'separator' },
-      { label: t('tray.show'), onSelect: () => Shell.show() },
-      { label: t('tray.quit'), onSelect: () => Shell.quit() },
+      { label: t('tray.show'), onSelect: showWindow },
+      { label: t('tray.quit'), onSelect: () => Application.quit() },
     ],
     onClick: toggle,
   })
@@ -154,9 +196,9 @@ export function installWindow(win: WindowRef, restoring: boolean): void {
     win.hide()
     win.setPlacement(saved as Parameters<WindowRef['setPlacement']>[0])
   }
-  // Persist placement changes (in-memory + debounced flush). When hidden in tray,
-  // system re-show (Dock / taskbar) only surfaces as `visible` false -> true;
-  // notify the shell on that transition so the UI is remounted.
+  // Persist placement changes (in-memory + debounced flush). While hidden in the
+  // tray, a system re-show (Dock click, taskbar / Alt+Tab) only surfaces here as
+  // `visible` false -> true: leave the hidden state so the UI mounts again.
   let wasVisible = false
   effect(() => {
     const state = win.state()
@@ -166,8 +208,8 @@ export function installWindow(win: WindowRef, restoring: boolean): void {
     untracked(() => {
       const was = wasVisible
       wasVisible = state.visible
-      if (state.visible && !was) {
-        Shell.shownBySystem()
+      if (state.visible && !was && hidden()) {
+        hidden.set(false)
       }
       if (config().remember_frame) {
         setConfig('window_placement', state.placement)
@@ -190,7 +232,7 @@ export function installWindow(win: WindowRef, restoring: boolean): void {
       if (!hid && win.state()?.visible) {
         return
       }
-      Shell.show()
+      showWindow()
     }, 16)
   }
   reveal()

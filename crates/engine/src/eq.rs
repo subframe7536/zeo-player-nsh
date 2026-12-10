@@ -5,7 +5,7 @@
 //! recomputed on stream rebuild (device switch) for the new sample rate.
 
 // EQ config types and band constants live in zeo-types; re-exported here for `engine::eq::BANDS`, etc.
-pub use zeo_types::audio::{BANDS, EqConfig, MAX_DB, PRESETS};
+pub use zeo_types::audio::{BANDS, EqConfig, MAX_DB};
 const Q: f32 = 1.41;
 /// Max supported channels (channels beyond this bypass EQ untouched).
 pub const MAX_CHANNELS: usize = 8;

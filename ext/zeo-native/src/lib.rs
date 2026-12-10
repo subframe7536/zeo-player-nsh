@@ -39,7 +39,7 @@ pub use meta_tools::MetaTools;
 pub use now_playing::{LyricsScroller, WaveBars};
 pub use player::Player;
 pub use playlists::Playlists;
-pub use shell::{Shell, ShellHook};
+pub use shell::Shell;
 pub use tags::Tags;
 #[cfg(debug_assertions)]
 pub use testkit::TestKit;
@@ -50,13 +50,11 @@ pub use zeo_db as db;
 pub use zeo_engine as engine;
 pub use zeo_library::{config, provider};
 pub use zeo_metadata as metadata;
-pub use zeo_shell::window;
 
 /// Components and modules imported by TSX from `zeo-native`.
 #[native_module("zeo-native")]
 fn native(registry: &mut Registry) {
     registry
-        .register::<ShellHook>()
         .register::<LyricsScroller>()
         .register::<WaveBars>()
         .module::<Boot>()

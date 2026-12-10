@@ -5,7 +5,8 @@ import { cleanup, Scroll, signal, Text, untracked, View } from 'nsh'
 import type { Signal } from 'nsh'
 import { Select as BaseSelect } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { MetaTools, Tags } from 'zeo-native'
+import { MetaTools } from 'zeo-native'
+import type { TriInfo } from 'zeo-native'
 
 import {
   ButtonShell,
@@ -18,6 +19,7 @@ import { Select, SelectTrigger } from '../../ui/components/Form'
 import { TextInput } from '../../ui/components/TextInput'
 import { CueBadge } from '../../ui/components/Tracks'
 import { Icon } from '../../ui/icons/Icon'
+import { isCuePath } from './rules'
 import { border, fg, mutedFg, popover } from '../../ui/theme'
 
 import { ExportDialog } from './ExportDialog'
@@ -87,9 +89,13 @@ export function BatchPanel(props: { paths: Array<string>; onClose: () => void })
   const applied = signal(0)
   let alive = true
   cleanup(() => (alive = false))
-  const cueCount = paths.filter((p) => Tags.isCue(p)).length
+  const cueCount = paths.filter((p) => isCuePath(p)).length
   const allCue = cueCount === m
   const fields = MetaTools.triFields(allCue)
+  // One crossing for every row: values/placeholders of all fields at once.
+  const infos = MetaTools.triInfos(paths, fields)
+  const infoOf = (field: string) =>
+    infos[fields.indexOf(field)] ?? { placeholder: null, existing: [] as Array<string> }
   const exportOpen = signal<ExportWhat | null>(null)
   const apply = () => {
     const d = untracked(draft)
@@ -233,7 +239,7 @@ export function BatchPanel(props: { paths: Array<string>; onClose: () => void })
                             acc,
                             f,
                             mode,
-                            mode === 'existing' ? MetaTools.triInfo(paths, f).existing : [],
+                            mode === 'existing' ? infoOf(f).existing : [],
                           ),
                         d,
                       ),
@@ -242,7 +248,7 @@ export function BatchPanel(props: { paths: Array<string>; onClose: () => void })
               />
             </View>
             <View style={{ gap: 10 }}>
-              <Each of={fields}>{(f) => <TriRow field={f()} paths={paths} draft={draft} />}</Each>
+              <Each of={fields}>{(f) => <TriRow field={f()} info={infoOf(f())} draft={draft} />}</Each>
             </View>
           </View>
           <CoverModeRow draft={draft} />
@@ -276,9 +282,9 @@ export function BatchPanel(props: { paths: Array<string>; onClose: () => void })
 /** Field row: label + mode dropdown + right-side control (an existing-values dropdown
  * when "use existing" is selected, otherwise an input — writable only for "set to",
  * with a placeholder showing the shared value or "Multiple values"). */
-function TriRow(props: { field: string; paths: Array<string>; draft: Signal<BatchDraft> }) {
+function TriRow(props: { field: string; info: TriInfo; draft: Signal<BatchDraft> }) {
   const label = fieldLabel(props.field)
-  const info = MetaTools.triInfo(props.paths, props.field)
+  const info = props.info
   const mode = () => props.draft().modes[props.field] ?? 'keep'
   return (
     <WrapRow label={label}>

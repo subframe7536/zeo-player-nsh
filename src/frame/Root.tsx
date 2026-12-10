@@ -5,10 +5,11 @@
 // preserving navigation state.
 import { signal, untracked, View } from 'nsh'
 import { currentWindow } from 'nsh/desktop'
-import { Boot, ShellHook } from 'zeo-native'
+import { Boot } from 'zeo-native'
 
 import { bench } from '../dev/bench'
 import {
+  bindWindow,
   bindWindowKeys,
   closePrompt,
   deleteAsk,
@@ -50,6 +51,7 @@ import { TitleBar } from './TitleBar'
 export function Root() {
   // Startup: watcher, player config, restore last track (paused), shell, initial scan.
   const win = currentWindow()
+  bindWindow(win)
   const startup = Boot.startup()
   void startup.then((path) => {
     installWindow(win, path !== null && path !== undefined)
@@ -64,7 +66,6 @@ export function Root() {
       class={`text-foreground transition-colors duration-300 ${fontClass(fontFamily())}`}
       style={{ flex: 1, backgroundColor: bg() }}
     >
-      <ShellHook />
       <If when={!hidden()}>
         <View style={{ flex: 1 }}>
           {/* Hide the underlying main UI once full-screen player fade-in completes: Windows repaints

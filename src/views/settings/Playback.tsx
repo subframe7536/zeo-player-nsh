@@ -178,7 +178,17 @@ export function ReplayGainSection() {
 
 const EQ_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k']
 const MAX_DB = 12
-const PRESETS = Player.eqPresets()
+/** Built-in equalizer presets: locale key and 10-band gains (dB). */
+const PRESETS = [
+  { name: 'settings.playback.eqFlat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { name: 'settings.playback.eqPop', bands: [-1, 1, 3, 4, 3, 0, -1, -1, 1, 2] },
+  { name: 'settings.playback.eqRock', bands: [4, 3, 2, 0, -1, -1, 1, 2, 3, 4] },
+  { name: 'settings.playback.eqJazz', bands: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3] },
+  { name: 'settings.playback.eqClassical', bands: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4] },
+  { name: 'settings.playback.eqVocal', bands: [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1] },
+  { name: 'settings.playback.eqBassBoost', bands: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+  { name: 'settings.playback.eqTrebleBoost', bands: [0, 0, 0, 0, 0, 0, 2, 4, 5, 6] },
+] as const
 const FADER_H = 148
 const FADER_W = 48
 
@@ -192,10 +202,10 @@ const snapDb = (db: number) => Math.round(db * 2) / 2
 
 /** Matching preset name for the current band values, or "Custom" if none match. */
 function presetName(bands: Array<number>): string {
-  return (
-    PRESETS.find((p) => p.bands.every((b, i) => Math.abs(b - (bands[i] ?? Number.NaN)) < 1e-6))
-      ?.name ?? t('settings.playback.eqCustom')
+  const preset = PRESETS.find((p) =>
+    p.bands.every((b, i) => Math.abs(b - (bands[i] ?? Number.NaN)) < 1e-6),
   )
+  return preset ? t(preset.name) : t('settings.playback.eqCustom')
 }
 
 /** Live fader drag write: updates engine and memory only (no config broadcast); `editEq` commits on release. */
@@ -298,7 +308,7 @@ export function EqSection() {
               label={t('settings.playback.eqPreset')}
               width={160}
               options={PRESETS.map((p) => ({
-                label: p.name,
+                label: t(p.name),
                 pick: () => editEq((c) => ({ ...c, bands: [...p.bands] })),
               }))}
             />

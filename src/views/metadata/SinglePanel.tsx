@@ -9,7 +9,7 @@ import { t } from 'nsh/i18n'
 import { MetaTable, MetaTools, Tags } from 'zeo-native'
 import type { FullRow } from 'zeo-native'
 
-import { coverForAlways, moveSelected } from '../../store'
+import { coverForAlways, formatDateTime, moveSelected, techRows } from '../../store'
 import {
   ButtonShell,
   foreground,
@@ -23,6 +23,7 @@ import { Cover } from '../../ui/components/Cover'
 import { TextArea, TextAreaHeight, TextInput } from '../../ui/components/TextInput'
 import { CueBadge } from '../../ui/components/Tracks'
 import { Icon } from '../../ui/icons/Icon'
+import { cueEditable, FIELD_IDS, fieldValid, isCuePath } from './rules'
 import {
   border,
   card,
@@ -44,32 +45,6 @@ import {
   Section,
   WrapRow,
 } from './widgets'
-
-/** Field IDs (same order as Rust `TagField::ALL`). */
-export const FIELD_IDS = [
-  'Title',
-  'Artist',
-  'Album',
-  'AlbumArtist',
-  'Genre',
-  'Year',
-  'Track',
-  'TrackTotal',
-  'Disc',
-  'DiscTotal',
-  'Composer',
-  'Comment',
-  'Lyrics',
-  'Conductor',
-  'Lyricist',
-  'Publisher',
-  'Copyright',
-  'Rating',
-  'TrackGain',
-  'TrackPeak',
-  'AlbumGain',
-  'AlbumPeak',
-] as const
 
 export type Fields = Record<string, string>
 
@@ -154,8 +129,8 @@ export function editsJson(
   values: Fields,
   cover: CoverChange | null,
 ): string | null {
-  const cue = Tags.isCue(path)
-  const fields = diffFieldEdits(original, values, (id) => cue && !Tags.cueEditable(id), true)
+  const cue = isCuePath(path)
+  const fields = diffFieldEdits(original, values, (id) => cue && !cueEditable(id), true)
   const c = coverEditJson(cover)
   if (fields.length === 0 && (c === null || c === undefined)) {
     return null
@@ -165,7 +140,7 @@ export function editsJson(
 
 /** All field values are valid (year, track/disc numbers, rating, ReplayGain / peak). */
 export function allValid(values: Fields): boolean {
-  return Object.entries(values).every(([id, v]) => Tags.valid(id, v))
+  return Object.entries(values).every(([id, v]) => fieldValid(id, v))
 }
 
 function stemOf(path: string): string {
@@ -189,7 +164,7 @@ function fieldsOf(row: FullRow): Fields {
 /** Single-track edit panel. `fresh`: rebuilt after tag-history restore where index and cache may be stale; read directly from disk. */
 export function SinglePanel(props: { path: string; fresh: boolean; onClose: () => void }) {
   const path = props.path
-  const cue = Tags.isCue(path)
+  const cue = isCuePath(path)
   const seed: Fields = {}
   if (!props.fresh) {
     MetaTable.entryFields(path).forEach((v, i) => {
@@ -401,7 +376,7 @@ function edit(draft: Signal<SingleDraft>, id: string, value: string) {
 }
 
 /** Fields that cannot be edited for CUE tracks: dimmed and read-only. */
-const cueReadonly = (path: string, id: string) => Tags.isCue(path) && !Tags.cueEditable(id)
+const cueReadonly = (path: string, id: string) => isCuePath(path) && !cueEditable(id)
 
 /** Row of `label + input`. */
 function FieldRow(props: {
@@ -541,7 +516,7 @@ function MultiRow(props: {
 
 /** "Import from file" under the lyrics input: pick `.lrc` / `.txt`, auto-detect encoding, and replace the lyrics draft. */
 function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<number> }) {
-  const cue = Tags.isCue(untracked(props.draft).path)
+  const cue = isCuePath(untracked(props.draft).path)
   const pick = async () => {
     const res = await pickLyricsText()
     if (!res) {
@@ -573,7 +548,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
 
 /** Rating: 5 stars; clicking the active star clears it. */
 function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
-  const cue = Tags.isCue(untracked(props.draft).path)
+  const cue = isCuePath(untracked(props.draft).path)
   const rating = () => Number.parseInt(props.draft().values.Rating ?? '', 10) || 0
   const star = (n: number, filled: boolean, interactive: boolean) => (
     <View
@@ -637,7 +612,7 @@ function RatingRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) 
 /** Cover row: thumbnail + replace / remove. */
 function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
   const d = () => props.draft()
-  const cue = Tags.isCue(untracked(props.draft).path)
+  const cue = isCuePath(untracked(props.draft).path)
   const src = () => {
     const c = d().cover
     if (c?.kind === 'replace') {
@@ -719,7 +694,7 @@ function SingleHeader(props: {
 }) {
   const stem = stemOf(props.path)
   const ext = extOf(props.path)
-  const cue = Tags.isCue(props.path)
+  const cue = isCuePath(props.path)
   const renaming = signal(false)
   const nameInput = signal(stem)
   const err = signal<string | null>(null)
@@ -962,16 +937,16 @@ function SaveButton(props: { draft: Signal<SingleDraft>; ready: () => boolean })
 
 /** "Audio Properties" section: always open, copy button at the end of each row; ends with "Folder". */
 function TechSection(props: { path: string; full: () => FullRow | null }) {
-  const lines = MetaTools.tech(props.path)
+  const lines = computed(() => techRows(props.full()?.tech))
   const folder = (() => {
     const i = Math.max(props.path.lastIndexOf('/'), props.path.lastIndexOf('\\'))
     return i > 0 ? props.path.slice(0, i) : ''
   })()
   return (
     <Section title={t('meta.single.audioSection')}>
-      <If when={lines.length > 0}>
+      <If when={lines().length > 0}>
         <>
-          <Each of={lines.slice(0, 2)}>
+          <Each of={lines().slice(0, 2)}>
             {(l) => (
               <TechLine
                 label={t(`meta.tech.${l().key}` as Parameters<typeof t>[0])}
@@ -983,7 +958,7 @@ function TechSection(props: { path: string; full: () => FullRow | null }) {
             label={t('meta.single.tagType')}
             value={() => props.full()?.tagType ?? t('meta.single.none')}
           />
-          <Each of={lines.slice(2)}>
+          <Each of={lines().slice(2)}>
             {(l) => (
               <TechLine
                 label={t(`meta.tech.${l().key}` as Parameters<typeof t>[0])}
@@ -997,7 +972,7 @@ function TechSection(props: { path: string; full: () => FullRow | null }) {
         label={t('meta.single.addedAt')}
         value={() => {
           const at = props.full()?.addedAt
-          return at !== null && at !== undefined ? MetaTools.formatDatetime(at) : '—'
+          return at !== null && at !== undefined ? formatDateTime(at) : '—'
         }}
       />
       <TechLine label={t('meta.single.folder')} value={() => folder} />

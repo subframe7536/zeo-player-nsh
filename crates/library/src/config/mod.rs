@@ -20,29 +20,6 @@ use zeo_metadata::MetaCache;
 
 pub use zeo_types::config::*;
 
-/// Window apply request: setting changes need to apply behavior to the window,
-/// but store sits below shell (`zeo-shell`) and cannot depend on it—the upper
-/// layer (`Shell.start` in `zeo-native`) injects a hook.
-pub enum WindowApply {
-    /// Behavior when clicking the close button.
-    CloseAction(CloseAction),
-    /// Toggle for "Remember window size and position".
-    RememberFrame(bool),
-}
-
-static ON_WINDOW_APPLY: OnceLock<Box<dyn Fn(WindowApply) + Send + Sync>> = OnceLock::new();
-
-/// Inject the window apply hook (called by upper crate; first call wins).
-pub fn set_window_apply_hook(hook: Box<dyn Fn(WindowApply) + Send + Sync>) {
-    let _ = ON_WINDOW_APPLY.set(hook);
-}
-
-fn window_apply(apply: WindowApply) {
-    if let Some(hook) = ON_WINDOW_APPLY.get() {
-        hook(apply);
-    }
-}
-
 /// Global library store: configuration + index. Coarse-grained locks, held only
 /// briefly during scans or list reads.
 pub struct LibraryStore {

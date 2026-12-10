@@ -134,15 +134,6 @@ pub(crate) fn time_signal() -> Signal<f64> {
     signals().time
 }
 
-/// An equalizer preset.
-#[derive(Debug, Clone, Default, PartialEq, JsObject)]
-pub struct EqPreset {
-    /// Preset name.
-    pub name: String,
-    /// 10-band gains (dB).
-    pub bands: Vec<f64>,
-}
-
 /// Playback engine: mirrored state and playback commands.
 #[module]
 pub struct Player;
@@ -272,13 +263,6 @@ impl Player {
         std::thread::spawn(move || library_store().set_loop_mode(mode));
     }
 
-    /// Cycles to the next loop mode (list -> single -> random) and persists it.
-    pub fn cycle_loop_mode() {
-        let mode = player().loop_mode().cycle();
-        player().set_loop_mode(mode);
-        std::thread::spawn(move || library_store().set_loop_mode(mode));
-    }
-
     /// Restores the last track and position from the previous session (paused); returns restored path.
     pub fn restore_last() -> Option<String> {
         player().restore_last()
@@ -287,17 +271,6 @@ impl Player {
     /// Saves the current playback position immediately (before exit).
     pub fn remember_now() {
         player().remember_now();
-    }
-
-    /// Equalizer presets (name and 10-band gains).
-    pub fn eq_presets() -> Vec<EqPreset> {
-        zeo_types::audio::PRESETS
-            .iter()
-            .map(|(name, bands)| EqPreset {
-                name: (*name).to_owned(),
-                bands: bands.iter().map(|b| *b as f64).collect(),
-            })
-            .collect()
     }
 
     /// Live EQ write while dragging sliders (same JSON as `Library.set("eq")`):

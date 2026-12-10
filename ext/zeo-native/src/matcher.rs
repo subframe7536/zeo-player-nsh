@@ -115,8 +115,33 @@ pub struct CandidateJs {
     pub duration_close: bool,
     /// Duration differs significantly (rendered dimmed).
     pub duration_far: bool,
+    /// Form field values this candidate fills (ids and values, only non-empty ones).
+    pub fill: FillJs,
     /// Thumbnail URL.
     pub thumb_url: Option<String>,
+}
+
+/// Form field values a candidate fills (only non-empty fields included).
+fn fill_of(c: &MatchCandidate) -> FillJs {
+    let mut out = FillJs {
+        cover_url: c.best_cover_url().map(str::to_owned),
+        source_label: c.source.label().to_owned(),
+        ..Default::default()
+    };
+    let mut put = |f: TagField, v: Option<String>| {
+        if let Some(v) = v.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) {
+            out.ids.push(f.id());
+            out.values.push(v);
+        }
+    };
+    put(TagField::Title, Some(c.title.clone()));
+    put(TagField::Artist, Some(c.joined_artists(&artist_joiner())));
+    put(TagField::Album, c.album.clone());
+    put(TagField::AlbumArtist, c.album_artist.clone());
+    put(TagField::Year, c.year.clone());
+    put(TagField::Track, c.track_number.map(|n| n.to_string()));
+    put(TagField::Disc, c.disc_number.map(|n| n.to_string()));
+    out
 }
 
 fn candidate_js(rc: &RankedCandidate) -> CandidateJs {
@@ -161,6 +186,7 @@ fn candidate_js(rc: &RankedCandidate) -> CandidateJs {
         best: rc.tags.best,
         duration_close: rc.tags.duration_close,
         duration_far: rc.duration_far,
+        fill: fill_of(c),
         thumb_url: c.cover_thumb_url.clone(),
     }
 }
@@ -345,32 +371,6 @@ impl Matcher {
         })
         .await
         .map_err(|e| e.to_string())?
-    }
-
-    /// Extracts form field values from a raw candidate JSON.
-    pub fn fill(raw: String) -> FillJs {
-        let Ok(c) = serde_json::from_str::<MatchCandidate>(&raw) else {
-            return FillJs::default();
-        };
-        let mut out = FillJs {
-            cover_url: c.best_cover_url().map(str::to_owned),
-            source_label: c.source.label().to_owned(),
-            ..Default::default()
-        };
-        let mut put = |f: TagField, v: Option<String>| {
-            if let Some(v) = v.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) {
-                out.ids.push(f.id());
-                out.values.push(v);
-            }
-        };
-        put(TagField::Title, Some(c.title.clone()));
-        put(TagField::Artist, Some(c.joined_artists(&artist_joiner())));
-        put(TagField::Album, c.album.clone());
-        put(TagField::AlbumArtist, c.album_artist.clone());
-        put(TagField::Year, c.year.clone());
-        put(TagField::Track, c.track_number.map(|n| n.to_string()));
-        put(TagField::Disc, c.disc_number.map(|n| n.to_string()));
-        out
     }
 
     /// Fetches LRC lyrics for a candidate (background; `null` if unavailable or failed).

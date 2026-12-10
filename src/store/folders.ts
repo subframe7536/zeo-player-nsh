@@ -10,6 +10,7 @@ import type { DropNote } from 'zeo-native'
 import type { TrackSort } from '../ui/components/Tracks'
 
 import { libraryRoots, libraryVersion, pickMusicFolders, scan } from './library'
+import { lastSegment, parentPath } from './paths'
 import { navigate } from './ui'
 
 /** Folder create/rename/delete dialog state. */
@@ -105,7 +106,7 @@ export function submitName(name: string): string | null {
       folderExtra.update((e) => [...e, path])
       folderOp.set(null)
       focusFolder(path)
-      showMessage(t('folders.createdFolder', { name: Folders.nameOf(path) }))
+      showMessage(t('folders.createdFolder', { name: lastSegment(path) }))
       return null
     } catch (error) {
       return errorText(error)
@@ -161,11 +162,11 @@ function errorText(e: unknown): string {
 
 /** Rename in background; reveals target on success (the folder itself, or parent for files). */
 async function renamePath(src: string, dest: string, dir: boolean): Promise<void> {
-  const name = Folders.nameOf(dest)
+  const name = lastSegment(dest)
   const ok = await Folders.rename(src, dest)
   if (ok) {
     moveExtra(src, dest)
-    focusFolder(dir ? dest : (Folders.parent(dest) ?? dest))
+    focusFolder(dir ? dest : (parentPath(dest) ?? dest))
     showMessage(t('folders.renamed', { name }))
   } else {
     showMessage(t('folders.renameFailed', { name }))
@@ -175,11 +176,11 @@ async function renamePath(src: string, dest: string, dir: boolean): Promise<void
 /** Confirm "Delete Folder": deletes in background, reveals parent on success. */
 export async function runDelete(path: string): Promise<void> {
   folderOp.set(null)
-  const name = Folders.nameOf(path)
+  const name = lastSegment(path)
   const ok = await Folders.deleteDir(path)
   if (ok) {
     folderExtra.update((e) => e.filter((d) => d !== path && !d.startsWith(path + sepOf(path))))
-    focusFolder(Folders.parent(path) ?? path)
+    focusFolder(parentPath(path) ?? path)
     showMessage(t('folders.deleted', { name }))
   } else {
     showMessage(t('folders.deleteFailed', { name }))
@@ -256,6 +257,6 @@ export function removeRootFolder(path: string): void {
   // Wait for menu to close before removing: the row tears down with tree rebuild.
   setTimeout(() => {
     Folders.removeRoot(path)
-    showMessage(t('folders.removedRoot', { name: Folders.nameOf(path) }))
+    showMessage(t('folders.removedRoot', { name: lastSegment(path) }))
   }, 16)
 }

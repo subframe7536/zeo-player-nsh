@@ -337,6 +337,8 @@ pub struct FullRow {
     pub tag_type: Option<String>,
     /// Added timestamp (Unix seconds).
     pub added_at: Option<f64>,
+    /// Audio and file properties (formatted in TSX).
+    pub tech: crate::meta::TechJs,
 }
 
 /// A tag write history batch.
@@ -378,9 +380,14 @@ impl Tags {
         blocking(move || {
             let (fields, tag_type) = write::read_row(Path::new(&path)).unwrap_or_default();
             let added = zeo_db::added_at(&path);
+            let tech = MetaCache::global()
+                .entry(Path::new(&path))
+                .map(|entry| crate::meta::tech_js(&entry.value, entry.size, entry.modified))
+                .unwrap_or_default();
             let mut out = FullRow {
                 tag_type: tag_type.map(str::to_owned),
                 added_at: added.map(|a| a as f64),
+                tech,
                 ..Default::default()
             };
             for f in TagField::ALL {
@@ -391,37 +398,6 @@ impl Tags {
         })
         .await
         .unwrap_or_default()
-    }
-
-    /// Validates a field value (year, numbers > 0, rating 1-5, gain/peak format; empty = clear, always valid).
-    pub fn valid(id: String, value: String) -> bool {
-        let Some(f) = TagField::from_id(&id) else {
-            return true;
-        };
-        let v = value.trim();
-        if v.is_empty() {
-            return true;
-        }
-        match f {
-            TagField::Year => v.parse::<u16>().is_ok(),
-            TagField::Track | TagField::TrackTotal | TagField::Disc | TagField::DiscTotal => {
-                v.parse::<u32>().is_ok_and(|n| n > 0)
-            }
-            TagField::Rating => matches!(v.parse::<u8>(), Ok(1..=5)),
-            TagField::TrackGain | TagField::AlbumGain => zeo_metadata::parse_gain(v).is_some(),
-            TagField::TrackPeak | TagField::AlbumPeak => zeo_metadata::parse_peak(v).is_some(),
-            _ => true,
-        }
-    }
-
-    /// Whether a field can be edited on CUE tracks (`.cue` writes are limited to `field_scope`).
-    pub fn cue_editable(id: String) -> bool {
-        TagField::from_id(&id).is_some_and(zeo_metadata::cue::is_field_editable)
-    }
-
-    /// Whether `path` is a CUE virtual track (`<cue>#<trackNo>`).
-    pub fn is_cue(path: String) -> bool {
-        zeo_metadata::cue::is_virtual(Path::new(&path))
     }
 
     /// Writes tags for one track (`edits` JSON; background). Returns an error on failure.

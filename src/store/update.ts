@@ -110,6 +110,9 @@ export function downloadAndInstall(): void {
 /** Restart to apply the ready update: package restart reloads JS, full update replaces the app. */
 export function restartToUpdate(): void {
   const st = untracked(update)
+  // Both end with NSH's `Application.restart`, so the runner owns the lifecycle:
+  // the window closes, the app quits, and the new process starts once this one has
+  // exited (a full update is already installed by then).
   const restart = st.kind === 'ready' && st.ota ? restartToPackage : installAndRestart
   restart().catch((error) => update.set({ kind: 'error', message: errText(error) }))
 }

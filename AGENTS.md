@@ -20,14 +20,14 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
   - `src/store/`: all UI state and commands as TS signals (navigation, dialogs, selection, play intent, seek preview, accent, cover signals, settings drafts, update state). Views read/write only through `src/store`.
   - `src/keybinds/` (key actions, defaults, conflicts, capture table) and `src/playlists/` (playlist model, smart-rule fields for the editor) are pure TS with `*.test.ts` unit tests.
   - `src/ui/` (theme tokens + sizes, icons, shadcn-style components), `src/frame/` (sidebar, player bar, queue, title bar), `src/views/<page>/` (pages and dialogs; `now-playing/` is the full player), `src/dev/bench.ts` (memory bench).
-- **`ext/zeo-native`** (`#[native_module("zeo-native")]`): domain services for TSX — `Boot`, `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Meta`, `MetaTable`, `MetaTools`, `Matcher`, `Playlists`, `Tags`, `Updater`, `Shell` (+ `TestKit`, debug only). The **only Rust components** are `LyricsScroller` and `WaveBars` (full player) plus `ShellHook`; don't add more — build UI in TSX.
-- **Domain crates (`crates/zeo-*`)**, bottom-up; lower crates never depend on upper ones (use injected callbacks like `set_window_apply_hook`, engine `set_hwnd`, `zeo_types::prefs`):
+- **`ext/zeo-native`** (`#[native_module("zeo-native")]`): domain services for TSX — `Boot`, `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Meta`, `MetaTable`, `MetaTools`, `Matcher`, `Playlists`, `Tags`, `Updater`, `Shell` (+ `TestKit`, debug only). The **only Rust components** are `LyricsScroller` and `WaveBars` (full player); don't add more — build UI in TSX.
+- **Domain crates (`crates/zeo-*`)**, bottom-up; lower crates never depend on upper ones (use injected callbacks or globals like engine `set_hwnd`, `zeo_types::prefs`):
   - `zeo-types` → `zeo-db` (SQLite, incl. playlists) → `zeo-metadata` (tags/covers/lyrics/CUE; no audio decoding) → `zeo-library` → `zeo-engine` (playback + all audio decode/encode, waveforms, ffmpeg conversion); `zeo-matcher` (online metadata).
-  - Infra: `zeo-shell` (window close/tray state machine, Windows hooks, memory trimming).
+  - Infra: `zeo-shell` (Windows platform hooks, memory trimming). The window and its close/hide policy are NSH's (`nsh/desktop`); see `src/store/window.ts`.
 
 ### Conventions
 
-- **JS boundary**: Track lists cross into JS as numeric ids (`ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `rule/`, folder filters) stays in Rust. Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
+- **JS boundary**: Track lists cross into JS as numeric ids (`ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `rule/`, folder filters) stays in Rust. UI-only pure logic lives in TSX instead of crossing the boundary: formatting (`src/store/format.ts`: durations, bytes, dates, audio property rows), path/name rules (`src/store/paths.ts`: last segment, parent, file stem, rename prefill, drag targets), metadata field rules (`src/views/metadata/rules.ts`: field ids, CUE read-only set, client-side validation; the Rust writer stays authoritative), static tables (EQ presets, cover format labels). Prefer one batched call over per-row calls (`MetaTools.triInfos`, `CandidateJs.fill`). Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
 - **Exports**: every `#[module]` fn / `JsObject` field needs an English doc comment (it becomes `.nsh/types/zeo-native.d.ts`; fields are camelCase in TS).
 - **Config**: `Library.config(cx)` mirrors `LibraryConfig` as JSON; every write goes through `Library.set(key, json)` (TS `setConfig`), which applies player/window side effects and persists.
 - **Persistence**: `library.json` and settings live in the `dirs` data dir; playlists live in SQLite (`zeo_db::playlists_*`, imported once from `playlists.json`, renamed `.bak`). Keep formats backward-compatible or migrate them.
@@ -74,7 +74,8 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Windowing, Single Instance & File Ops
 
 - **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch.
-- **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/store/window.ts`, capped by `REVEAL_MAX_MS`) to avoid flicker. On Windows, `zeo_shell::restart()` uses `nsh_core::restart::spawn_after_exit` + `exit_now`, not NSH's `desktop::restart`.
+- **Window policy**: `App.tsx` declares `<Window closeOnPress={false} onClosePress={requestClose}>`; `src/store/window.ts` owns the rest (ask / hide to tray / quit, hiding, revealing, placement), so no Rust code touches the window. No Rust window patches: `<Window>` props, `WindowRef` events and `windowState()` cover what the app needs.
+- **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/store/window.ts`, capped by `REVEAL_MAX_MS`) to avoid flicker. Quitting and restarting are NSH's own lifecycle (`Application.quit` / `Application.restart`, and the updater's `installAndRestart` / `restartToPackage`), with no app-side exit or process hooks; `App.tsx` binds `Application.on('quit')` to `Shell.flush()`, which flushes debounced config, the playback position and the SQLite writer before the process ends.
 - **File operations**: Moves/renames go through `LibraryStore::move_path` + `zeo_db::playlists_move_path`; deletes through `remove_under` + `zeo_db::playlists_remove_under` (see `ext/zeo-native/src/folders`).
 
 ## Audio Engine, Tray & Memory
@@ -82,8 +83,8 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - Without an audio device, `Sink::Null` keeps timing and gapless switching running while the output is re-probed.
 - Gapless prefetch must be dropped (`reset_buffers`) on seek/stop/queue/loop changes.
 - The EQ runs on the audio thread: never block it (`try_lock` only).
-- Hiding to the tray tears the UI down (`hidden()` in `src/frame/Root.tsx`) and frees memory (`Shell.releaseMemory`, driven by `src/store/window.ts`); clear any new in-memory cache there too. Keep the system allocator (mimalloc regresses footprint).
-- Windows media keys use the app's own low-level keyboard hook (`zeo-player-kbhook`, issue #11).
+- Hiding to the tray tears the UI down (`hidden()` in `src/frame/Root.tsx`) and frees memory (`Shell.releaseMemory` + `Shell.clearImageBudget`, driven by `src/store/window.ts`); clear any new in-memory cache there too. Keep the system allocator (mimalloc regresses footprint).
+- Windows media keys use the app's own low-level keyboard hook (`zeo-player-kbhook`, `crates/shell/src/windows.rs`, issue #11); the window's `onFocusChange` (`Shell.rehookMediaKeys`) moves it back to the head of the hook chain when another player activated in between.
 
 ## App Icons
 

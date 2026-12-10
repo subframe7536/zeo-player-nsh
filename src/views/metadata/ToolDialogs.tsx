@@ -7,7 +7,7 @@ import { t } from 'nsh/i18n'
 import { MetaTools, Tags } from 'zeo-native'
 import type { HistoryBatch, PreviewLine } from 'zeo-native'
 
-import { convertOpts, metaReload, moveSelected, scan } from '../../store'
+import { convertOpts, formatDateTime, lastSegment, metaReload, moveSelected, scan } from '../../store'
 import { RADIUS_MD, TextButton } from '../../ui/components/Button'
 import { Checkbox } from '../../ui/components/Checkbox'
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select } from '../../ui/components/Form'
@@ -30,6 +30,9 @@ import {
 const PREVIEW_N = 3
 
 const errText = (e: unknown) => String(e instanceof Error ? e.message : e)
+
+/** Up to 3 failure lines, joined for a compact note. */
+const briefOf = (failures: Array<string>) => failures.slice(0, 3).join('; ')
 
 // --- Encoding fix ---------------------------------------------------------------
 
@@ -191,7 +194,7 @@ export function RenameDialog(props: { paths: Array<string>; onClose: () => void 
         note.set(
           t('meta.renameDialog.failures', {
             count: r.failures.length,
-            brief: MetaTools.brief(r.failures),
+            brief: briefOf(r.failures),
           }),
         )
       }
@@ -402,7 +405,6 @@ function truncate(s: string, max: number): string {
     : `${Array.from(first).slice(0, max).join('')}…`
 }
 
-const lastSeg = (p: string) => p.split(/[\\/]/).findLast((x) => x !== '') ?? p
 
 /** Format old field values and cover state from a single track snapshot into one line. */
 function snapshotLine(s: HistoryBatch['snapshots'][number]): string {
@@ -443,9 +445,7 @@ export function HistoryDialog(props: { selected: Array<string>; onClose: () => v
         saved.errors.length === 0
           ? t('meta.historyDialog.restored', { count: saved.written.length })
           : t('meta.historyDialog.restoreFailed', {
-              brief: MetaTools.brief(
-                saved.failed.map((p, i) => `${lastSeg(p)}: ${saved.errors[i]}`),
-              ),
+              brief: briefOf(saved.failed.map((p, i) => `${lastSegment(p)}: ${saved.errors[i]}`)),
             }),
       )
       restoring.set(false)
@@ -597,10 +597,10 @@ function HistoryRow(props: {
     props.scope === 'selected' && matched.length < total
       ? t('meta.historyDialog.matchedOfTotal', { matched: matched.length, total })
       : t('meta.historyDialog.totalTracks', { total })
-  const files = b.snapshots.slice(0, 2).map((s) => lastSeg(s.path))
+  const files = b.snapshots.slice(0, 2).map((s) => lastSegment(s.path))
   const filesStr =
     total > 2 ? t('meta.historyDialog.etc', { files: files.join(', ') }) : files.join(', ')
-  const meta = `${MetaTools.formatDatetime(b.createdAt)} · ${countDesc} · ${filesStr}`
+  const meta = `${formatDateTime(b.createdAt)} · ${countDesc} · ${filesStr}`
   const n = () => checked().size
   return (
     <View style={{ borderBottomWidth: 1, borderBottomColor: border(), paddingVertical: 8, gap: 6 }}>
@@ -679,7 +679,7 @@ function HistoryRow(props: {
                 <View style={{ paddingTop: 1 }}>
                   <Checkbox
                     checked={checked().has(s().path)}
-                    label={t('meta.historyDialog.selectTrack', { name: lastSeg(s().path) })}
+                    label={t('meta.historyDialog.selectTrack', { name: lastSegment(s().path) })}
                     onChange={(next) =>
                       checked.update((set) => {
                         const out = new Set(set)
@@ -703,7 +703,7 @@ function HistoryRow(props: {
                       color: fg(),
                     }}
                   >
-                    {lastSeg(s().path)}
+                    {lastSegment(s().path)}
                   </Text>
                   <Text style={{ fontSize: 11, lineHeight: 15, color: mutedFg() }}>
                     {snapshotLine(s())}

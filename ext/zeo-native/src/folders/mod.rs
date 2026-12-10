@@ -62,18 +62,6 @@ pub(crate) fn parent_dir(path: &str, sep: char) -> Option<String> {
     })
 }
 
-/// Default value for rename input: full name for folders, file stem for files.
-pub(crate) fn rename_default(path: &str, dir: bool) -> String {
-    let file = last_segment(path);
-    if dir {
-        return file.to_owned();
-    }
-    Path::new(file)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| file.to_owned())
-}
-
 /// Target path for rename: replaces full name for folders; replaces only the
 /// stem for files and keeps the extension (without duplicating if already present).
 pub(crate) fn rename_dest(path: &str, dir: bool, name: &str, sep: char) -> Result<String, String> {
@@ -99,25 +87,6 @@ pub(crate) fn rename_dest(path: &str, dir: bool, name: &str, sep: char) -> Resul
         }
     };
     Ok(format!("{}{sep}{file_name}", parent.trim_end_matches(sep)))
-}
-
-/// Whether `source` can be dropped into `target`: rejects dropping onto itself
-/// or its current parent (no-op), and rejects dropping a folder into itself or
-/// its subtree.
-pub(crate) fn drop_ok(source: &str, dir: bool, target: &str, sep: char) -> bool {
-    let src = source.trim_end_matches(sep);
-    let dst = target.trim_end_matches(sep);
-    if dst.is_empty() || src == dst {
-        return false;
-    }
-    let parent = src.rfind(sep).map(|i| &src[..i]).unwrap_or("");
-    if parent == dst {
-        return false;
-    }
-    if dir && dst.starts_with(&format!("{src}{sep}")) {
-        return false;
-    }
-    true
 }
 
 /// Moves `source` into `target`, returning the new path; errors on name
@@ -419,16 +388,6 @@ impl Folders {
             .collect()
     }
 
-    /// Default value for the rename input (full name for folders, stem for files).
-    pub fn rename_default(path: String, dir: bool) -> String {
-        rename_default(&path, dir)
-    }
-
-    /// Whether `source` can be dropped into `target`.
-    pub fn drop_ok(source: String, dir: bool, target: String) -> bool {
-        drop_ok(&source, dir, &target, SEP)
-    }
-
     /// Creates a subfolder: validates name, creates directory, and returns the new path or error message.
     pub fn create_dir(parent: String, name: String) -> Result<String, String> {
         let name = valid_name(&name)?.to_owned();
@@ -627,16 +586,6 @@ impl Folders {
         })
         .await
         .unwrap_or(0)
-    }
-
-    /// Parent directory (`null` for root paths).
-    pub fn parent(path: String) -> Option<String> {
-        parent_dir(&path, SEP)
-    }
-
-    /// Last path segment.
-    pub fn name_of(path: String) -> String {
-        last_segment(&path).to_owned()
     }
 
     /// "Delete files permanently" setting (skip trash).

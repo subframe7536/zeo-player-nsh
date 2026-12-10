@@ -459,12 +459,6 @@ impl Browse {
             .collect()
     }
 
-    /// Current local hour (0-23, used for greetings).
-    pub fn local_hour() -> u32 {
-        let now = zeo_types::config::unix_now();
-        zeo_types::config::local_hour(now, zeo_types::config::local_offset_seconds())
-    }
-
     /// Stats generation counter: increments whenever the engine records a play or
     /// the added table reconciles (used by the home page to refresh).
     pub fn stats_generation() -> f64 {

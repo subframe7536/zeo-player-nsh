@@ -150,7 +150,10 @@ export function queueAdd(ids: Array<number>): void {
   Player.queueAdd(ids)
 }
 
-/** Cycle to the next loop mode (sequential -> single -> shuffle) and save. */
+/** Next loop mode of the "cycle loop" action. */
+const LOOP_NEXT: Record<string, string> = { list: 'single', single: 'random', random: 'list' }
+
+/** Cycle to the next loop mode (list -> single -> random) and save. */
 export function cycleLoopMode(): void {
-  Player.cycleLoopMode()
+  Player.setLoopMode(LOOP_NEXT[untracked(loopMode)] ?? 'list')
 }

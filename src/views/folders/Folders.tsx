@@ -18,12 +18,14 @@ import {
   formatBytes,
   hasRoots,
   here,
+  lastSegment,
   nav,
   pickFolderIntoLibrary,
   picking,
   playList,
   progress,
   removeRootFolder,
+  renameDefault,
   runDelete,
   scan,
   selectFolder,
@@ -645,7 +647,7 @@ function NameDialog() {
       : op.kind === 'rename' && op.dir
         ? t('folders.renameFolderTitle')
         : t('folders.renameFileTitle')
-  const initial = op.kind === 'rename' ? Folders.renameDefault(op.path, op.dir) : ''
+  const initial = op.kind === 'rename' ? renameDefault(op.path, op.dir) : ''
   const confirm = op.kind === 'newFolder' ? t('common.create') : t('common.rename')
   const draft = signal(initial)
   const err = signal('')
@@ -702,7 +704,7 @@ function DeleteFolderDialog(props: { path: string }) {
           }
         />
         <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-          {Folders.nameOf(props.path)}
+          {lastSegment(props.path)}
         </Text>
         <DialogFooter>
           <TextButton variant="outline" size="default" label={t('common.cancel')} onPress={close} />

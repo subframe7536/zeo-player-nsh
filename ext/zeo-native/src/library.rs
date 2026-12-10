@@ -50,7 +50,7 @@ pub struct WatchStatusJs {
 /// Result of `Library.pickFolders`.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct PickFoldersResult {
-    /// Whether the platform does not support the folder picker.
+    /// Whether the platform has no folder picker (the dialog could not show).
     pub unsupported: bool,
     /// Newly added folder paths.
     pub added: Vec<String>,
@@ -659,48 +659,40 @@ impl Library {
     /// Opens the system folder picker with `title`; adds selected folders and scans.
     /// Returns `{ unsupported, added, errors }` (`null` if cancelled).
     pub async fn pick_folders(title: Option<String>) -> Option<PickFoldersResult> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            let dialog_title = title.unwrap_or_else(|| "Add Music Folders".to_owned());
-            let picked = blocking(move || {
-                let start = dirs::audio_dir()
-                    .or_else(dirs::home_dir)
-                    .unwrap_or_default();
-                rfd::FileDialog::new()
-                    .set_title(dialog_title)
-                    .set_directory(start)
-                    .pick_folders()
-            })
-            .await
-            .ok()
-            .flatten()?;
-            let lib = library_store();
-            let mut added = Vec::new();
-            let mut errors = Vec::new();
-            for path in picked {
-                match lib.add_root(&path.to_string_lossy()) {
-                    Ok(_) => added.push(path.to_string_lossy().into_owned()),
-                    Err(error) => errors.push(error),
-                }
-            }
-            if !added.is_empty() {
-                Self::scan();
-            }
-            Some(PickFoldersResult {
-                unsupported: false,
-                added,
-                errors,
-            })
+        let mut dialog = nsh_core::file_dialog::OpenDialog::folders()
+            .multiple(true)
+            .title(title.unwrap_or_else(|| "Add Music Folders".to_owned()));
+        if let Some(start) = dirs::audio_dir().or_else(dirs::home_dir) {
+            dialog = dialog.directory(start);
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            let _ = title;
-            Some(PickFoldersResult {
-                unsupported: true,
-                added: Vec::new(),
-                errors: Vec::new(),
-            })
+        let picked = match pick_paths(dialog).await {
+            Ok(Some(paths)) => paths,
+            Ok(None) => return None,
+            // No file dialog on this platform: the UI explains instead.
+            Err(_) => {
+                return Some(PickFoldersResult {
+                    unsupported: true,
+                    ..PickFoldersResult::default()
+                });
+            }
+        };
+        let lib = library_store();
+        let mut added = Vec::new();
+        let mut errors = Vec::new();
+        for path in picked {
+            match lib.add_root(&path.to_string_lossy()) {
+                Ok(_) => added.push(path.to_string_lossy().into_owned()),
+                Err(error) => errors.push(error),
+            }
         }
+        if !added.is_empty() {
+            Self::scan();
+        }
+        Some(PickFoldersResult {
+            unsupported: false,
+            added,
+            errors,
+        })
     }
 
     /// Single track row (`null` if not in library).

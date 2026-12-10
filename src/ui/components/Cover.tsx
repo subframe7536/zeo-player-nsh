@@ -1,7 +1,8 @@
 // Cover: image or placeholder (icon / initial letter + muted background).
-import { computed, Image, platform, split, Text, View } from 'nsh'
+import { computed, Image, split, Text, View } from 'nsh'
 import type { JSX, ViewProps, ViewStyle } from 'nsh'
 
+import { fileStem } from '../../store/paths'
 import { Icon } from '../icons/Icon'
 import { faint, muted, mutedFg } from '../theme'
 
@@ -53,23 +54,6 @@ export function initialLetter(title: string, path: string): string {
     return ''
   }
   return first(title) || first(fileStem(path) ?? '')
-}
-
-/** Matches Rust `Path::file_stem`: strips the last extension from the final segment
- * (preserves dotfile stems like `.bashrc`); handles `\` on Windows. */
-function fileStem(path: string): string | null {
-  const parts = path
-    .split(platform.os === 'windows' ? /[\\/]/ : '/')
-    .filter((p) => p !== '' && p !== '.')
-  const name = parts.at(-1)
-  if (name === null || name === undefined || name === '..') {
-    return null
-  }
-  const dot = name.lastIndexOf('.')
-  if (dot <= 0) {
-    return name
-  }
-  return name.slice(0, dot)
 }
 
 interface FrameProps extends Omit<ViewProps, 'children'> {

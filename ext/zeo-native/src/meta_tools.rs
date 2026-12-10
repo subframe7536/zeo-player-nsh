@@ -279,16 +279,6 @@ pub struct TriInfo {
     pub existing: Vec<String>,
 }
 
-/// Condenses a failure list into one line (up to 3 entries).
-fn brief(failures: &[String]) -> String {
-    failures
-        .iter()
-        .take(3)
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
 /// Structured failure summary for a batch write.
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct BatchFailureJs {
@@ -458,35 +448,6 @@ fn check_of(p: &rename::Planned) -> NameCheck {
         },
     }
 }
-
-/// A single row of technical metadata.
-#[derive(Debug, Clone, Default, PartialEq, JsObject)]
-pub struct TechLine {
-    /// Localization key (`"quality"`, `"codec"`, `"sampleRate"`, etc.).
-    pub key: String,
-    /// Value.
-    pub value: String,
-}
-
-/// Quality label: Lossless + high-res -> Hi-Res; Lossless -> SQ; Lossy >= 320 -> HQ; otherwise codec name.
-fn quality_label(m: &zeo_metadata::MetaInfo) -> String {
-    match m.quality.as_deref() {
-        Some("Lossless")
-            if m.bit_depth.is_some_and(|d| d > 16) || m.sample_rate.is_some_and(|r| r > 48000) =>
-        {
-            "Hi-Res".to_owned()
-        }
-        Some("Lossless") => "SQ".to_owned(),
-        Some("Lossy") if m.bit_rate.is_some_and(|b| b >= 320) => "HQ".to_owned(),
-        _ => m
-            .codec
-            .clone()
-            .or_else(|| m.quality.clone())
-            .unwrap_or_default(),
-    }
-}
-
-use crate::library::format_time;
 
 // --- Export & conversion --------------------------------------------------------
 
@@ -791,8 +752,32 @@ pub struct EditInfoJs {
     pub name: String,
     /// Containing directory.
     pub dir: String,
-    /// Technical summary: `FLAC · 44.1 kHz · 16 bit · 3:45 · 29.2 MB`.
-    pub tech: String,
+    /// Audio and file properties (formatted in TSX).
+    pub tech: crate::meta::TechJs,
+}
+
+/// Placeholder and existing values for one field across `paths` (pure index reads).
+fn tri_info_of(paths: &[String], field: &str) -> TriInfo {
+    let Some(f) = TagField::from_id(field) else {
+        return TriInfo::default();
+    };
+    let values: Vec<String> = paths.iter().map(|p| value_of(p, f)).collect();
+    let mut seen = HashSet::new();
+    let existing = values
+        .iter()
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty() && seen.insert(v.to_string()))
+        .map(str::to_owned)
+        .collect();
+    let mut it = values.iter();
+    let placeholder = match it.next() {
+        Some(first) if it.all(|v| v == first) && !first.is_empty() => Some(first.clone()),
+        _ => None,
+    };
+    TriInfo {
+        placeholder,
+        existing,
+    }
 }
 
 /// Batch tools for the Metadata page.
@@ -801,28 +786,12 @@ pub struct MetaTools;
 
 #[module]
 impl MetaTools {
-    /// Placeholder and existing values for a tri-state row.
-    pub fn tri_info(paths: Vec<String>, field: String) -> TriInfo {
-        let Some(f) = TagField::from_id(&field) else {
-            return TriInfo::default();
-        };
-        let values: Vec<String> = paths.iter().map(|p| value_of(p, f)).collect();
-        let mut seen = HashSet::new();
-        let existing = values
+    /// Placeholder and existing values for each of `fields` (one call for a whole panel).
+    pub fn tri_infos(paths: Vec<String>, fields: Vec<String>) -> Vec<TriInfo> {
+        fields
             .iter()
-            .map(|v| v.trim())
-            .filter(|v| !v.is_empty() && seen.insert(v.to_string()))
-            .map(str::to_owned)
-            .collect();
-        let mut it = values.iter();
-        let placeholder = match it.next() {
-            Some(first) if it.all(|v| v == first) && !first.is_empty() => Some(first.clone()),
-            _ => None,
-        };
-        TriInfo {
-            placeholder,
-            existing,
-        }
+            .map(|field| tri_info_of(&paths, field))
+            .collect()
     }
 
     /// Tri-state field ids shown in the batch panel (omits CUE-unsupported fields when all tracks are CUE).
@@ -1039,11 +1008,6 @@ impl MetaTools {
         .unwrap_or_default()
     }
 
-    /// Condenses a failure list into one line.
-    pub fn brief(failures: Vec<String>) -> String {
-        brief(&failures)
-    }
-
     /// Pre-check for single-track rename (header rename mode).
     pub fn check_name(path: String, stem: String) -> NameCheck {
         check_of(&rename::plan_name(&path, &stem))
@@ -1076,99 +1040,19 @@ impl MetaTools {
         .map_err(|e| e.to_string())?
     }
 
-    /// Static rows for the "Audio Info" section (quality, codec, sample rate,
-    /// etc.; tag type and added time are appended by the caller).
-    pub fn tech(path: String) -> Vec<TechLine> {
-        let Ok(entry) = zeo_metadata::MetaCache::global().entry(Path::new(&path)) else {
-            return Vec::new();
-        };
-        let m = &*entry.value;
-        let line = |key: &str, value: String| TechLine {
-            key: key.to_owned(),
-            value,
-        };
-        vec![
-            line("quality", quality_label(m)),
-            line("codec", m.codec.clone().unwrap_or_default()),
-            line(
-                "sampleRate",
-                m.sample_rate
-                    .map(|r| format!("{:.1} kHz", r as f64 / 1000.0))
-                    .unwrap_or_default(),
-            ),
-            line(
-                "bitDepth",
-                m.bit_depth.map(|d| format!("{d} bit")).unwrap_or_default(),
-            ),
-            line(
-                "bitrate",
-                m.bit_rate.map(|b| format!("{b} kbps")).unwrap_or_default(),
-            ),
-            line(
-                "channels",
-                m.channels.map(|c| c.to_string()).unwrap_or_default(),
-            ),
-            line("duration", format_time(m.duration)),
-            line("size", format!("{:.1} MB", entry.size as f64 / 1_048_576.0)),
-            line(
-                "modified",
-                if entry.modified == 0 {
-                    String::new()
-                } else {
-                    zeo_types::config::format_local_datetime(entry.modified)
-                },
-            ),
-        ]
-    }
-
-    /// Local datetime formatted as `YYYY-MM-DD HH:MM`.
-    pub fn format_datetime(secs: f64) -> String {
-        zeo_types::config::format_local_datetime(secs.max(0.0) as u64)
-    }
-
     /// Opens the system file picker for a single file (`exts` without dots); `null` if cancelled.
     pub async fn pick_file(title: String, filter: String, exts: Vec<String>) -> Option<String> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            blocking(move || {
-                let dialog = rfd::FileDialog::new().set_title(&title);
-                let dialog = if exts.is_empty() {
-                    dialog
-                } else {
-                    dialog.add_filter(&filter, &exts)
-                };
-                dialog.pick_file().map(|p| p.to_string_lossy().into_owned())
-            })
-            .await
-            .ok()
-            .flatten()
+        let mut dialog = nsh_core::file_dialog::OpenDialog::files().title(title);
+        if !exts.is_empty() {
+            dialog = dialog.filter(nsh_core::file_dialog::FileFilter::new(filter, exts));
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            let _ = (title, filter, exts);
-            None
-        }
+        first_pick(pick_paths(dialog).await)
     }
 
     /// Opens the system folder picker for a single folder; `null` if cancelled.
     pub async fn pick_dir(title: String) -> Option<String> {
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            blocking(move || {
-                rfd::FileDialog::new()
-                    .set_title(&title)
-                    .pick_folder()
-                    .map(|p| p.to_string_lossy().into_owned())
-            })
-            .await
-            .ok()
-            .flatten()
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            let _ = title;
-            None
-        }
+        let dialog = nsh_core::file_dialog::OpenDialog::folders().title(title);
+        first_pick(pick_paths(dialog).await)
     }
 
     /// Reads a text file (auto-detects UTF-8 / BOM / GBK, normalizes `\r\n` to `\n`).
@@ -1183,24 +1067,23 @@ impl MetaTools {
         let fields = zeo_metadata::write::read_fields(p).unwrap_or_default();
         let meta = zeo_metadata::read_meta(p).ok();
         let has_art = meta.as_ref().is_some_and(|m| m.has_art);
-        let mut tech = Vec::new();
-        if let Some(m) = &meta {
-            if let Some(codec) = &m.codec {
-                tech.push(codec.clone());
-            }
-            if let Some(rate) = m.sample_rate {
-                tech.push(format!("{:.1} kHz", rate as f64 / 1000.0));
-            }
-            if let Some(depth) = m.bit_depth {
-                tech.push(format!("{depth} bit"));
-            }
-            if m.duration > 0.0 {
-                tech.push(format_time(m.duration));
-            }
-        }
-        if let Ok(md) = std::fs::metadata(p) {
-            tech.push(format!("{:.1} MB", md.len() as f64 / 1_048_576.0));
-        }
+        let (size, modified) = std::fs::metadata(p).map_or((0, 0), |md| {
+            (
+                md.len(),
+                md.modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs()),
+            )
+        });
+        let tech = meta
+            .as_ref()
+            .map(|m| crate::meta::tech_js(m, size, modified))
+            .unwrap_or(crate::meta::TechJs {
+                size: size as f64,
+                modified: modified as f64,
+                ..Default::default()
+            });
         let is_cue = zeo_metadata::cue::is_virtual(p);
         EditInfoJs {
             ids: TagField::ALL.iter().map(|f| f.id()).collect(),
@@ -1229,7 +1112,7 @@ impl MetaTools {
                 .parent()
                 .map(|d| d.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            tech: tech.join(" · "),
+            tech,
         }
     }
 
@@ -1372,23 +1255,6 @@ impl MetaTools {
         .unwrap_or_default()
     }
 
-    /// Available image formats for cover export.
-    pub fn cover_formats() -> Vec<OptionJs> {
-        CoverFormat::ALL
-            .into_iter()
-            .map(|f| {
-                let id = format!("{f:?}").to_lowercase();
-                let label = match f {
-                    CoverFormat::Original => "Keep original".to_owned(),
-                    CoverFormat::Jpeg => "JPEG".to_owned(),
-                    CoverFormat::Png => "PNG".to_owned(),
-                    CoverFormat::Webp => "WebP (Lossless)".to_owned(),
-                };
-                OptionJs { id, label }
-            })
-            .collect()
-    }
-
     /// Available target formats for audio conversion.
     pub fn convert_formats() -> Vec<FormatInfo> {
         Format::ALL
@@ -1503,6 +1369,17 @@ impl MetaTools {
             job.cancel();
         }
     }
+}
+
+/// The first path of an open dialog's answer (`None` when cancelled or when the
+/// dialog could not show).
+fn first_pick(answer: Result<Option<Vec<std::path::PathBuf>>, String>) -> Option<String> {
+    answer
+        .ok()
+        .flatten()?
+        .into_iter()
+        .next()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

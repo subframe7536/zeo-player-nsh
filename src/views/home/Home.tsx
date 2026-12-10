@@ -118,12 +118,12 @@ export function HomePage() {
   // Play stats: read on enter; reload whenever engine logs a play or library reconciles.
   // Poll generation every 2s, also refreshing hour so the greeting updates across hour boundaries.
   const stats = signal<HomeStats>(EMPTY_STATS)
-  const hour = signal(Browse.localHour())
+  const hour = signal(new Date().getHours())
   const reload = () => void Browse.homeStats().then((v) => stats.set(v))
   reload()
   let seen = Browse.statsGeneration()
   const timer = setInterval(() => {
-    hour.set(Browse.localHour())
+    hour.set(new Date().getHours())
     const g = Browse.statsGeneration()
     if (g !== seen) {
       seen = g

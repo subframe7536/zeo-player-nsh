@@ -9,7 +9,7 @@ import { t } from 'nsh/i18n'
 import { Matcher, MetaTools, Tags } from 'zeo-native'
 import type { CandidateJs } from 'zeo-native'
 
-import { closeEditInfo } from '../../store'
+import { closeEditInfo, techSummary } from '../../store'
 import { ButtonShell, glyphSize, IconButton, TextButton, Tip } from '../../ui/components/Button'
 import { Cover } from '../../ui/components/Cover'
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select } from '../../ui/components/Form'
@@ -21,7 +21,8 @@ import { matchPrefs, SOURCES, updateMatchPrefs } from '../base/MatchPrefs'
 
 import { CandidateRow } from './BatchMatchDialog'
 import { GenreInput } from './GenreInput'
-import { allValid, coverEditJson, diffFieldEdits, FIELD_IDS, pickLyricsText } from './SinglePanel'
+import { allValid, coverEditJson, diffFieldEdits, pickLyricsText } from './SinglePanel'
+import { cueEditable, FIELD_IDS, isCuePath } from './rules'
 import type { CoverChange, Fields } from './SinglePanel'
 
 interface TagDraft {
@@ -79,11 +80,11 @@ function valid(d: TagDraft): boolean {
 
 /** Draft -> write-back edits: omit unchanged fields, "clear" emptied ones; lyrics write only to the chosen target. */
 function editsJson(d: TagDraft): string {
-  const cue = Tags.isCue(d.path)
+  const cue = isCuePath(d.path)
   const fields = diffFieldEdits(
     d.original,
     d.values,
-    (id) => (cue && !Tags.cueEditable(id)) || (d.lrcTarget && id === 'Lyrics'),
+    (id) => (cue && !cueEditable(id)) || (d.lrcTarget && id === 'Lyrics'),
   )
   let lrc: unknown = null
   if (!cue && d.lrcTarget) {
@@ -105,7 +106,7 @@ export function EditInfoDialog(props: { path: string }) {
   const info = MetaTools.editInfo(props.path)
   const values: Fields = {}
   info.ids.forEach((id, i) => (values[id] = info.values[i] ?? ''))
-  const cue = Tags.isCue(props.path)
+  const cue = isCuePath(props.path)
   const artExists = info.sidecar !== null && info.sidecar !== undefined
   const draft = signal<TagDraft>({
     path: props.path,
@@ -294,7 +295,7 @@ function FieldsForm(props: { draft: Signal<TagDraft>; formGen: Signal<number> })
     id: string,
     extra?: { autoFocus?: boolean; placeholder?: string; flex?: boolean },
   ) => {
-    const ro = Tags.isCue(untracked(draft).path) && !Tags.cueEditable(id)
+    const ro = isCuePath(untracked(draft).path) && !cueEditable(id)
     return (
       <TextInput
         accessibilityLabel={label}
@@ -407,7 +408,7 @@ function TargetRow(props: {
 function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof MetaTools.editInfo> }) {
   const draft = props.draft
   const info = props.info
-  const cue = Tags.isCue(untracked(draft).path)
+  const cue = isCuePath(untracked(draft).path)
   const fileMode = () => cue || draft().coverTarget
   const src = () => {
     const d = draft()
@@ -511,7 +512,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
           {info.dir}
         </Text>
         <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-          {info.tech}
+          {techSummary(info.tech)}
         </Text>
         <View
           style={{
@@ -568,7 +569,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
  * drafts for both targets are independent, and only the selected target is written on save. */
 function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }) {
   const draft = props.draft
-  const cue = Tags.isCue(untracked(draft).path)
+  const cue = isCuePath(untracked(draft).path)
   if (cue) {
     return (
       <View style={{ gap: 6 }}>
@@ -755,7 +756,7 @@ function MatchCard(props: {
     )
   }
   const apply = (c: CandidateJs) => {
-    const fill = Matcher.fill(c.raw)
+    const fill = c.fill
     draft.update((d) => {
       const values = { ...d.values }
       fill.ids.forEach((id, i) => (values[id] = fill.values[i] ?? ''))

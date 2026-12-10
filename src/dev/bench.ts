@@ -6,18 +6,23 @@
 // log memory every 30s), `lyrics` (continuous lyrics scroll), `close` (close -> prompt
 // -> tray -> show -> quit).
 import { appInfo, platform, untracked } from 'nsh'
+import { Application } from 'nsh/desktop'
 import { Boot, Library, Meta, Player, Shell } from 'zeo-native'
 
 import {
   answerClose,
   closePrompt,
+  hidden,
+  hideWindow,
   navigate,
   playback,
   playbackTime,
   progress,
+  requestClose,
   setConfig,
   setFullScreen,
   setVolumeLive,
+  showWindow,
 } from '../store'
 import { benchGrid } from '../views/browse/Browse'
 
@@ -121,7 +126,7 @@ async function benchHidden(): Promise<void> {
   await ready()
   Player.play(Library.allIds(), 0)
   await wait(2000)
-  Shell.hide()
+  hideWindow()
   step('hidden')
   for (;;) {
     await wait(30_000)
@@ -170,7 +175,7 @@ async function benchLyrics(): Promise<void> {
 async function benchClose(): Promise<void> {
   const report = (name: string) =>
     console.log(
-      `ZEO_PLAYER_BENCH step ${name} hidden=${Shell.isHidden()} prompt=${untracked(closePrompt)}`,
+      `ZEO_PLAYER_BENCH step ${name} hidden=${hidden()} prompt=${untracked(closePrompt)}`,
     )
   while (Library.count() === 0) {
     await wait(500)
@@ -179,7 +184,7 @@ async function benchClose(): Promise<void> {
   await wait(3000)
   Player.play(Library.allIds(), 0)
   await wait(1500)
-  Shell.simulateClose()
+  requestClose()
   await wait(1000)
   report('asked')
   answerClose('tray')
@@ -192,19 +197,19 @@ async function benchClose(): Promise<void> {
   status()
   await wait(6000)
   status()
-  Shell.simulateClose()
+  requestClose()
   await wait(500)
   report('closed-again-while-hidden')
-  Shell.show()
+  showWindow()
   await wait(2000)
   report('shown')
   // Remembered "tray": closing again hides directly without prompting.
-  Shell.simulateClose()
+  requestClose()
   await wait(1500)
   report('remembered')
   setConfig('close_action', 'ask')
   await wait(500)
   console.log('ZEO_PLAYER_BENCH step quit')
   // Quit via tray/shell: only succeeds if the UI polling stays alive after re-showing.
-  Shell.quit()
+  Application.quit()
 }

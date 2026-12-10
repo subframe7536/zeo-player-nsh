@@ -326,7 +326,6 @@ impl LibraryStore {
 
     pub fn set_close_action(&self, action: CloseAction) {
         self.update_config(|c| c.close_action = action);
-        window_apply(WindowApply::CloseAction(action));
     }
 
     /// Whether to restore the previous window size and position on reopen.
@@ -341,7 +340,6 @@ impl LibraryStore {
                 c.window_placement = None;
             }
         });
-        window_apply(WindowApply::RememberFrame(on));
     }
 
     /// Last saved window placement (meaningful only when `remember_frame` is on).

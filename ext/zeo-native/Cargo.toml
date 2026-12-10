@@ -27,6 +27,3 @@ zeo-matcher.workspace = true
 ureq.workspace = true
 font-enumeration = "0.9"
 zeo-engine.workspace = true
-
-[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-rfd = { version = "0.17", default-features = false }

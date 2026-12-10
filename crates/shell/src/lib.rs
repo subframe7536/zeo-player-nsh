@@ -1,34 +1,33 @@
-//! Platform shell: window lifecycle, close behavior, and file manager reveal.
-//! UI and engine access platform capabilities through free functions here.
-//! Single-instance uses NSH's built-in support only
-//! (`"singleInstance"` in `nsh.json` + LaunchServices on macOS).
+//! Platform shell: process memory and Windows platform hooks. The window itself
+//! is NSH's (`nsh/desktop`): `App.tsx` declares it, and `src/store/window.ts`
+//! owns the close / hide-to-tray policy, so nothing here patches a window's
+//! behavior.
 
-pub mod window;
+mod memory;
 
-pub use window::*;
+#[cfg(target_os = "windows")]
+mod windows;
 
-/// Reveal and select the file in the system file manager.
-pub fn reveal(path: &str) {
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open")
-        .arg("-R")
-        .arg(path)
-        .spawn();
-    // explorer parses `/select,"path"` itself: paths with spaces must be quoted verbatim
-    // without Rust's argument escaping.
+#[cfg(any(debug_assertions, test))]
+pub use memory::memory_usage;
+pub use memory::trim_memory;
+
+/// Starts platform integrations (Windows: the low-level media-key hook and the
+/// system media session's window attachment). Idempotent.
+pub fn start() {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
     #[cfg(target_os = "windows")]
-    let _ = {
-        use std::os::windows::process::CommandExt;
-        std::process::Command::new("explorer")
-            .raw_arg(format!("/select,\"{path}\""))
-            .spawn()
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let _ = std::process::Command::new("xdg-open")
-        .arg(
-            std::path::Path::new(path)
-                .parent()
-                .unwrap_or(std::path::Path::new("/")),
-        )
-        .spawn();
+    windows::start();
+}
+
+/// Moves the Windows media-key hook back to the head of the hook chain: the
+/// last installed low-level hook runs first, and players like AIMP re-install
+/// theirs when they activate. The UI calls this when the window takes the
+/// focus; no-op elsewhere.
+pub fn rehook_media_keys() {
+    #[cfg(target_os = "windows")]
+    windows::rehook_media_keys();
 }

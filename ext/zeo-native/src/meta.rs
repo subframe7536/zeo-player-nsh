@@ -67,6 +67,45 @@ pub struct MetaInfoJs {
     pub album_gain: Option<f64>,
 }
 
+/// File and audio properties of a track for the metadata panel: the UI formats
+/// them (labels and units live in TSX).
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct TechJs {
+    /// Quality description (`"Lossless"` / `"Lossy"`; `None` when unknown).
+    pub quality: Option<String>,
+    /// Codec name.
+    pub codec: Option<String>,
+    /// Bit rate (kbps).
+    pub bit_rate: Option<u32>,
+    /// Bit depth.
+    pub bit_depth: Option<u32>,
+    /// Sample rate (Hz).
+    pub sample_rate: Option<u32>,
+    /// Channels.
+    pub channels: Option<u32>,
+    /// Duration (seconds).
+    pub duration: f64,
+    /// File size (bytes; 0 when unknown).
+    pub size: f64,
+    /// Last modified (Unix seconds; 0 when unknown).
+    pub modified: f64,
+}
+
+/// Collects [`TechJs`] for `m` plus the file's size and modification time.
+pub(crate) fn tech_js(m: &zeo_metadata::MetaInfo, size: u64, modified: u64) -> TechJs {
+    TechJs {
+        quality: m.quality.clone(),
+        codec: m.codec.clone(),
+        bit_rate: m.bit_rate,
+        bit_depth: m.bit_depth,
+        sample_rate: m.sample_rate,
+        channels: m.channels,
+        duration: m.duration,
+        size: size as f64,
+        modified: modified as f64,
+    }
+}
+
 fn meta_js(m: &zeo_metadata::MetaInfo) -> MetaInfoJs {
     MetaInfoJs {
         title: m.title.clone(),
