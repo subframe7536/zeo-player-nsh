@@ -125,6 +125,7 @@ cargo test --workspace    # Rust unit tests (crates/*, ext/zeo-native)
 nsh run .                 # run with rebuild on change (uses .nsh/dev-data; override via ZEO_PLAYER_DATA_DIR)
 nsh package . --target macos
 nsh package . --target windows
+pnpm release --release patch  # bump nsh.json (version + build) & package.json, commit, tag, push (`--no-push` keeps it local)
 ```
 
 - **Pre-completion**: Run `nsh check .` and `nsh test .` before reporting a change as done. CI (`.github/workflows/ci.yml`) runs both on macOS & Windows.
@@ -132,4 +133,4 @@ nsh package . --target windows
 - **UI & ignored tests**: UI tests share one process (Rust singletons are shared); start apps with `tests/support.ts` `start()`. Wait for fading overlays with `waitFor(sel, { state: "gone" })` before `press`. Tests that play audio or write playlists / global config must run inside `withPlayLock`. Visual regression: `rm -rf .nsh/screens/latest && mkdir -p .nsh/screens/latest && nsh test tests/screens.test.tsx --target macos`, compared against `.nsh/screens/baseline`. Run `#[ignore]` tests one at a time (`cargo test --release -- --ignored scan_reports_progress` / `watcher_rescans` / `real_track_waveform`).
 - **Windows tests & cross-check**: Windows tests need `LIBCLANG_PATH` pointing to LLVM `bin` (`libclang.dll`). Cross-check Windows from macOS via `cargo-xwin`:
   `PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH" cargo xwin check --target x86_64-pc-windows-msvc`
-- **Memory bench & release**: `ZEO_PLAYER_BENCH=1 nsh run .` (`scroll`/`hidden`/`close`/`lyrics`; debug/test only). Release updates use `nsh update-manifest` (`latest.json` + `.sig`); macOS distribution requires Developer ID signing + `xcrun notarytool` + `xcrun stapler`.
+- **Memory bench & release**: `ZEO_PLAYER_BENCH=1 nsh run .` (`scroll`/`hidden`/`close`/`lyrics`; debug/test only). Versions are cut with `pnpm release` (`bumpp`, options in the npm script): it bumps `nsh.json` (`version`, plus `build` via `scripts/release.mjs`) and `package.json`, then commits, tags and pushes. Release updates use `nsh update-manifest` (`latest.json` + `.sig`); macOS distribution requires Developer ID signing + `xcrun notarytool` + `xcrun stapler`.
