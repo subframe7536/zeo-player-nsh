@@ -104,8 +104,10 @@ function SelectShell(props: { label: string; width: number; children?: JSX.Eleme
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 8,
-          paddingHorizontal: 12,
+          // Tighter on the chevron side: the 16 pt icon already carries its own inset.
+          gap: 4,
+          paddingLeft: 12,
+          paddingRight: 8,
           borderRadius: RADIUS_MD,
           borderWidth: 1,
           borderColor: token('input'),
@@ -133,8 +135,8 @@ export interface SelectTriggerProps {
   placeholder?: string
 }
 
-/** shadcn SelectTrigger (`size="sm"`): `h-8 rounded-md border border-input px-3
- * text-sm shadow-xs`, translucent 16 pt chevron on the right. Flexes with parent
+/** shadcn SelectTrigger (`size="sm"`): `h-8 rounded-md border border-input pl-3 pr-2
+ * text-sm shadow-xs`, translucent 16 pt chevron on the right (4 pt from the value). Flexes with parent
  * (min 80) when `width <= 0`; shows muted `placeholder` when empty. */
 export function SelectTrigger(props: SelectTriggerProps) {
   return (

@@ -1,7 +1,7 @@
 // Text inputs with shadcn/ui styling: single-line `TextInput` (Input) and
 // multi-line `TextArea` (Textarea). Behavior comes from nsh/base `Input`; sizing,
 // spacing, and radii match shadcn, with theme colors (light/dark).
-import { platform, signal, split, token } from 'nsh'
+import { signal, split, token } from 'nsh'
 import type { InputStyle } from 'nsh'
 import { Input } from 'nsh/base'
 import type { InputProps } from 'nsh/base'
@@ -45,15 +45,7 @@ export function TextInput(props: TextInputProps) {
     <Input
       {...rest}
       class={withClass(own.class)}
-      style={[
-        chrome(),
-        { height: own.small ? 32 : 36 },
-        // macOS single-line inputs center the line box in the content box while glyph ink
-        // sits slightly low: 2 pt bottom padding raises the center ~1 pt to compensate
-        // (see upstream.md). Windows RichEdit aligns properly without it.
-        platform.os === 'macos' && { paddingBottom: 2 },
-        own.style,
-      ]}
+      style={[chrome(), { height: own.small ? 32 : 36 }, own.style]}
       focusStyle={[{ borderColor: token('ring') }, own.focusStyle]}
     />
   )

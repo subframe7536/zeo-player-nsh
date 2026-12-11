@@ -1,11 +1,8 @@
-// Unit tests for `src/store/i18n` and `locales/*.json`: verify locale resolution
-// and that `en.json` / `zh.json` have identical keys and placeholders.
+// Unit tests for `locales/*.json`: `en.json` / `zh.json` have identical keys and placeholders.
 import { expect, test } from 'nsh/test'
 
 import en from '../../locales/en.json'
 import zhCn from '../../locales/zh.json'
-
-import { resolveLocale } from './i18n'
 
 function flatten(obj: Record<string, unknown>, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
@@ -41,15 +38,4 @@ test('en.json and zh.json have identical keys and placeholders', () => {
     expect(zhFlat[k]!.trim().length).toBeGreaterThan(0)
     expect(placeholders(enFlat[k]!)).toEqual(placeholders(zhFlat[k]!))
   }
-})
-
-test('resolveLocale resolves from config and system languages', () => {
-  expect(resolveLocale('en', ['zh-Hans-CN'])).toBe('en')
-  expect(resolveLocale('zh-cn', ['en-US'])).toBe('zh-CN')
-  expect(resolveLocale('system', ['zh-Hans-CN', 'en-US'])).toBe('zh-CN')
-  expect(resolveLocale('system', ['zh-CN'])).toBe('zh-CN')
-  expect(resolveLocale('system', ['en-US', 'zh-CN'])).toBe('en')
-  expect(resolveLocale('system', ['ja-JP'])).toBe('en')
-  expect(resolveLocale('system', [], 'zh-CN')).toBe('zh-CN')
-  expect(resolveLocale(undefined, null)).toBe('en')
 })

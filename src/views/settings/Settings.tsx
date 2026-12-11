@@ -1,12 +1,12 @@
 // Settings dialog (formerly ui-view-settings's lib.rs / nav.rs / catalog.rs): left column has search box
 // and categories, right column shows sections for the selected category; when searching, left lists matching
 // sections and right shows only matching sections.
-import { signal, Scroll, Text, untracked, View, windowSize } from 'nsh'
+import { locale, signal, Scroll, Text, untracked, View, windowSize } from 'nsh'
 import type { JSX } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
 
-import { activeLocale, setSettingsOpen, settingsPane } from '../../store'
+import { setSettingsOpen, settingsPane } from '../../store'
 import type { Pane } from '../../store'
 import { IconButton } from '../../ui/components/Button'
 import { Modal, RADIUS_LG } from '../../ui/components/Form'
@@ -389,7 +389,7 @@ function ContentColumn(props: { query: () => string }) {
     const hits = ALL_PANES.filter((p) => paneHits(q, p))
     const cur = settingsPane()
     const p = hits.includes(cur) ? cur : hits[0]
-    return p === null || p === undefined ? null : `${p}\n${q}\n${activeLocale()}`
+    return p === null || p === undefined ? null : `${p}\n${q}\n${locale()}`
   }
   return (
     <View testID="settings-content" style={{ flex: 1, minWidth: 0 }}>

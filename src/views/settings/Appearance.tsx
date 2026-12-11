@@ -86,7 +86,7 @@ export function AppearanceSection() {
         <SelectWithTrigger
           current={t(`settings.appearance.${cur()[2]}`)}
           label={t('settings.appearance.title')}
-          width={110}
+          width={124}
           options={APPEARANCES.map(([mode, glyph, key]) => ({
             label: t(`settings.appearance.${key}`),
             glyph,
@@ -97,7 +97,7 @@ export function AppearanceSection() {
               current={t(`settings.appearance.${cur()[2]}`)}
               glyph={cur()[1]}
               label={t('settings.appearance.title')}
-              width={110}
+              width={124}
               placeholder=""
             />
           }

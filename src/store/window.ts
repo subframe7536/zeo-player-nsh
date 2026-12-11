@@ -3,7 +3,7 @@
 // remembering the window placement, and hidden startup -> reveal when ready.
 // The window itself is NSH's (`nsh/desktop`): this store holds only the app's
 // policy on top of it, so no Rust code patches the window.
-import { computed, effect, platform, signal, untracked } from 'nsh'
+import { computed, effect, locale, platform, signal, untracked } from 'nsh'
 import { Application, Tray } from 'nsh/desktop'
 import type { WindowRef } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
@@ -31,7 +31,6 @@ import {
   shownPlaying,
   toggle,
 } from './engine'
-import { activeLocale } from './i18n'
 import { config, setConfig } from './library'
 import type { CloseAction } from './library'
 
@@ -152,7 +151,7 @@ const trayKey = computed(
     artist: currentArtist(),
     playing: shownPlaying(),
     hasTrack: currentPath() !== null && currentPath() !== undefined,
-    locale: activeLocale(),
+    locale: locale(),
   }),
   {
     equals: (a, b) =>
