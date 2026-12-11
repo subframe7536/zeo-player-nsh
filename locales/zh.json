@@ -1120,9 +1120,10 @@
     "pause": "暂停",
     "previous": "上一首",
     "next": "下一首",
-    "loopList": "循环：顺序",
-    "loopSingle": "循环：单曲",
-    "loopRandom": "循环：随机",
+    "loopMode": "循环模式",
+    "loopList": "顺序",
+    "loopSingle": "单曲",
+    "loopRandom": "随机",
     "show": "显示 Zeo Player",
     "quit": "退出 Zeo Player"
   },

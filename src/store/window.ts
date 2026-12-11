@@ -26,8 +26,8 @@ import {
   currentArtist,
   currentPath,
   currentTitle,
-  cycleLoopMode,
   loopMode,
+  setLoopMode,
   shownPlaying,
   toggle,
 } from './engine'
@@ -135,8 +135,12 @@ export function answerClose(action: CloseAction): void {
 
 // Tray icon and menu track current track, playback state, and locale
 // (omit progress so we don't rebuild the tray every 100 ms).
-/** Tray menu label per loop mode; clicking the item cycles to the next mode. */
-const LOOP_LABEL: Record<string, 'tray.loopList' | 'tray.loopSingle' | 'tray.loopRandom'> = {
+/** Tray loop submenu: one item per mode, the active one checked (a radio group). */
+const LOOP_MODES = ['list', 'single', 'random'] as const
+const LOOP_LABEL: Record<
+  (typeof LOOP_MODES)[number],
+  'tray.loopList' | 'tray.loopSingle' | 'tray.loopRandom'
+> = {
   list: 'tray.loopList',
   single: 'tray.loopSingle',
   random: 'tray.loopRandom',
@@ -172,7 +176,14 @@ effect(() => {
       { label: playing ? t('tray.pause') : t('tray.play'), disabled: off, onSelect: toggle },
       { label: t('tray.previous'), disabled: off, onSelect: () => Player.prev() },
       { label: t('tray.next'), disabled: off, onSelect: () => Player.next() },
-      { label: t(LOOP_LABEL[loopMode()] ?? 'tray.loopList'), onSelect: cycleLoopMode },
+      {
+        label: t('tray.loopMode'),
+        submenu: LOOP_MODES.map((mode) => ({
+          label: t(LOOP_LABEL[mode]),
+          checked: loopMode() === mode,
+          onSelect: () => setLoopMode(mode),
+        })),
+      },
       { type: 'separator' },
       { label: t('tray.show'), onSelect: showWindow },
       { label: t('tray.quit'), onSelect: () => Application.quit() },

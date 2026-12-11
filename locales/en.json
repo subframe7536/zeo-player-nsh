@@ -1120,9 +1120,10 @@
     "pause": "Pause",
     "previous": "Previous",
     "next": "Next",
-    "loopList": "Loop: List",
-    "loopSingle": "Loop: Single",
-    "loopRandom": "Loop: Shuffle",
+    "loopMode": "Loop Mode",
+    "loopList": "List",
+    "loopSingle": "Single",
+    "loopRandom": "Shuffle",
     "show": "Show Zeo Player",
     "quit": "Quit Zeo Player"
   },

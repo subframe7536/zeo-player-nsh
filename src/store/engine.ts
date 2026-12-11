@@ -153,7 +153,12 @@ export function queueAdd(ids: Array<number>): void {
 /** Next loop mode of the "cycle loop" action. */
 const LOOP_NEXT: Record<string, string> = { list: 'single', single: 'random', random: 'list' }
 
+/** Set an explicit loop mode (tray loop submenu) and save. */
+export function setLoopMode(mode: string): void {
+  Player.setLoopMode(mode)
+}
+
 /** Cycle to the next loop mode (list -> single -> random) and save. */
 export function cycleLoopMode(): void {
-  Player.setLoopMode(LOOP_NEXT[untracked(loopMode)] ?? 'list')
+  setLoopMode(LOOP_NEXT[untracked(loopMode)] ?? 'list')
 }
