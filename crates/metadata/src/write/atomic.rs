@@ -91,33 +91,32 @@ pub(crate) fn owner_writable(mut permissions: fs::Permissions) -> fs::Permission
     permissions
 }
 
-/// Copy -> edit tags on copy and save -> restore permissions -> rename overwrite.
-/// On any `Err`, the caller deletes the temp file.
-/// Rewrite APE tags (.ape / .wv / .mpc) via `ApeTag`. When lofty saves APE tags through generic
-/// `TaggedFile`, it only writes mapped text items (`tagitems_into_ape`): new covers cannot be written
-/// and existing `Cover Art (…)` pictures or custom items would be dropped. `ApeTag::from` merges
-/// leftover custom items (including original covers) and converts generic tag pictures to binary items.
-/// `cover_changed`: cover was modified — clear all picture keys first, then write pictures from
-/// the generic tag (`apply_cover` result; empty if removed).
-fn save_ape_tag(tmp: &Path, tag: &Tag, cover_changed: bool) -> Result<(), String> {
+/// Rewrite an APE tag (.ape / .wv / .mpc) after a cover edit. Since lofty 0.26 the generic save
+/// keeps the tag's format-specific items (existing `Cover Art (…)` pictures, custom items), so
+/// text-only edits need nothing extra; but it still never writes `Tag::pictures()`, and the old
+/// covers ride along in those items. So clear every picture key from `ApeTag::from(tag)` (which
+/// merges the kept items back in) and write the generic tag's pictures (`apply_cover` result;
+/// empty when removed).
+fn save_ape_cover(tmp: &Path, tag: &Tag) -> Result<(), String> {
     let mut ape = ApeTag::from(tag.clone());
-    if cover_changed {
-        for key in APE_PICTURE_TYPES {
-            ape.remove(key);
-        }
-        for picture in tag.pictures() {
-            let pic_type = picture.pic_type();
-            let Some(key) = pic_type.as_ape_key() else {
-                continue;
-            };
-            let item = ApeItem::new(key.to_owned(), ItemValue::Binary(picture.as_ape_bytes()))
-                .map_err(|e| format!("Failed to write cover: {e}"))?;
-            ape.insert(item);
-        }
+    for key in APE_PICTURE_TYPES {
+        ape.remove(key);
+    }
+    for picture in tag.pictures() {
+        let pic_type = picture.pic_type();
+        let Some(key) = pic_type.as_ape_key() else {
+            continue;
+        };
+        let item = ApeItem::new(key.to_owned(), ItemValue::Binary(picture.as_ape_bytes()))
+            .map_err(|e| format!("Failed to write cover: {e}"))?;
+        ape.insert(item);
     }
     ape.save_to_path(tmp, WriteOptions::default())
         .map_err(|e| format!("Failed to write tags: {e}"))
 }
+
+/// Copy -> edit tags on copy and save -> restore permissions -> rename overwrite.
+/// On any `Err`, the caller deletes the temp file.
 
 pub(crate) fn write_temp(target: &Path, tmp: &Path, edits: &TagEdits) -> Result<(), String> {
     fs::copy(target, tmp).map_err(|e| format!("Failed to copy to temp file: {e}"))?;
@@ -144,8 +143,10 @@ pub(crate) fn write_temp(target: &Path, tmp: &Path, edits: &TagEdits) -> Result<
     tagged
         .save_to_path(tmp, WriteOptions::default())
         .map_err(|e| format!("Failed to write tags: {e}"))?;
-    if let Some(tag) = tagged.tag(TagType::Ape) {
-        save_ape_tag(tmp, tag, edits.cover.is_some())?;
+    if edits.cover.is_some()
+        && let Some(tag) = tagged.tag(TagType::Ape)
+    {
+        save_ape_cover(tmp, tag)?;
     }
     fs::set_permissions(tmp, permissions)
         .map_err(|e| format!("Failed to restore permissions: {e}"))?;

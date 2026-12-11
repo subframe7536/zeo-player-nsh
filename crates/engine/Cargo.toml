@@ -23,7 +23,7 @@ symphonia-codec-wavpack = "0.1"
 ape-decoder = "0.3"
 cpal = { version = "0.18", features = ["realtime"] }
 rubato = "5"
-playwire = "2"
+playwire = "2.2"
 serde.workspace = true
 zeo-types.workspace = true
 zeo-db.workspace = true

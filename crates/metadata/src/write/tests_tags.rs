@@ -70,8 +70,8 @@ fn tag_write_roundtrip() {
     }
 }
 
-/// APE tag (.wv / .ape) cover: replace writes and reads back; text-only edit preserves existing
-/// cover (lofty via generic `TaggedFile` drops APE pictures, see `save_ape_tag`); remove clears it.
+/// APE tag (.wv / .ape) cover: replace writes and reads back (`save_ape_cover`); a text-only edit
+/// keeps the existing cover through lofty's generic save (fails on lofty < 0.26); remove clears it.
 #[test]
 fn ape_tag_cover_roundtrip() {
     let jpeg = include_bytes!("../../../../resources/icon.png").to_vec();

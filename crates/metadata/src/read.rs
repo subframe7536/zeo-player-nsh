@@ -23,8 +23,8 @@ pub fn parse_peak(text: &str) -> Option<f32> {
 }
 
 /// Pictures inside a tag. APE tags (.ape / .wv / .mpc) store covers as `Cover Art (…)` binary
-/// items: when lofty converts to a generic `Tag`, it leaves them in format-specific leftovers
-/// and `pictures()` is empty, so convert back to `ApeTag` and read by key.
+/// items: when lofty (0.26) converts to a generic `Tag`, they have no `ItemKey` and stay in its
+/// private format-specific items, so `pictures()` is empty; convert back to `ApeTag` and read by key.
 pub(crate) fn tag_pictures(tag: &Tag) -> Vec<lofty::picture::Picture> {
     if tag.tag_type() != lofty::tag::TagType::Ape {
         return tag.pictures().to_vec();
