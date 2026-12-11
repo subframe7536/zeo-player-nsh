@@ -12,10 +12,7 @@
   },
   "updater": {
     "github": "subframe7536/zeo-player-nsh",
-    "publicKey": "FngRkKBSrcDtcql94QaMpQTfWs476GcRGBru4u4edwM=",
-    "packages": {
-      "roots": ["wcsMguHt5zCKn6rZotWypmjF6H4fLrJBOuSFi2XQol0="]
-    }
+    "publicKey": "FngRkKBSrcDtcql94QaMpQTfWs476GcRGBru4u4edwM="
   },
   "watch": {
     "ignore": ["website", "resources", "scripts"]

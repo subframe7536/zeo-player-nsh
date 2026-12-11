@@ -53,21 +53,6 @@ jobs:
       - uses: ./.github/actions/setup
       # Icons are provided per platform via `nsh.json`'s `icon` object (full-bleed on Windows; see AGENTS.md "App Icons").
       - run: nsh package . --target ${{ matrix.target }}
-      # OTA code package: signed bundle containing only the TSX UI (~1 MB).
-      # Installed apps fetch this first on update check and apply on restart,
-      # avoiding a full download. The release key is certified by the root key
-      # (`keys/release.cert`, committed); the secret is in repo secret
-      # `RELEASE_SECRET`; trusted roots live in `nsh.json`
-      # `updater.packages.roots`. Increment `build` in `nsh.json` on every release.
-      - name: OTA code package (macOS)
-        if: runner.os == 'macOS'
-        env:
-          RELEASE_SECRET: ${{ secrets.RELEASE_SECRET }}
-        run: |
-          printf '%s' "$RELEASE_SECRET" > "$RUNNER_TEMP/release.secret"
-          nsh publish . --key "$RUNNER_TEMP/release.secret" --cert keys/release.cert \
-            --source-map file -o ".nsh/out/ZeoPlayer-code-$(jq -r .version nsh.json)-b$(jq -r .build nsh.json).nshpkg"
-          rm -f "$RUNNER_TEMP/release.secret"
       - name: DMG (macOS)
         if: runner.os == 'macOS'
         # User-facing installer image: drag `.app` to Applications. The update
@@ -106,11 +91,6 @@ jobs:
         if: runner.os == 'macOS'
         with:
           path: .nsh/out/ZeoPlayer-*.dmg
-          archive: false
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS'
-        with:
-          path: .nsh/out/ZeoPlayer-code-*.nshpkg
           archive: false
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
@@ -168,11 +148,10 @@ jobs:
           # bundles (`ZeoPlayer-macOS` / `Windows.zip` without version) must not
           # enter the manifest. Asset URLs resolve next to the manifest by default
           # (i.e. `releases/latest/download/`). The manifest is signed with the
-          # update key (`nsh.json` `updater.publicKey`), and `--package` attaches
-          # the OTA code bundle (what `checkForPackage` queries).
+          # update key (`nsh.json` `updater.publicKey`).
           printf '%s' "$UPDATE_SECRET" > "$RUNNER_TEMP/update.secret"
           nsh update-manifest dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip \
-            --package dist/ZeoPlayer-code-*.nshpkg --key "$RUNNER_TEMP/update.secret" --entry . --out dist \
+            --key "$RUNNER_TEMP/update.secret" --entry . --out dist \
             --base-url "https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}"
           rm -f "$RUNNER_TEMP/update.secret"
       - name: Publish release
