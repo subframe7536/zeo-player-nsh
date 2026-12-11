@@ -16,8 +16,9 @@ void Covers.on((done) => {
   }
 })
 
-/** Same as `coverFor` but ignores the "show covers in lists" toggle: the player bar
- * always shows the current track's cover. Slots <= 48 pt get thumbnails; larger get full size. */
+/** Cover (file path) for `path` regardless of the "show covers in lists" toggle: the player
+ * bar, home page and browse grids/heroes always show art. Slots <= 48 pt get thumbnails;
+ * larger get full size. */
 export function coverForAlways(path: string, pt: number): string | null {
   let cover = covers.get(path)
   if (!cover) {
@@ -28,8 +29,10 @@ export function coverForAlways(path: string, pt: number): string | null {
   return cover()
 }
 
-/** List cover (file path) for `path`: returns `null` when "show covers" is off without
- * creating a signal or issuing a request; reading the toggle subscribes callers to changes. */
+/** Track-list cover (file path) for `path`: returns `null` when "show covers in lists" is off
+ * without creating a signal or issuing a request; reading the toggle subscribes callers to
+ * changes. Only list rows use this (browse grids/heroes gate themselves and fall back to a
+ * `Cover` placeholder). */
 export function coverFor(path: string, pt: number): string | null {
   if (!coversOn()) {
     return null

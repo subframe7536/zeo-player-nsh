@@ -47,7 +47,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Covers, Lyrics & Track Lists
 
 - **Memory**: Keep large lists virtualized. No data URIs or full-size art in global caches or the DB (`MetaCache` stores `has_art` only; re-read via `metadata::read_artwork`).
-- **Covers**: Cover URLs come from `src/store/covers.ts` (`Covers.request` + completion events); respect `show_covers` (`coversOn()`); only the player bar ignores it.
+- **Covers**: Cover URLs come from `src/store/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates and browse grids/heroes keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar, home page and metadata always use `coverForAlways`.
 - **Cache keys**: Cover/lyrics cache keys include sidecar timestamps and `prefer_local_*` flags; change them together.
 - **Fullscreen**: Keep the `fullCovered` occlusion (the shell below gets `visibility: hidden` once the fade-in ends). NSH Windows has no occlusion culling, so without it every lyrics scroll frame redraws the covered page.
 - **Lyrics blur** is per platform (`ext/zeo-native/src/now_playing/blur.rs`): no `shader_effect` on macOS (per-frame CPU rasterization), no `maskImage` on Windows.

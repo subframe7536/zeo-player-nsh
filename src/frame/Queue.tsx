@@ -18,7 +18,7 @@ import {
   queueIndex,
 } from '../store'
 import { IconButton, RADIUS_MD, Tip } from '../ui/components/Button'
-import { CoverInitial, initialLetter } from '../ui/components/Cover'
+import { Cover, CoverInitial, initialLetter } from '../ui/components/Cover'
 import { Icon } from '../ui/icons/Icon'
 import {
   BAR_SPACE,
@@ -214,7 +214,7 @@ function QueueRow(props: {
           <Icon name={playing() ? 'wave' : 'play'} size={13} color={primary()} />
         </If>
       </View>
-      <If when={coversOn()}>
+      <If when={coversOn()} else={<Cover src={null} size={36} radius={6} />}>
         <CoverInitial
           src={coverFor(path(), 36)}
           letter={initialLetter(title(), path())}

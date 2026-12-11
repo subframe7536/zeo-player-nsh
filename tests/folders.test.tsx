@@ -18,11 +18,11 @@ import {
   withPlayLock,
 } from './support'
 
-// Turning off "在列表中显示封面" removes the entire cover column from track tables —
-// neither cover frame nor initial placeholder is drawn; toggling back restores it.
+// Turning off "Show cover in list" keeps the cover column as a unified placeholder icon
+// (no image, no initial letter) so rows and headers stay aligned; toggling back restores it.
 // Player bar cover is unaffected and always shown. Setting is globally persisted; re-enable at end.
 test(
-  'Track list removes cover column when covers disabled',
+  'Track list keeps cover placeholder when covers disabled',
   () =>
     withPlayLock(async () => {
       const app = await start()
@@ -42,8 +42,9 @@ test(
       // Play: player bar cover is unaffected by list toggle and always has an image.
       await doublePress(app, 'role:button[测试歌曲]')
       await app.waitUntil(() => app.count(barImg) === 1, { timeout: 10_000 })
-      // Settings -> Covers -> toggle off "在列表中显示封面": column disappears (no image
-      // or initial placeholder); player bar cover remains.
+      // Settings -> Covers -> toggle off "在列表中显示封面": the cover slot stays (layout is
+      // stable) but only the unified placeholder icon is drawn (no image, no initial letter);
+      // player bar cover remains.
       await app.press('设置')
       await app.press('id:settings-nav >> role:button[封面]')
       await app.waitFor('role:switch[在列表中显示封面]')
@@ -51,17 +52,18 @@ test(
       await app.press('role:switch[在列表中显示封面]')
       await app.waitFor('立即重启')
       await app.press('label:关闭设置')
-      await app.waitUntil(() => app.count(frame) === 0, { timeout: 5000 })
-      expect(app.count(img)).toBe(0)
+      await app.waitUntil(() => app.count(img) === 0, { timeout: 5000 })
+      expect(app.count(frame)).toBe(1)
       expect(app.count(letter)).toBe(0)
       // Player bar cover should always be shown.
       expect(app.count(barImg)).toBe(1)
-      // Queue popover rows also lose their cover slot (row exists, cover slot removed).
+      // Queue popover rows keep their cover slot as a placeholder too.
       await app.press('label:播放队列')
       await app.waitFor('label:关闭播放队列')
-      // List row + queue row.
+      // List row + queue row, both with a placeholder cover slot and no image.
       expect(app.count('role:button[测试歌曲]')).toBe(2)
-      expect(app.count(frame)).toBe(0)
+      expect(app.count(frame)).toBe(2)
+      expect(app.count(img)).toBe(0)
       await app.press('label:关闭播放队列')
       // Re-enable so disabled state does not leak to other tests in the same process.
       await app.press('设置')

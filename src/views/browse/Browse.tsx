@@ -10,7 +10,7 @@ import type { GroupJs } from 'zeo-native'
 import {
   albumSel,
   artistSel,
-  coverFor,
+  coverForAlways,
   coversOn,
   formatTotal,
   genreSel,
@@ -21,7 +21,7 @@ import {
   setGenreSel,
 } from '../../store'
 import { PillButton } from '../../ui/components/Button'
-import { CoverInitial } from '../../ui/components/Cover'
+import { Cover, CoverInitial } from '../../ui/components/Cover'
 import { EmptyState, PageHeader } from '../../ui/components/Page'
 import {
   COLUMNS_ALBUM,
@@ -120,7 +120,7 @@ export function Avatar(props: {
   const glyph = () => (props.size !== null && props.size !== undefined ? props.size * 0.4 : 64)
   const src = () =>
     props.cover !== null && props.cover !== undefined
-      ? coverFor(props.cover, props.size ?? 168)
+      ? coverForAlways(props.cover, props.size ?? 168)
       : null
   return (
     <View
@@ -241,7 +241,7 @@ export function ArtistsPage() {
               subtitle={t('browse.artistsCount', { count: groups().length })}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setArtistSel(untracked(g).key)}>
-                  <If when={coversOn()}>
+                  <If when={coversOn()} else={<Cover src={null} radius={9999} />}>
                     <Avatar cover={g().cover ?? null} name={g().title} />
                   </If>
                   <CardText title={g().title} subtitle={albumsText(g())} />
@@ -288,7 +288,9 @@ function ArtistDetail(props: { groupKey: string }) {
                   name={group.title}
                   size={200}
                 />
-              ) : undefined
+              ) : (
+                <Cover class="shadow-xl" src={null} size={200} radius={9999} />
+              )
             }
             title={group.title}
             subtitle={albumsText(group)}
@@ -323,12 +325,15 @@ export function AlbumsPage() {
               subtitle={t('browse.albumsCount', { count: groups().length })}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setAlbumSel(untracked(g).key)}>
-                  <If when={coversOn()}>
+                  <If
+                    when={coversOn()}
+                    else={<Cover class="shadow-md" src={null} radius={CARD_ART_RADIUS} />}
+                  >
                     <CoverInitial
                       class="shadow-md"
                       src={
                         g().cover !== null && g().cover !== undefined
-                          ? coverFor(g().cover!, 184)
+                          ? coverForAlways(g().cover!, 184)
                           : null
                       }
                       letter={Array.from(g().title)[0] ?? ''}
@@ -383,14 +388,16 @@ function AlbumDetail(props: { groupKey: string }) {
                   class="shadow-xl"
                   src={
                     group.cover !== null && group.cover !== undefined
-                      ? coverFor(group.cover, 200)
+                      ? coverForAlways(group.cover, 200)
                       : null
                   }
                   letter={Array.from(group.title)[0] ?? ''}
                   size={200}
                   radius={12}
                 />
-              ) : undefined
+              ) : (
+                <Cover class="shadow-xl" src={null} size={200} radius={12} />
+              )
             }
             title={group.title}
             subtitle={group.subtitle}

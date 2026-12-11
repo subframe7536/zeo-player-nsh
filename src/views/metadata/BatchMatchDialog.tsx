@@ -85,9 +85,7 @@ export function CandidateRow(props: {
         opacity: c.durationFar ? 0.45 : 1,
       }}
     >
-      <If when={coversOn()}>
-        <Cover src={props.thumb()} size={40} radius={6} />
-      </If>
+      <Cover src={props.thumb()} size={40} radius={6} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text

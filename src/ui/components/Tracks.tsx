@@ -37,7 +37,7 @@ import {
 } from '../theme'
 
 import { ArtistLinks } from './ArtistLinks'
-import { CoverInitial, initialLetter } from './Cover'
+import { Cover, CoverInitial, initialLetter } from './Cover'
 
 /** Columns shown in a track list. */
 export interface Columns {
@@ -306,9 +306,7 @@ export function TrackColumns(props: TrackColumnsProps) {
         </If>
       </If>
       <If when={cols.cover}>
-        <If when={coversOn()}>
-          <View style={{ width: W_COVER }} />
-        </If>
+        <View style={{ width: W_COVER }} />
       </If>
       <View
         testID="track-head-title"
@@ -486,7 +484,7 @@ export function TrackRowView(props: TrackRowProps) {
         </If>
       </If>
       <If when={cols.cover}>
-        <If when={coversOn()}>
+        <If when={coversOn()} else={<Cover src={null} size={40} radius={6} />}>
           <CoverInitial
             src={t() ? coverFor(t()!.path, 40) : null}
             letter={t() ? initialLetter(t()!.title, t()!.path) : ''}

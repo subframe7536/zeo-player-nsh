@@ -7,7 +7,7 @@ import { t } from 'nsh/i18n'
 import { Browse, Library } from 'zeo-native'
 import type { HomeStats } from 'zeo-native'
 
-import { coverFor, coversOn, libraryVersion, openArtist, playList, queueAdd } from '../../store'
+import { coverForAlways, libraryVersion, openArtist, playList, queueAdd } from '../../store'
 import { IconButton } from '../../ui/components/Button'
 import { Cover, CoverInitial, initialLetter } from '../../ui/components/Cover'
 import { EmptyState } from '../../ui/components/Page'
@@ -285,9 +285,12 @@ function FeaturedCard(props: { featured: Signal<Array<number>> }) {
           backgroundColor: alpha(primary(), 0.08),
         }}
       >
-        <If when={coversOn()}>
-          <Cover class="shadow-md" src={coverFor(rows()[0]!.path, 400)} size={176} radius={12} />
-        </If>
+        <Cover
+          class="shadow-md"
+          src={coverForAlways(rows()[0]!.path, 400)}
+          size={176}
+          radius={12}
+        />
         <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 12 }}>
           <View
             style={{
@@ -458,13 +461,11 @@ function Recent(props: { stats: () => HomeStats }) {
                   )
                 }
               >
-                <If when={coversOn()}>
-                  <CoverInitial
-                    src={coverFor(t().path, CARD_ART)}
-                    letter={initialLetter(t().title, t().path)}
-                    radius={CARD_ART_RADIUS}
-                  />
-                </If>
+                <CoverInitial
+                  src={coverForAlways(t().path, CARD_ART)}
+                  letter={initialLetter(t().title, t().path)}
+                  radius={CARD_ART_RADIUS}
+                />
                 <View style={{ width: '100%', paddingHorizontal: 2, gap: STACK_GAP }}>
                   <Text
                     style={{
@@ -502,9 +503,7 @@ function HotArtists(props: { stats: () => HomeStats }) {
           <Each of={props.stats().hotArtists} key={(a) => a.name}>
             {(a) => (
               <CardShell label={a().name} center onPress={() => openArtist(untracked(a).name)}>
-                <If when={coversOn()}>
-                  <Avatar cover={a().cover ?? null} name={a().name} />
-                </If>
+                <Avatar cover={a().cover ?? null} name={a().name} />
                 <View style={{ width: '100%', alignItems: 'center', gap: STACK_GAP }}>
                   <Text
                     style={{
