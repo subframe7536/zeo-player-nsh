@@ -736,7 +736,7 @@ export function DragGhost() {
       }
     >
       <View
-        class="shadow-lg"
+        class="shadow-lg backdrop-blur-[24px]"
         style={{
           position: 'absolute',
           left: (dragPointer()?.x ?? 0) + 10,

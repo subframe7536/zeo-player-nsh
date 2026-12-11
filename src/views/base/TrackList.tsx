@@ -145,7 +145,7 @@ export function PinnedTrackList(props: {
         <View
           role="button"
           accessibilityLabel={t('trackList.locatePlaying')}
-          // Same surface style as the floating player bar: translucent + backdrop blur (Windows skips blur).
+          // Same surface style as the floating player bar: translucent + backdrop blur.
           class="shadow-md transition-colors backdrop-blur-[24px]"
           onPress={() => {
             const i = untracked(currentIndex)
