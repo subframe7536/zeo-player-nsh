@@ -33,10 +33,11 @@ around the script.
 
 ## 2. CI
 
-`.github/actions/setup/action.yml` installs the stable CLI: bare
-`install.sh | sh` on macOS/Linux, plain `install.ps1` on Windows (no
-`--nightly`, no `NSH_VERSION`). It should not need touching — it only
-matters if upstream changes the install interface.
+`.github/actions/setup/action.yml` installs the pinned CLI through
+[`native-shell/setup-nsh`](https://github.com/native-shell/setup-nsh), reading the
+version from `Cargo.toml` `nsh-core` (exact tag, cached across runs), so it follows
+the pin automatically. It should not need touching — only if upstream changes the
+action's interface (input names, supported OSes).
 
 ## 3. Audit upstream.md against the new revision
 

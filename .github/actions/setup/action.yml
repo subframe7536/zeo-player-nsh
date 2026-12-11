@@ -20,28 +20,34 @@ runs:
 
     # Pin the CLI to the version in `Cargo.toml` (`nsh-core`, the `nsh-pin` section in
     # AGENTS.md): the latest release may be newer than the pin and not yet adopted
-    # (`node scripts/update-nsh.mjs` moves the pin). The release publish job runs
-    # `nsh update-manifest` on Ubuntu, so Linux needs it too (`install.sh` ships
-    # prebuilt `linux-x86_64` binaries; GTK warnings only affect running the app,
-    # not the CLI).
-    - name: Install nsh (macOS / Linux)
+    # (`node scripts/update-nsh.mjs` moves the pin). `native-shell/setup-nsh` caches the
+    # installed distribution across runs and resolves exact versions without extra network
+    # calls. The release publish job runs `nsh update-manifest` on Ubuntu, so Linux needs
+    # it too.
+    - name: Resolve nsh version (macOS / Linux)
+      id: nsh-unix
       if: runner.os != 'Windows'
       shell: bash
       run: |
-        export NSH_VERSION="v$(sed -nE 's/^nsh-core = \{ version = "([^"]+)".*/\1/p' Cargo.toml)"
-        curl -fsSL https://nsh.dev/install.sh | sh
-        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        version="$(sed -nE 's/^nsh-core = \{ version = "([^"]+)".*/\1/p' Cargo.toml)"
+        if [ -z "$version" ]; then
+          echo "::error::nsh-core pin not found in Cargo.toml" >&2
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Install nsh (Windows)
+    - name: Resolve nsh version (Windows)
+      id: nsh-windows
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
-        $env:NSH_VERSION = 'v' + ((Select-String -Path Cargo.toml -Pattern '^nsh-core = \{ version = "([^"]+)"').Matches[0].Groups[1].Value)
-        irm https://nsh.dev/install.ps1 | iex
-        "$env:LOCALAPPDATA\nsh\bin" >> $env:GITHUB_PATH
+        $version = (Select-String -Path Cargo.toml -Pattern '^nsh-core = \{ version = "([^"]+)"').Matches[0].Groups[1].Value
+        if (-not $version) { Write-Error 'nsh-core pin not found in Cargo.toml'; exit 1 }
+        "version=$version" >> $env:GITHUB_OUTPUT
 
-    - shell: bash
-      run: nsh --version
+    - uses: native-shell/setup-nsh@v1
+      with:
+        version: ${{ steps.nsh-unix.outputs.version || steps.nsh-windows.outputs.version }}
 
     - uses: pnpm/setup@v3
       with:

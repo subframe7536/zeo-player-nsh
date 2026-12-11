@@ -132,7 +132,7 @@ jobs:
       # `version`, switching to the tag commit if it exists so `--entry .` reads
       # the updater config matching the packaged code. Note `setup` must run
       # before checking out the tag: local actions are resolved from the current
-      # workspace, and older tags may lack the Linux `nsh` install step needed
+      # workspace, and older tags may lack the Linux `nsh` setup support needed
       # for this Ubuntu job.
       - name: Resolve release tag
         id: tag
