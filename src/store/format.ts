@@ -1,6 +1,6 @@
 // Formatting helpers.
 import { t } from 'nsh/i18n'
-import type { TechJs } from 'zeo-native'
+import type { TechJs } from 'zeo-core'
 
 /** Format as `m:ss`. */
 export function formatTime(seconds: number): string {

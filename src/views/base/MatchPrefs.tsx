@@ -2,7 +2,7 @@
 // shared by the Metadata page's "Batch Auto-Match" dialog and Settings -> Other -> "Online Matching"; changes persist immediately to `library.json`.
 import { computed, Text, untracked, View } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Matcher } from 'zeo-native'
+import { Matcher } from 'zeo-matcher'
 
 import { config, setConfig } from '../../store'
 import { Checkbox } from '../../ui/components/Checkbox'

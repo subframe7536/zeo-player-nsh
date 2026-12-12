@@ -1,15 +1,8 @@
-//! Engine: `lib.rs` is the facade (`Player` for decode/output/system media session,
-//! `Library` for multi-root library, `Meta` for lyrics and waveforms); `audio`,
-//! `codec`, and `media` implement the engine thread, decoding, and system media
-//! session; `waveform` computes waveform bars; `convert` handles format conversion.
-//! Pure Rust API called directly by UI and tests.
+//! Playback, audio output, the system media session, and playback state.
 
 pub mod audio;
-pub mod codec;
-pub mod convert;
 pub mod eq;
 mod media;
-pub mod waveform;
 
 /// Main window native handle (Windows SMTC must attach to a window): written by
 /// shell when found, polled by the engine thread. Lives on the engine side so the
@@ -420,7 +413,7 @@ pub enum LyricsSource {
     None,
 }
 
-/// Lyrics and waveforms.
+/// Lyrics and track artwork.
 pub struct Meta;
 
 /// Small LRU cache for parsed lyrics: retains only a few tracks near playback

@@ -4,8 +4,8 @@
 import { batch, computed, signal, untracked } from 'nsh'
 import { AlertDialog } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Playlists } from 'zeo-native'
-import type { PlaylistJs } from 'zeo-native'
+import { Browse, Playlists } from 'zeo-core'
+import type { PlaylistJs } from 'zeo-core'
 
 import {
   dedup,
@@ -77,6 +77,13 @@ export const likedSet = computed<ReadonlySet<string>>(() => {
 /** Look up a playlist by ID. */
 export function playlist(id: number): Playlist | undefined {
   return untracked(playlists).find((p) => p.id === id)
+}
+
+/** Resolves manual paths in order or evaluates the stored smart rule against the current library. */
+export function playlistTrackIds(list: Playlist): Array<number> {
+  if (list.kind === 'manual') return Browse.orderedIds(list.tracks)
+  const rule = Playlists.rule(list.id)
+  return rule == null ? [] : Browse.ruleIds(rule)
 }
 
 /** Whether `path` is in Favorites (subscribes caller). */

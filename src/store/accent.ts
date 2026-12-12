@@ -2,7 +2,7 @@
 // (formerly ui-store settings.rs `apply_accent` / `request_accent` / `drain_dominant`).
 // Computed overrides and cover tint are applied to the app theme via `applyPalette`.
 import { effect, signal, untracked } from 'nsh'
-import { Covers } from 'zeo-native'
+import { Covers } from 'zeo-core'
 
 import type { Adaptive } from '../ui/color'
 import { accentOf, applyPalette, customAccent } from '../ui/theme'

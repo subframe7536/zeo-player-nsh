@@ -2,7 +2,7 @@
 // "New Tag" and "Delete Files" confirmation.
 import { signal, Text, untracked } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Folders, Library, Tags } from 'zeo-native'
+import { Folders, Library, Tags } from 'zeo-core'
 
 import { deleteAsk, newTagPaths } from '../../store'
 import { TextButton } from '../../ui/components/Button'

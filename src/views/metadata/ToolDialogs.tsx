@@ -4,8 +4,8 @@
 // (display order ∩ selected).
 import { computed, effect, Scroll, signal, Text, untracked, View } from 'nsh'
 import { t } from 'nsh/i18n'
-import { MetaTools, Tags } from 'zeo-native'
-import type { HistoryBatch, PreviewLine } from 'zeo-native'
+import { MetaTools, Tags } from 'zeo-core'
+import type { HistoryBatch, PreviewLine } from 'zeo-core'
 
 import { convertOpts, formatDateTime, lastSegment, metaReload, moveSelected, scan } from '../../store'
 import { RADIUS_MD, TextButton } from '../../ui/components/Button'

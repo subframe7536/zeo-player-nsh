@@ -1,0 +1,21 @@
+[package]
+name = "zeo-core"
+version = "0.0.0"
+edition = "2024"
+publish = false
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core.workspace = true
+nsh-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dunce.workspace = true
+dirs.workspace = true
+zeo-types.workspace = true
+zeo-db.workspace = true
+zeo-metadata.workspace = true
+zeo-library.workspace = true
+zeo-engine.workspace = true
+zeo-waveform.workspace = true
+zeo-convert.workspace = true

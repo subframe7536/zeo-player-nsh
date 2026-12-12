@@ -4,7 +4,7 @@ import { Text, View } from 'nsh'
 import type { JSX } from 'nsh'
 import { Switch as BaseSwitch } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import type { BatchFailureJs, PreviewLine } from 'zeo-native'
+import type { BatchFailureJs, PreviewLine } from 'zeo-core'
 
 import { ButtonShell, IconButton, RADIUS_MD } from '../../ui/components/Button'
 import { Checkbox } from '../../ui/components/Checkbox'

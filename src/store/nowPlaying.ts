@@ -2,36 +2,45 @@
 // metadata (tag rows, audio info), lyrics presence/timing, per-track lyrics offset,
 // and lookahead preloading.
 import { computed, effect, signal, untracked } from 'nsh'
-import { Library, Meta } from 'zeo-native'
-import type { MetaInfoJs } from 'zeo-native'
+import { Library, Meta } from 'zeo-core'
+import type { LyricsJs, MetaInfoJs } from 'zeo-core'
 
 import { currentPath, queue, queueIndex } from './engine'
 import { config, waveformProgress } from './library'
+import { hidden } from './window'
 
 /** Metadata of the current track (`null` while loading or unreadable). */
 export const currentMeta = signal<MetaInfoJs | null>(null)
-/** Lyrics summary of the current track (`null` while loading). */
-export const currentLyrics = signal<{ lines: number; timed: boolean } | null>(null)
+/** Lyrics of the current track (`null` while loading). */
+export const currentLyrics = signal<LyricsJs | null>(null)
 /** Per-track manual lyrics offset in ms (positive = earlier). */
 export const lyricsOffset = signal(0)
 
 effect(() => {
   const p = currentPath()
+  const inTray = hidden()
   untracked(() => {
     currentMeta.set(null)
     currentLyrics.set(null)
     lyricsOffset.set(0)
   })
-  if (p === null || p === undefined) {
+  if (inTray || p === null || p === undefined) {
     return
   }
-  const still = () => untracked(currentPath) === p
+  let active = true
+  const still = () => active && untracked(currentPath) === p
   void Meta.info(p).then((m) => still() && currentMeta.set(m))
-  void Meta.lyrics(p).then(
-    (l) => still() && currentLyrics.set({ lines: l.lines.length, timed: l.timed }),
-  )
+  void Meta.lyrics(p).then((lyrics) => still() && currentLyrics.set(lyrics))
   void Meta.lyricsOffset(p).then((v) => still() && lyricsOffset.set(v))
+  return () => {
+    active = false
+  }
 })
+
+/** Waveform fallback used while samples load or if they cannot be decoded. */
+export const waveformFloor = () => Meta.waveformFloor()
+export const waveformBarCount = () => Meta.waveformBars()
+export const loadWaveform = (path: string) => Meta.waveform(path)
 
 const globalLyricsOffset = computed(() => config().global_lyrics_offset_ms)
 
@@ -61,6 +70,7 @@ export const fullCoveredTs = signal(false)
 // Lookahead preload: pre-generate cover sizes, parse lyrics, and compute waveforms
 // for the next 3 tracks in the queue. Re-runs on track/queue change; duplicates deduped in caches.
 effect(() => {
+  if (hidden()) return
   currentPath()
   const q = queue()
   const index = queueIndex()

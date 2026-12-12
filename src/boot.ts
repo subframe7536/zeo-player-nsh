@@ -3,6 +3,6 @@
 // library and player on import, so it must come after this.
 // No-op in production runs when `host.params` is empty.
 import { host } from 'nsh'
-import { Boot } from 'zeo-native'
+import { Boot } from 'zeo-desktop'
 
 Boot.init(host.params)

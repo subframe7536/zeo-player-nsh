@@ -1,7 +1,7 @@
 // Playback: native engine state signals, play intent, seek preview, volume, and playback commands
 // (formerly playback parts of ui-store install.rs / commands.rs / format.rs).
 import { computed, effect, signal, untracked } from 'nsh'
-import { Player } from 'zeo-native'
+import { Player } from 'zeo-core'
 
 import { nativeSignal } from './native'
 

@@ -3,7 +3,7 @@
 // immediate side effects (player, window, rescan).
 import { computed } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Library } from 'zeo-native'
+import { Library } from 'zeo-core'
 
 import { nativeSignal } from './native'
 

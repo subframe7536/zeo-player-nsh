@@ -5,7 +5,7 @@ import { computed, signal, Text, untracked, View } from 'nsh'
 import { Combobox } from 'nsh/base'
 import type { SelectEntry, SelectItem } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library } from 'zeo-native'
+import { Library } from 'zeo-core'
 
 import { libraryVersion } from '../../store'
 import { RADIUS_MD } from '../../ui/components/Button'

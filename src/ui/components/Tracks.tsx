@@ -4,8 +4,8 @@
 import { computed, signal, Text, untracked, View } from 'nsh'
 import type { Signal, ViewProps } from 'nsh'
 import { t, t as tr } from 'nsh/i18n'
-import { Browse, Library } from 'zeo-native'
-import type { TrackRow as Row } from 'zeo-native'
+import { Browse, Library } from 'zeo-core'
+import type { TrackRow as Row } from 'zeo-core'
 
 import {
   coverFor,

@@ -1,6 +1,6 @@
 // Full-screen player (formerly ui-now-playing): blurred cover backdrop with dark overlay; centered left column
 // (cover, title + "More", artist/album, tags, thin waveform seekbar & audio info, outline controls, volume);
-// centered lyrics on the right (`LyricsScroller`, Rust). Hides lyrics area when none exist and centers the left column.
+// centered lyrics on the right. Hides lyrics area when none exist and centers the left column.
 import {
   Clipboard,
   computed,
@@ -18,7 +18,8 @@ import {
 } from 'nsh'
 import { Menu, Popover } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library, LyricsScroller, Player, Shell, WaveBars } from 'zeo-native'
+import { Library, Player } from 'zeo-core'
+import { Shell } from 'zeo-desktop'
 
 import { ALL_ACTIONS, inFullPlayer, isHold } from '../../keybinds'
 import {
@@ -33,7 +34,6 @@ import {
   currentPath,
   currentTitle,
   cycleLoopMode,
-  effectiveLyricsOffset,
   formatTime,
   fullCoveredTs,
   fullScreen,
@@ -85,6 +85,9 @@ import {
 } from '../../ui/theme'
 import { AddToSubmenu, Item, popupStyle, Separator } from '../base/TrackMenu'
 
+import { LyricsScroller } from './LyricsScroller'
+import { WaveBars } from './WaveBars'
+
 /** Open: fade in and slide up from below, fast-out. */
 const IN_MS = 380
 const IN_EASE = Easing.bezier(0.22, 1.0, 0.36, 1.0)
@@ -111,7 +114,7 @@ function useLyricsShown() {
       return false
     }
     const l = currentLyrics()
-    return l === null || l === undefined ? null : l.lines > 0
+    return l === null || l === undefined ? null : l.lines.length > 0
   }
   const shown = signal(untracked(decide) ?? true)
   effect(() => {
@@ -643,7 +646,7 @@ function LeftColumn(props: { swap: ReturnType<typeof useSwap>; lyricsShown: () =
   )
 }
 
-/** Seek area: waveform (`WaveBars`, Rust) when "Waveform progress" is on, thin track otherwise;
+/** Seek area: waveform when "Waveform progress" is on, thin track otherwise;
  * below are elapsed time, audio info, and total duration. */
 function WaveformSeek() {
   const duration = trackDuration
@@ -676,11 +679,7 @@ function WaveformSeek() {
           onRelease={(f) => seekTo(f * untracked(duration))}
           style={{ width: '100%', height: 26 }}
         >
-          <WaveBars
-            path={currentPath() ?? undefined}
-            fraction={progressFraction()}
-            style={{ width: '100%', height: 26 }}
-          />
+          <WaveBars fraction={progressFraction()} />
         </Scrub>
       </If>
       <View style={{ height: 16, flexDirection: 'row', alignItems: 'center' }}>
@@ -811,10 +810,13 @@ function MoreMenu() {
   )
 }
 
-/** Lyrics column: scrollable area (Rust) when lyrics exist, loading/empty hint otherwise;
+/** Lyrics column: scrollable area when lyrics exist, loading/empty hint otherwise;
  * timed lyrics show an offset rail on the right edge (revealed on hover). */
 function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
-  const has = () => (currentLyrics()?.lines ?? 0) > 0
+  const lyrics = () => {
+    const trackLyrics = currentLyrics()
+    return trackLyrics?.lines.length ? trackLyrics : null
+  }
   const timed = () => currentLyrics()?.timed === true
   return (
     <View
@@ -829,7 +831,7 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
     >
       <View style={{ flex: 1, height: '100%', minWidth: 0 }}>
         <If
-          when={has()}
+          when={lyrics()}
           else={
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 15, lineHeight: 15, color: whiteA(0.4) }}>
@@ -842,21 +844,7 @@ function LyricsColumn(props: { swap: ReturnType<typeof useSwap> }) {
             </View>
           }
         >
-          <Each of={[currentPath() ?? '']}>
-            {(p) => (
-              <LyricsScroller
-                path={p()}
-                offsetMs={effectiveLyricsOffset()}
-                align={config().lyrics_align}
-                timestamps={config().lyrics_timestamps}
-                blur={config().lyrics_blur}
-                reveal={reveal()}
-                jumpToLabel={t('nowPlaying.jumpTo', { time: '{time}' })}
-                noTimestampsLabel={t('nowPlaying.noTimestamps')}
-                style={{ flex: 1, width: '100%' }}
-              />
-            )}
-          </Each>
+          {(loaded) => <Each of={[loaded()]}>{(data) => <LyricsScroller lyrics={data()} />}</Each>}
         </If>
       </View>
       <If when={timed()}>

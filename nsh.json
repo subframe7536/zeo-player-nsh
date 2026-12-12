@@ -18,8 +18,8 @@
     "ignore": ["website", "resources", "scripts"]
   },
   "dependencies": {
-    "zeo-native": {
-      "path": "ext/zeo-native"
-    }
+    "zeo-core": { "path": "ext/zeo-core" },
+    "zeo-matcher": { "path": "ext/zeo-matcher" },
+    "zeo-desktop": { "path": "ext/zeo-desktop" }
   }
 }

@@ -4,7 +4,7 @@ import { computed, List, Text, untracked, View, windowSize } from 'nsh'
 import type { Signal } from 'nsh'
 import { Button, Popover } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library, Player } from 'zeo-native'
+import { Library, Player } from 'zeo-core'
 
 import {
   coverFor,

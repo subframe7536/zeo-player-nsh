@@ -1,6 +1,6 @@
 # AGENTS.md
 
-ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Windows Win32 + Direct2D): the UI is TSX (`App.tsx` + `src/`), the domain layer is Rust (`crates/`), joined by the app's own nshm `ext/zeo-native`. `README.md` is user-facing; this file keeps only the constraints and pitfalls that aren't obvious from the code.
+ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Windows Win32 + Direct2D): the UI is TSX (`App.tsx` + `src/`), the domain layer is Rust (`crates/`), and the app's nshm bindings live in `ext/`. `README.md` is user-facing; this file keeps only the constraints and pitfalls that aren't obvious from the code.
 
 ## Rules
 
@@ -20,20 +20,20 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
   - `src/store/`: all UI state and commands as TS signals (navigation, dialogs, selection, play intent, seek preview, accent, cover signals, settings drafts, update state). Views read/write only through `src/store`.
   - `src/keybinds/` (key actions, defaults, conflicts, capture table) and `src/playlists/` (playlist model, smart-rule fields for the editor) are pure TS with `*.test.ts` unit tests.
   - `src/ui/` (theme tokens + sizes, icons, shadcn-style components), `src/frame/` (sidebar, player bar, queue, title bar), `src/views/<page>/` (pages and dialogs; `now-playing/` is the full player), `src/dev/bench.ts` (memory bench).
-- **`ext/zeo-native`** (`#[native_module("zeo-native")]`): domain services for TSX — `Boot`, `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Meta`, `MetaTable`, `MetaTools`, `Matcher`, `Playlists`, `Tags`, `Updater`, `Shell` (+ `TestKit`, debug only). The **only Rust components** are `LyricsScroller` and `WaveBars` (full player); don't add more — build UI in TSX.
+- **NSH bindings (`ext/`)**: `zeo-core` exposes `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Playlists`, `Meta`, `MetaTable`, `MetaTools`, and `Tags`; `zeo-matcher` exposes `Matcher`; `zeo-desktop` exposes `Boot`, `Updater`, `Shell`, and debug-only `TestKit`. Build UI in TSX, including the full player's `LyricsScroller` and `WaveBars`.
 - **Domain crates (`crates/zeo-*`)**, bottom-up; lower crates never depend on upper ones (use injected callbacks or globals like engine `set_hwnd`, `zeo_types::prefs`):
-  - `zeo-types` → `zeo-db` (SQLite, incl. playlists) → `zeo-metadata` (tags/covers/lyrics/CUE; no audio decoding) → `zeo-library` → `zeo-engine` (playback + all audio decode/encode, waveforms, ffmpeg conversion); `zeo-matcher` (online metadata).
+  - `zeo-types` → `zeo-db` (SQLite, incl. playlists) → `zeo-metadata` (tags/covers/lyrics/CUE) → `zeo-library` (index, track IDs, smart rules). `zeo-codec` handles audio decoding for `zeo-engine` (playback) and `zeo-waveform`; `zeo-convert` runs ffmpeg and copies tags; `zeo-matching` handles online metadata.
   - Infra: `zeo-shell` (Windows platform hooks, memory trimming). The window and its close/hide policy are NSH's (`nsh/desktop`); see `src/store/window.ts`.
 
 ### Conventions
 
-- **JS boundary**: Track lists cross into JS as numeric ids (`ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `rule/`, folder filters) stays in Rust. UI-only pure logic lives in TSX instead of crossing the boundary: formatting (`src/store/format.ts`: durations, bytes, dates, audio property rows), path/name rules (`src/store/paths.ts`: last segment, parent, file stem, rename prefill, drag targets), metadata field rules (`src/views/metadata/rules.ts`: field ids, CUE read-only set, client-side validation; the Rust writer stays authoritative), static tables (EQ presets, cover format labels). Prefer one batched call over per-row calls (`MetaTools.triInfos`, `CandidateJs.fill`). Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
-- **Exports**: every `#[module]` fn / `JsObject` field needs an English doc comment (it becomes `.nsh/types/zeo-native.d.ts`; fields are camelCase in TS).
+- **JS boundary**: Track lists cross into JS as numeric ids (`crates/library/src/ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `crates/library/src/rule/`, folder filters) stays in Rust. UI-only pure logic lives in TSX instead of crossing the boundary: formatting (`src/store/format.ts`: durations, bytes, dates, audio property rows), path/name rules (`src/store/paths.ts`: last segment, parent, file stem, rename prefill, drag targets), metadata field rules (`src/views/metadata/rules.ts`: field ids, CUE read-only set, client-side validation; the Rust writer stays authoritative), static tables (EQ presets, cover format labels). Prefer one batched call over per-row calls (`MetaTools.triInfos`, `CandidateJs.fill`). Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
+- **Exports**: every `#[module]` fn / `JsObject` field needs an English doc comment (it becomes `.nsh/types/<module>.d.ts`; fields are camelCase in TS).
 - **Config**: `Library.config(cx)` mirrors `LibraryConfig` as JSON; every write goes through `Library.set(key, json)` (TS `setConfig`), which applies player/window side effects and persists.
 - **Persistence**: `library.json` and settings live in the `dirs` data dir; playlists live in SQLite (`zeo_db::playlists_*`, imported once from `playlists.json`, renamed `.bak`). Keep formats backward-compatible or migrate them.
 - **Updater**: checks/downloads go through `nsh/updater` (`src/store/update.ts`); `nsh.json` `"updater": { "github": … }`. The update-mirror and proxy settings are applied by Rust `updater.rs` via `nsh_core::runtime::set_updater_transport` (installed in `Boot.startup`), read per request. Dev runs have no update channel (`shellInfo().version` is null).
 - **Release signing**: Updates are full app archives only (no OTA code packages). `latest.json` is signed with `keys/update.secret` (`nsh.json` `updater.publicKey`); `*.secret` are gitignored, and `release.yml` reads it from repo secret `UPDATE_SECRET`. `pnpm release` still bumps `nsh.json` `build` along with `version`.
-- **CI scope**: `scripts/ci-scope.mjs <base>` maps diffs to `crates/*` / `ext/zeo-native` and runs `cargo test -p` on changed crates + `cargo check --all-targets` on reverse-dependents; `UI=1` (TSX files, or anything `zeo-native` depends on) adds `nsh check .` + `nsh test`. `Cargo.toml`/`.lock`/`.github/`/`scripts/` trigger a full run.
+- **CI scope**: `scripts/ci-scope.mjs <base>` maps diffs to Cargo packages in `crates/*` and `ext/*` and runs `cargo test -p` on changed packages + `cargo check --all-targets` on reverse-dependents; `UI=1` (TSX files, a native module or its dependencies) adds `nsh check .` + `nsh test`. `Cargo.toml`/`.lock`/`.github/`/`scripts/` trigger a full run.
 
 ## UI & NSH Patterns
 
@@ -50,7 +50,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **Covers**: Cover URLs come from `src/store/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates and browse grids/heroes keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar, home page and metadata always use `coverForAlways`.
 - **Cache keys**: Cover/lyrics cache keys include sidecar timestamps and `prefer_local_*` flags; change them together.
 - **Fullscreen**: Keep the `fullCovered` occlusion (the shell below gets `visibility: hidden` once the fade-in ends). NSH Windows has no occlusion culling, so without it every lyrics scroll frame redraws the covered page.
-- **Lyrics blur** is per platform (`ext/zeo-native/src/now_playing/blur.rs`): no `shader_effect` on macOS (per-frame CPU rasterization), no `maskImage` on Windows.
+- **Lyrics blur** is per platform (`src/views/now-playing/LyricsScroller.tsx`): macOS uses backdrop blur with gradient masks to avoid per-frame CPU rasterization; Windows blurs and fades visible rows without `maskImage`.
 
 ## Metadata View (`src/views/metadata`, Rust `MetaTable` / `MetaTools` / `Tags`)
 
@@ -64,7 +64,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - Each track of a single-image CUE (a `FILE` with ≥2 `TRACK`s) is a virtual track `<cue path>#<track number>`. Identify them with `cue::split` / `is_virtual`, and use `cue::stamp` / `cue::exists` instead of `fs::metadata` / `is_file` on track paths.
 - `.cue` writes are lossless line-level edits (keep encoding/BOM, EOL, indentation, unknown directives) limited to `cue::field_scope`. Renames, track numbers, embedded covers, and lyrics stay read-only (`cue::READ_ONLY`).
 
-## Format Conversion (`zeo_engine::convert`)
+## Format Conversion (`zeo_convert`)
 
 - All conversion goes through the ffmpeg CLI (no built-in encoders); tags and cover are copied afterwards via `zeo_metadata::write`.
 - Output goes to a hidden `.<stem>.zeo-part.<ext>` and is renamed on success; never leave partial files (the watcher ignores dotfiles).
@@ -76,7 +76,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch.
 - **Window policy**: `App.tsx` declares `<Window closeOnPress={false} onClosePress={requestClose}>`; `src/store/window.ts` owns the rest (ask / hide to tray / quit, hiding, revealing, placement), so no Rust code touches the window. No Rust window patches: `<Window>` props, `WindowRef` events and `windowState()` cover what the app needs.
 - **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/store/window.ts`, capped by `REVEAL_MAX_MS`) to avoid flicker. Quitting and restarting are NSH's own lifecycle (`Application.quit` / `Application.restart`, and the updater's `installAndRestart`), with no app-side exit or process hooks; `App.tsx` binds `Application.on('quit')` to `Shell.flush()`, which flushes debounced config, the playback position and the SQLite writer before the process ends.
-- **File operations**: Moves/renames go through `LibraryStore::move_path` + `zeo_db::playlists_move_path`; deletes through `remove_under` + `zeo_db::playlists_remove_under` (see `ext/zeo-native/src/folders`).
+- **File operations**: Moves/renames go through `LibraryStore::move_path` + `zeo_db::playlists_move_path`; deletes through `remove_under` + `zeo_db::playlists_remove_under` (see `ext/zeo-core/src/folders`).
 
 ## Audio Engine, Tray & Memory
 
@@ -122,7 +122,7 @@ uv run --with pillow python -c "from PIL import Image; Image.open('resources/ico
 node scripts/update-nsh.mjs  # sync the stable version across Cargo.toml, AGENTS.md, Cargo.lock + nsh check
 nsh check .               # cargo check + type check
 nsh test .                # TS unit tests (src/**/*.test.ts) + headless UI tests (tests/*.test.tsx)
-cargo test --workspace    # Rust unit tests (crates/*, ext/zeo-native)
+cargo test --workspace    # Rust unit tests (crates/*, ext/*)
 nsh run .                 # run with rebuild on change (uses .nsh/dev-data; override via ZEO_PLAYER_DATA_DIR)
 nsh package . --target macos
 nsh package . --target windows

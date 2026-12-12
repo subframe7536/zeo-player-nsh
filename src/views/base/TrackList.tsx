@@ -3,7 +3,7 @@ import { computed, List, signal, Text, untracked, View } from 'nsh'
 import type { ListRef, JSX } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library } from 'zeo-native'
+import { Library } from 'zeo-core'
 
 import { currentPath, openSettings, playList } from '../../store'
 import { PillButton } from '../../ui/components/Button'

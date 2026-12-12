@@ -5,8 +5,8 @@
 import { cleanup, computed, Scroll, signal, Text, untracked, View } from 'nsh'
 import { Collapsible, Tab } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Matcher } from 'zeo-native'
-import type { BatchItemJs, CandidateJs } from 'zeo-native'
+import { Matcher } from 'zeo-matcher'
+import type { BatchItemJs, CandidateJs } from 'zeo-matcher'
 
 import { coversOn } from '../../store'
 import { IconButton, RADIUS_MD, TextButton } from '../../ui/components/Button'

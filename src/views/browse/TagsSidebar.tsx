@@ -1,6 +1,6 @@
 // Sidebar tags (genres) list (formerly ui-view-browse's sidebar.rs).
 import { computed, Scroll, Text, View } from 'nsh'
-import { Browse } from 'zeo-native'
+import { Browse } from 'zeo-core'
 
 import { genreSel, libraryVersion, nav, navigate, setGenreSel } from '../../store'
 import { Icon } from '../../ui/icons/Icon'

@@ -22,6 +22,6 @@ dirs.workspace = true
 zeo-types.workspace = true
 zeo-db.workspace = true
 
-# Post-write "still decodable" check borrows `codec::Source` from zeo-engine (dev-dependency cycle allowed).
+# Post-write checks decode the rewritten audio.
 [dev-dependencies]
-zeo-engine.workspace = true
+zeo-codec.workspace = true

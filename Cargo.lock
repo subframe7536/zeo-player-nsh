@@ -4614,6 +4614,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeo-codec"
+version = "0.0.0"
+dependencies = [
+ "ape-decoder",
+ "symphonia",
+ "symphonia-codec-wavpack",
+ "symphonia-opus",
+ "zeo-metadata",
+]
+
+[[package]]
+name = "zeo-convert"
+version = "0.0.0"
+dependencies = [
+ "zeo-codec",
+ "zeo-library",
+ "zeo-metadata",
+]
+
+[[package]]
+name = "zeo-core"
+version = "0.0.0"
+dependencies = [
+ "dirs",
+ "dunce",
+ "nsh-base",
+ "nsh-core",
+ "serde",
+ "serde_json",
+ "zeo-convert",
+ "zeo-db",
+ "zeo-engine",
+ "zeo-library",
+ "zeo-metadata",
+ "zeo-types",
+ "zeo-waveform",
+]
+
+[[package]]
 name = "zeo-db"
 version = "0.0.0"
 dependencies = [
@@ -4624,21 +4663,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeo-desktop"
+version = "0.0.0"
+dependencies = [
+ "dunce",
+ "font-enumeration",
+ "nsh-core",
+ "serde_json",
+ "ureq",
+ "zeo-core",
+ "zeo-db",
+ "zeo-engine",
+ "zeo-library",
+ "zeo-metadata",
+ "zeo-shell",
+ "zeo-types",
+ "zeo-waveform",
+]
+
+[[package]]
 name = "zeo-engine"
 version = "0.0.0"
 dependencies = [
- "ape-decoder",
  "cpal",
- "dirs",
  "playwire",
  "rubato",
  "serde",
- "symphonia",
- "symphonia-codec-wavpack",
- "symphonia-opus",
- "walkdir",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+ "zeo-codec",
  "zeo-db",
  "zeo-library",
  "zeo-metadata",
@@ -4666,6 +4719,19 @@ dependencies = [
 name = "zeo-matcher"
 version = "0.0.0"
 dependencies = [
+ "nsh-core",
+ "serde_json",
+ "zeo-core",
+ "zeo-library",
+ "zeo-matching",
+ "zeo-metadata",
+ "zeo-types",
+]
+
+[[package]]
+name = "zeo-matching"
+version = "0.0.0"
+dependencies = [
  "aes",
  "base64 0.22.1",
  "md-5 0.11.0",
@@ -4687,29 +4753,8 @@ dependencies = [
  "image",
  "lofty",
  "walkdir",
+ "zeo-codec",
  "zeo-db",
- "zeo-engine",
- "zeo-types",
-]
-
-[[package]]
-name = "zeo-native"
-version = "0.0.0"
-dependencies = [
- "dirs",
- "dunce",
- "font-enumeration",
- "nsh-base",
- "nsh-core",
- "serde",
- "serde_json",
- "ureq",
- "zeo-db",
- "zeo-engine",
- "zeo-library",
- "zeo-matcher",
- "zeo-metadata",
- "zeo-shell",
  "zeo-types",
 ]
 
@@ -4730,6 +4775,17 @@ dependencies = [
  "objc2-foundation",
  "serde",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zeo-waveform"
+version = "0.0.0"
+dependencies = [
+ "dirs",
+ "walkdir",
+ "zeo-codec",
+ "zeo-db",
+ "zeo-metadata",
 ]
 
 [[package]]

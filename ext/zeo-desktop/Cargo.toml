@@ -1,0 +1,21 @@
+[package]
+name = "zeo-desktop"
+version = "0.0.0"
+edition = "2024"
+publish = false
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core.workspace = true
+zeo-core.workspace = true
+serde_json.workspace = true
+dunce.workspace = true
+ureq.workspace = true
+zeo-shell.workspace = true
+zeo-types.workspace = true
+zeo-db.workspace = true
+zeo-library.workspace = true
+zeo-engine.workspace = true
+zeo-metadata.workspace = true
+zeo-waveform.workspace = true
+font-enumeration = "0.9"

@@ -1,6 +1,6 @@
 // Metadata page and folder tree (formerly tests/ui/metadata.rs).
 import { expect, test } from 'nsh/test'
-import { TestKit } from 'zeo-native'
+import { TestKit } from 'zeo-desktop'
 
 import { corpusPath, gotoFolders, hasCorpus, rootName, start, texts } from './support'
 

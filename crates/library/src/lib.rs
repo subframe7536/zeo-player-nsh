@@ -3,4 +3,7 @@
 //! local folder scanning and watching). Shared data models live in `zeo_types::config`.
 
 pub mod config;
+pub mod ids;
+pub mod index;
 pub mod provider;
+pub mod rule;

@@ -7,7 +7,8 @@
 // -> tray -> show -> quit).
 import { appInfo, platform, untracked } from 'nsh'
 import { Application } from 'nsh/desktop'
-import { Boot, Library, Meta, Player, Shell } from 'zeo-native'
+import { Boot, Shell } from 'zeo-desktop'
+import { Library, Meta, Player } from 'zeo-core'
 
 import {
   answerClose,

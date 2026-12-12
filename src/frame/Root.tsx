@@ -5,7 +5,7 @@
 // preserving navigation state.
 import { signal, untracked, View } from 'nsh'
 import { currentWindow } from 'nsh/desktop'
-import { Boot } from 'zeo-native'
+import { Boot } from 'zeo-desktop'
 
 import { bench } from '../dev/bench'
 import {

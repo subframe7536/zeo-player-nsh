@@ -4,7 +4,7 @@
 // level so state persists across navigation and library refreshes (like old `in_root`).
 import { signal, untracked } from 'nsh'
 import type { DataTableSort } from 'nsh/base'
-import { MetaTools } from 'zeo-native'
+import { MetaTools } from 'zeo-core'
 
 import { config, setConfig } from './library'
 import { navigate } from './ui'

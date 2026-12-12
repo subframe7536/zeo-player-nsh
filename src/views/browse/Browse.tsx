@@ -4,8 +4,8 @@ import { computed, effect, Image, List, signal, Text, untracked, View } from 'ns
 import type { ListRef } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse, Library } from 'zeo-native'
-import type { GroupJs } from 'zeo-native'
+import { Browse, Library } from 'zeo-core'
+import type { GroupJs } from 'zeo-core'
 
 import {
   albumSel,

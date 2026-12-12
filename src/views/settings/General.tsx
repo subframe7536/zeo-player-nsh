@@ -4,7 +4,7 @@ import { computed, platform, signal, Text, untracked, View } from 'nsh'
 import { Progress } from 'nsh/base'
 import { Application } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
-import { Browse, Folders, Library } from 'zeo-native'
+import { Browse, Folders, Library } from 'zeo-core'
 
 import {
   config,

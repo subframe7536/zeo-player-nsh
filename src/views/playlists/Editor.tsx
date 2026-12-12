@@ -3,7 +3,7 @@ import { computed, Scroll, signal, Text, untracked, View } from 'nsh'
 import type { Signal } from 'nsh'
 import { Select as BaseSelect } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse, Library } from 'zeo-native'
+import { Browse, Library } from 'zeo-core'
 
 import {
   ALL_FIELDS,

@@ -41,7 +41,7 @@ pub(crate) fn temp_files(dir: &Path) -> Vec<PathBuf> {
 
 /// Number of frames decoded in the first 1 second by `Source::open` (written files must stay readable).
 pub(crate) fn decoded_frames(path: &Path) -> usize {
-    let mut source = zeo_engine::codec::Source::open(path)
+    let mut source = zeo_codec::Source::open(path)
         .unwrap_or_else(|e| panic!("failed to decode written {}: {e}", path.display()));
     let mut frames = 0;
     while frames < source.sample_rate as usize {

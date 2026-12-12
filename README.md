@@ -48,7 +48,7 @@ Word-by-word (karaoke) lyrics, Linux builds.
 
 ## Development
 
-Requires the latest stable [Rust](https://rustup.rs) (2024 edition) and [NSH CLI](https://nsh.dev) (stable channel). The UI is written in TSX (`App.tsx` and `src/`), domain logic (playback, library, metadata, etc.) lives in Rust (`crates/`), connected via the app's native module `ext/zeo-native`.
+Requires the latest stable [Rust](https://rustup.rs) (2024 edition) and [NSH CLI](https://nsh.dev) (stable channel). The UI is written in TSX (`App.tsx` and `src/`), and domain logic lives in Rust (`crates/`). The app's native modules in `ext/` expose playback, the library, and metadata (`zeo-core`), online matching (`zeo-matcher`), and desktop integration (`zeo-desktop`).
 
 ```sh
 nsh run                        # Run in dev mode with hot reload

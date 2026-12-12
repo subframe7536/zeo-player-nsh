@@ -1,0 +1,15 @@
+[package]
+name = "zeo-matcher"
+version = "0.0.0"
+edition = "2024"
+publish = false
+keywords = ["nshm"]
+
+[dependencies]
+nsh-core.workspace = true
+serde_json.workspace = true
+zeo-core.workspace = true
+zeo-library.workspace = true
+zeo-matching.workspace = true
+zeo-metadata.workspace = true
+zeo-types.workspace = true

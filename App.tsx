@@ -3,7 +3,7 @@ import './src/boot'
 
 import { mount, platform } from 'nsh'
 import { Application, Window } from 'nsh/desktop'
-import { Shell } from 'zeo-native'
+import { Shell } from 'zeo-desktop'
 
 import { Root } from './src/frame/Root'
 import { requestClose, requestQuit, showWindow } from './src/store/window'

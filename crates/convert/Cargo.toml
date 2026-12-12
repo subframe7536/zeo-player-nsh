@@ -1,0 +1,12 @@
+[package]
+name = "zeo-convert"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zeo-library.workspace = true
+zeo-metadata.workspace = true
+
+[dev-dependencies]
+zeo-codec.workspace = true

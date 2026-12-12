@@ -1,7 +1,8 @@
 // End-to-end UI language switching test: switch to English in Settings -> Appearance,
 // verify sidebar and settings page update live to English, then switch back to Simplified Chinese.
 import { expect, test } from 'nsh/test'
-import { Library, TestKit } from 'zeo-native'
+import { Library } from 'zeo-core'
+import { TestKit } from 'zeo-desktop'
 
 import { start, withPlayLock } from './support'
 

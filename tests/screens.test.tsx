@@ -5,7 +5,7 @@
 import { open, test } from 'nsh/test'
 import type { App } from 'nsh/test'
 
-// Real-platform runs lack the app's native module (`zeo-native`) in the test process:
+// Real-platform runs lack the app's native modules in the test process:
 // cannot use support.ts, so pass data dir to the app's own `Boot.init` via `host.params`.
 async function start(size: { width: number; height: number }): Promise<App> {
   const app = await open('../App.tsx', {

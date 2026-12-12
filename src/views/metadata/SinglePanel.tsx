@@ -6,8 +6,8 @@
 import { cleanup, Clipboard, computed, Scroll, signal, Text, untracked, View } from 'nsh'
 import type { Signal } from 'nsh'
 import { t } from 'nsh/i18n'
-import { MetaTable, MetaTools, Tags } from 'zeo-native'
-import type { FullRow } from 'zeo-native'
+import { MetaTable, MetaTools, Tags } from 'zeo-core'
+import type { FullRow } from 'zeo-core'
 
 import { coverForAlways, formatDateTime, moveSelected, techRows } from '../../store'
 import {

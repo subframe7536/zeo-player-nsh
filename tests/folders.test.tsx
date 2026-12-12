@@ -4,7 +4,7 @@
 // via `TestKit.readDataFile`, the "Favorites" playlist via `TestKit.favorites()`, leftover
 // directories removed via `TestKit.removeDir`, and directory existence checked via `Boot.dirExists`.
 import { expect, test } from 'nsh/test'
-import { Boot, TestKit } from 'zeo-native'
+import { Boot, TestKit } from 'zeo-desktop'
 
 import {
   corpusPath,

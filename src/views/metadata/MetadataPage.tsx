@@ -4,7 +4,7 @@
 // tag history. Table values come directly from the library index (no disk scan on open).
 import { computed, effect, signal, Text, untracked, View } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Library, MetaTable } from 'zeo-native'
+import { Library, MetaTable } from 'zeo-core'
 
 import {
   clearMetaSelection,

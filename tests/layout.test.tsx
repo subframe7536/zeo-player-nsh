@@ -11,7 +11,7 @@
 // `app.layout(selector)` (test id / label / text).
 import { expect, test } from 'nsh/test'
 import type { App } from 'nsh/test'
-import { Boot } from 'zeo-native'
+import { Boot } from 'zeo-desktop'
 
 import { CORPUS, gotoFolders, hasCorpus, rootName, start, texts } from './support'
 

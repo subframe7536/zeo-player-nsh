@@ -4,8 +4,8 @@ import { cleanup, computed, effect, Scroll, signal, Text, token, untracked, View
 import type { Signal } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse, Library } from 'zeo-native'
-import type { HomeStats } from 'zeo-native'
+import { Browse, Library } from 'zeo-core'
+import type { HomeStats } from 'zeo-core'
 
 import { coverForAlways, libraryVersion, openArtist, playList, queueAdd } from '../../store'
 import { IconButton } from '../../ui/components/Button'

@@ -2,10 +2,22 @@
   "version": 2,
   "packages": [
     {
-      "name": "zeo-native",
+      "name": "zeo-core",
       "version": "0.0.0",
-      "path": "ext/zeo-native",
-      "module": "zeo-native"
+      "path": "ext/zeo-core",
+      "module": "zeo-core"
+    },
+    {
+      "name": "zeo-desktop",
+      "version": "0.0.0",
+      "path": "ext/zeo-desktop",
+      "module": "zeo-desktop"
+    },
+    {
+      "name": "zeo-matcher",
+      "version": "0.0.0",
+      "path": "ext/zeo-matcher",
+      "module": "zeo-matcher"
     }
   ]
 }

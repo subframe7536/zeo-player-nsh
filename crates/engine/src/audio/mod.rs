@@ -1,4 +1,4 @@
-//! Playback engine: `crate::codec` decode (symphonia / APE) -> (rubato resample) -> cpal output.
+//! Playback engine: `zeo_codec` decode (symphonia / APE) -> (rubato resample) -> cpal output.
 //! The engine thread owns the decoder and command loop; the cpal callback reads from
 //! a shared lock-free ring buffer; UI reads state via snapshots + polling (`PlayerState`).
 
@@ -13,7 +13,6 @@ mod stream;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use crate::codec::Source;
 pub(crate) use crate::media::MediaSession;
 pub(crate) use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 pub(crate) use rubato::Resampler;
@@ -21,6 +20,7 @@ pub(crate) use std::path::PathBuf;
 pub(crate) use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 pub(crate) use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) use std::time::{Duration, Instant};
+pub(crate) use zeo_codec::Source;
 pub(crate) use zeo_metadata::MetaCache;
 
 // Playback settings persisted in library.json live in zeo-types; re-exported here

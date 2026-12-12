@@ -6,7 +6,7 @@
 // checking visible UI values (input values, checked states).
 import { expect, test } from 'nsh/test'
 import type { App } from 'nsh/test'
-import { TestKit } from 'zeo-native'
+import { TestKit } from 'zeo-desktop'
 
 import { doublePress, gotoFolders, has, hasCorpus, start, texts, withPlayLock } from './support'
 

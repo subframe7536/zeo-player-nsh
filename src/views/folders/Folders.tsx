@@ -4,8 +4,9 @@
 import { computed, effect, List, signal, Text, untracked, View } from 'nsh'
 import { ContextMenu } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse, Folders, Library, Shell } from 'zeo-native'
-import type { TreeRowJs } from 'zeo-native'
+import { Browse, Folders, Library } from 'zeo-core'
+import { Shell } from 'zeo-desktop'
+import type { TreeRowJs } from 'zeo-core'
 
 import { defaultCondition, isComplete } from '../../playlists'
 import type { Condition } from '../../playlists'

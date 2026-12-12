@@ -9,7 +9,7 @@
 // `TestKit.readDataFile`.
 import { expect, test } from 'nsh/test'
 import type { App } from 'nsh/test'
-import { TestKit } from 'zeo-native'
+import { TestKit } from 'zeo-desktop'
 
 import { has, hasCorpus, selected, start, withPlayLock } from './support'
 

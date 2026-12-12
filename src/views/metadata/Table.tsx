@@ -6,7 +6,7 @@ import { computed, Scroll, signal, Text, untracked, View } from 'nsh'
 import { DataTable, Popover } from 'nsh/base'
 import type { DataTableAlign, DataTableColumn, DataTablePress } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { MetaTable } from 'zeo-native'
+import { MetaTable } from 'zeo-core'
 
 import { libraryVersion, metaAnchor, metaColWidths, metaSelected, metaSort } from '../../store'
 import { RADIUS_MD, TextButton } from '../../ui/components/Button'

@@ -1,0 +1,22 @@
+[package]
+name = "zeo-codec"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+symphonia = { version = "0.6", features = [
+  "mp3",
+  "flac",
+  "wav",
+  "aac",
+  "alac",
+  "isomp4",
+  "ogg",
+  "vorbis",
+  "aiff",
+] }
+symphonia-opus = "0.1"
+symphonia-codec-wavpack = "0.1"
+ape-decoder = "0.3"
+zeo-metadata.workspace = true

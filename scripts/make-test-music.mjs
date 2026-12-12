@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates the audio test corpus (needs ffmpeg; cross-platform, no sh):
-// .nsh/tmp/zeo-player-test-music   — library corpus for ext/zeo-native/src/e2e.rs and tests/*.test.tsx
+// .nsh/tmp/zeo-player-test-music   — library corpus for ext/zeo-core/src/e2e.rs and tests/*.test.tsx
 //   (6 audio files + lrc + png; the file count is asserted, so put new format samples in the formats dir)
 // .nsh/tmp/zeo-player-test-formats — one 2s sample per format, for decode / seek / tag / waveform tests
 // Usage: node scripts/make-test-music.mjs [corpus dir]

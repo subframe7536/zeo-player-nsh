@@ -4,7 +4,7 @@
 import { appInfo, computed, effect, openUrl, Scroll, signal, Text, untracked, View } from 'nsh'
 import { Progress } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Updater } from 'zeo-native'
+import { Updater } from 'zeo-desktop'
 
 import {
   checkUpdate,

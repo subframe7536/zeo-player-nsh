@@ -16,6 +16,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'nsh.json'
+      - 'nsh.lock'
       - '.github/**'
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'nsh.json'
+      - 'nsh.lock'
       - '.github/**'
 
 jobs:
@@ -37,8 +39,8 @@ jobs:
   # maps changed files to crates, then computes the reverse-dependency closure via
   # `cargo metadata` — changed crates run `cargo test`, while dependents only run
   # `cargo check` (API breakage is caught at check time with no codegen).
-  # When TSX UI (`App.tsx` / `src` / `tests`) or its imported `zeo-native`
-  # changes, also run `nsh check .` (type check) and `nsh test` (headless UI tests).
+  # When TSX UI (`App.tsx` / `src` / `tests`) or its native modules change,
+  # also run `nsh check .` (type check) and `nsh test` (headless UI tests).
   scope:
     runs-on: ubuntu-latest
     outputs:

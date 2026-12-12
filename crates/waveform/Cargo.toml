@@ -1,0 +1,14 @@
+[package]
+name = "zeo-waveform"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zeo-codec.workspace = true
+zeo-db.workspace = true
+zeo-metadata.workspace = true
+
+[dev-dependencies]
+dirs.workspace = true
+walkdir = "2"

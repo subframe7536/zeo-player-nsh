@@ -4,8 +4,8 @@
 // Shared by sidebar tree, folders page, drag overlay, and dialogs.
 import { computed, signal, untracked } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Folders } from 'zeo-native'
-import type { DropNote } from 'zeo-native'
+import { Folders } from 'zeo-core'
+import type { DropNote } from 'zeo-core'
 
 import type { TrackSort } from '../ui/components/Tracks'
 

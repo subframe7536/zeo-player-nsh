@@ -3,7 +3,7 @@
 import { computed, effect, signal, Text, untracked, View } from 'nsh'
 import { Combobox } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library, MetaTools } from 'zeo-native'
+import { Library, MetaTools } from 'zeo-core'
 
 import { config, setConfig } from '../../store'
 import { RADIUS_MD, TextButton } from '../../ui/components/Button'

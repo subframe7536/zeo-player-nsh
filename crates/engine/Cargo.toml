@@ -5,22 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-# Decoding (`codec`: symphonia + APE), format conversion (`convert`: ffmpeg CLI),
-# output, resampling, and system media session.
-symphonia = { version = "0.6", features = [
-  "mp3",
-  "flac",
-  "wav",
-  "aac",
-  "alac",
-  "isomp4",
-  "ogg",
-  "vorbis",
-  "aiff",
-] }
-symphonia-opus = "0.1"
-symphonia-codec-wavpack = "0.1"
-ape-decoder = "0.3"
+zeo-codec.workspace = true
 cpal = { version = "0.18", features = ["realtime"] }
 rubato = "5"
 playwire = "2.2"
@@ -42,8 +27,3 @@ windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_System_WinRT",
 ] }
-
-[dev-dependencies]
-# Real-library waveform test (`#[ignore]`) walks ~/Music.
-walkdir = "2"
-dirs.workspace = true

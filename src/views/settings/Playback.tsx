@@ -2,7 +2,7 @@
 // pause on device change, ReplayGain, and equalizer.
 import { signal, Text, untracked, View } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Player } from 'zeo-native'
+import { Player } from 'zeo-core'
 
 import { config, setConfig } from '../../store'
 import type { EqConfig } from '../../store'

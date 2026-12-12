@@ -3,7 +3,7 @@
 // and root component `keys()`).
 import { cleanup, computed, effect, keymap, untracked } from 'nsh'
 import { GlobalShortcut, windowState } from 'nsh/desktop'
-import { Player } from 'zeo-native'
+import { Player } from 'zeo-core'
 
 import {
   ALL_ACTIONS,

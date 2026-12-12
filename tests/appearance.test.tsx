@@ -1,7 +1,7 @@
 // Appearance and theme color (formerly tests/ui/appearance.rs).
 import { expect, test } from 'nsh/test'
 import type { App } from 'nsh/test'
-import { TestKit } from 'zeo-native'
+import { TestKit } from 'zeo-desktop'
 
 import {
   corpusPath,

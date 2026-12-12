@@ -16,7 +16,7 @@ import {
   windowSize,
 } from 'nsh'
 import { t } from 'nsh/i18n'
-import { Folders, Library } from 'zeo-native'
+import { Folders, Library } from 'zeo-core'
 
 import logo from '../../../resources/icon.svg'
 import {

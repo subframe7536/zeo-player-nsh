@@ -4,7 +4,7 @@ import { computed, signal, Text, untracked, View, windowSize } from 'nsh'
 import { Command, Dialog } from 'nsh/base'
 import type { CommandEntry, CommandItem } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse } from 'zeo-native'
+import { Browse } from 'zeo-core'
 
 import type { KeyAction } from '../../keybinds'
 import {

@@ -5,7 +5,7 @@
 import { computed, signal, Text, untracked, View } from 'nsh'
 import type { Signal } from 'nsh'
 import { t } from 'nsh/i18n'
-import { MetaTools } from 'zeo-native'
+import { MetaTools } from 'zeo-core'
 
 import { TextButton } from '../../ui/components/Button'
 import { DialogContent, DialogFooter, DialogHeader, Modal, Select } from '../../ui/components/Form'

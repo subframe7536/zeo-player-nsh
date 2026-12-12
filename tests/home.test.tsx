@@ -1,6 +1,6 @@
 // Home page and track rows (formerly tests/ui/home.rs).
 import { expect, test } from 'nsh/test'
-import { TestKit } from 'zeo-native'
+import { TestKit } from 'zeo-desktop'
 
 import {
   doublePress,

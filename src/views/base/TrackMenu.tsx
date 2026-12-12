@@ -4,7 +4,8 @@ import { Text, untracked, View } from 'nsh'
 import type { JSX } from 'nsh'
 import { ContextMenu, MenuItem, MenuSeparator, Submenu } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Folders, Library, Shell, Tags } from 'zeo-native'
+import { Folders, Library, Tags } from 'zeo-core'
+import { Shell } from 'zeo-desktop'
 
 import {
   addToPlaylist,

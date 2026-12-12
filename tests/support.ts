@@ -9,7 +9,7 @@
 //   exists, it is set as a root folder; otherwise only track-independent tests run (`hasCorpus()`).
 import { open } from 'nsh/test'
 import type { App } from 'nsh/test'
-import { Boot, TestKit } from 'zeo-native'
+import { Boot, TestKit } from 'zeo-desktop'
 
 /** Test corpus path (relative to repo root). */
 export const CORPUS = '.nsh/tmp/zeo-player-test-music'

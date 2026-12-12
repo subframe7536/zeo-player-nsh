@@ -2,7 +2,7 @@
 // cover worker pool and completion events update the signal (formerly ui-store covers.rs).
 import { signal } from 'nsh'
 import type { Signal } from 'nsh'
-import { Covers } from 'zeo-native'
+import { Covers } from 'zeo-core'
 
 import { coversOn } from './library'
 

@@ -3,7 +3,7 @@
 import { setColorScheme, signal, Text, untracked, View } from 'nsh'
 import { ColorArea, ColorField, ColorPicker, ColorSlider, Combobox, Popover } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Shell } from 'zeo-native'
+import { Shell } from 'zeo-desktop'
 
 import { accent, config, setConfig } from '../../store'
 import type { Language } from '../../store'

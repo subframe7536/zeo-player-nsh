@@ -2,7 +2,7 @@
 import { computed, Scroll, signal, Text, untracked, View } from 'nsh'
 import { ContextMenu, Menu } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Browse } from 'zeo-native'
+import { Browse } from 'zeo-core'
 
 import {
   confirmDelete,
@@ -13,6 +13,7 @@ import {
   navigate,
   newPlaylist,
   playList,
+  playlistTrackIds,
   playlists,
   setSearchOpen,
 } from '../../store'
@@ -133,8 +134,8 @@ export function PlaylistPage(props: { id: number }) {
   const list = computed(() => playlists().find((p) => p.id === id) ?? null)
   const base = computed(() => {
     libraryVersion()
-    list()
-    return Browse.playlistIds(id)
+    const playlist = list()
+    return playlist ? playlistTrackIds(playlist) : []
   })
   // Column sort: changes display/playback order only, without mutating playlist order.
   const sort = signal<TrackSort | null>(null)

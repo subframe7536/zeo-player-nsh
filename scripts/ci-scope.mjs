@@ -5,11 +5,10 @@
 //
 // Prints three lines (can be written straight to $GITHUB_OUTPUT):
 //   TEST_PKGS="zeo-metadata zeo-db"      — changed crates, run `cargo test -p`
-//   CHECK_PKGS="zeo-engine zeo-native …" — crates transitively depending on them, run `cargo check`
+//   CHECK_PKGS="zeo-engine zeo-core …" — crates transitively depending on them, run `cargo check`
 //                                          to catch API breakage (no codegen, cheap)
 //   UI=1                                 — run `nsh check .` + `nsh test`: the TSX UI
-//                                          (App.tsx / src / tests) or the `zeo-native`
-//                                          it imports (or its deps) changed
+//                                          (App.tsx / src / tests) or an nshm it imports changed
 // TEST / CHECK = "FULL" means a full run (manifest / CI changes, missing base, etc.).
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -36,23 +35,21 @@ try {
   process.exit(0)
 }
 
-const changed = run('git', ['diff', '--name-only', base, head]).split('\n').filter(Boolean)
+const changed = run('git', ['diff', '--name-only', '--no-renames', base, head]).split('\n').filter(Boolean)
 if (changed.length === 0) {
   out('', '', '')
   process.exit(0)
 }
 
-const pkgs = new Set()
+const changedDirs = new Set()
 let full = false
 let ui = ''
 for (const f of changed) {
-  const crate = /^crates\/([^/]+)\/(?:src\/|Cargo\.toml$)/.exec(f)
+  const crate = /^((?:crates|ext)\/[^/]+)\/(?:src\/|tests\/|build\.rs$|Cargo\.toml$)/.exec(f)
   if (crate) {
-    pkgs.add(`zeo-${crate[1]}`)
-  } else if (f.startsWith('ext/zeo-native/')) {
-    pkgs.add('zeo-native')
+    changedDirs.add(crate[1])
   } else if (
-    /^(App\.tsx|nsh\.json|theme\.json|tsconfig\.json)$/.test(f) ||
+    /^(App\.tsx|nsh\.(json|lock)|theme\.json|tsconfig\.json)$/.test(f) ||
     /^(src|tests|resources)\//.test(f)
   ) {
     ui = '1'
@@ -69,7 +66,7 @@ if (full) {
   out('FULL', 'FULL', '1')
   process.exit(0)
 }
-if (pkgs.size === 0) {
+if (changedDirs.size === 0) {
   out('', '', ui)
   process.exit(0)
 }
@@ -77,6 +74,17 @@ if (pkgs.size === 0) {
 // Reverse-dependency closure: changing A means checking every transitive dependent of A
 // (that's where API breakage shows). `cargo metadata` gives the workspace dependency edges.
 const meta = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--no-deps']))
+const packageDirs = new Map(
+  meta.packages.map((p) => [
+    path.relative(process.cwd(), path.dirname(p.manifest_path)).split(path.sep).join('/'),
+    p.name,
+  ]),
+)
+if ([...changedDirs].some((dir) => !packageDirs.has(dir))) {
+  out('FULL', 'FULL', '1')
+  process.exit(0)
+}
+const pkgs = new Set([...changedDirs].map((dir) => packageDirs.get(dir)))
 const names = new Set(meta.packages.map((p) => p.name))
 const dependents = new Map() // dep -> Set<packages depending on it>
 for (const p of meta.packages) {
@@ -97,8 +105,8 @@ while (queue.length > 0) {
   }
 }
 
-// The UI imports `zeo-native`: when it (or its deps) changed, run the UI tests too.
-if (all.has('zeo-native')) {
+// Run the UI tests when an imported nshm or one of its dependencies changes.
+if ([...packageDirs].some(([dir, name]) => dir.startsWith('ext/') && all.has(name))) {
   ui = '1'
 }
 const sorted = (s) => [...s].sort((a, b) => a.localeCompare(b)).join(' ')

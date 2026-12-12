@@ -5,8 +5,8 @@ import { cleanup, Scroll, signal, Text, untracked, View } from 'nsh'
 import type { Signal } from 'nsh'
 import { Select as BaseSelect } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { MetaTools } from 'zeo-native'
-import type { TriInfo } from 'zeo-native'
+import { MetaTools } from 'zeo-core'
+import type { TriInfo } from 'zeo-core'
 
 import {
   ButtonShell,
