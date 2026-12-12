@@ -1,6 +1,6 @@
 /* ==========================================================================
    Zeo Player interactive UI demo styles
-   Synced with theme.json light/dark color scales and size constants
+   Synced with the light/dark theme in nsh.json and app layout constants
    ========================================================================== */
 
 .showcase-toolbar {
@@ -52,7 +52,7 @@
   color: var(--text-dim);
 }
 
-/* App window theme variables (matching theme.json) */
+/* App window theme variables (matching the theme in nsh.json) */
 .zeo-app {
   --z-bg: #ffffff;
   --z-fg: #18181b;

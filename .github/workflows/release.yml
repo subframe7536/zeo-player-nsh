@@ -1,7 +1,7 @@
 name: Release
 
 # On `v*` tag push (or manual Actions -> Release -> Run workflow): builds macOS
-# and Windows packages, runs `nsh update-manifest` to generate `latest.json`,
+# and Windows packages, generates a signed `latest.json` and delta patches,
 # creates the GitHub Release, and uploads all assets. Settings -> About checks
 # `releases/latest/download/latest.json` (`nsh.json` `updater.github`).
 # On manual runs the tag defaults to `nsh.json` `version`; if that tag already
@@ -140,20 +140,74 @@ jobs:
           merge-multiple: true
           skip-decompress: true
       - run: ls -l dist
+      - name: Fetch base archives for delta patches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .version nsh.json)"
+          base_dir="$RUNNER_TEMP/previous-updates"
+          mkdir -p "$base_dir"
+          if ! releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20"); then
+            echo "::warning::Could not list previous releases; generating full updates only."
+            exit 0
+          fi
+          for archive in dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip; do
+            name="${archive##*/}"
+            suffix="${name#ZeoPlayer-$version-}"
+            candidates=$(jq -r --arg version "$version" --arg suffix "$suffix" '
+              def version_key: split(".") | map(tonumber);
+              ($version | split("-")[0] | version_key) as $current
+              | map(select(.draft == false and .prerelease == false)
+                  | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+                  | . as $release
+                  | (.tag_name | ltrimstr("v")) as $previous
+                  | select(($previous | version_key) < $current)
+                  | ("ZeoPlayer-" + $previous + "-" + $suffix) as $asset
+                  | select(any(.assets[]; .name == $asset and .state == "uploaded"))
+                  | {tag: $release.tag_name, asset: $asset, version: ($previous | version_key)})
+              | sort_by(.version) | reverse | .[] | [.tag, .asset] | @tsv
+            ' <<< "$releases")
+            count=0
+            while IFS=$'\t' read -r tag asset; do
+              [ -n "$asset" ] || continue
+              if gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+                --pattern "$asset" --dir "$base_dir" --clobber && [ -s "$base_dir/$asset" ]; then
+                echo "Using $asset as a delta base"
+                count=$((count + 1))
+                if [ "$count" -eq 2 ]; then break; fi
+              else
+                rm -f -- "$base_dir/$asset"
+                echo "::warning::Could not download delta base $asset."
+              fi
+            done <<< "$candidates"
+          done
       - name: Update manifest (latest.json)
         env:
           UPDATE_SECRET: ${{ secrets.UPDATE_SECRET }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          # Only feed `<version>-<platform>` update archives; user-facing full
-          # bundles (`ZeoPlayer-macOS` / `Windows.zip` without version) must not
-          # enter the manifest. Asset URLs resolve next to the manifest by default
-          # (i.e. `releases/latest/download/`). The manifest is signed with the
-          # update key (`nsh.json` `updater.publicKey`).
-          printf '%s' "$UPDATE_SECRET" > "$RUNNER_TEMP/update.secret"
-          nsh update-manifest dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip \
-            --key "$RUNNER_TEMP/update.secret" --entry . --out dist \
-            --base-url "https://github.com/${{ github.repository }}/releases/download/${{ steps.tag.outputs.tag }}"
-          rm -f "$RUNNER_TEMP/update.secret"
+          # Sign both archive and patch entries with the configured update key.
+          umask 077
+          staging=$(mktemp -d "$RUNNER_TEMP/update-manifest.XXXXXX")
+          trap 'rm -rf -- "$staging"' EXIT
+          printf '%s' "$UPDATE_SECRET" > "$staging/update.secret"
+          mkdir "$staging/out"
+          args=(dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip
+            --key "$staging/update.secret" --entry .
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG")
+          previous=()
+          shopt -s nullglob
+          for archive in "$RUNNER_TEMP"/previous-updates/ZeoPlayer-*; do
+            previous+=(--previous "$archive")
+          done
+          if [ "${#previous[@]}" -eq 0 ]; then
+            nsh update-manifest "${args[@]}" --out dist
+          elif nsh update-manifest "${args[@]}" "${previous[@]}" --out "$staging/out"; then
+            mv -- "$staging/out/"* dist/
+          else
+            echo "::warning::Delta manifest generation failed; publishing full updates only."
+            nsh update-manifest "${args[@]}" --out dist
+          fi
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

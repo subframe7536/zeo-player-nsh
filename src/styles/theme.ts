@@ -1,4 +1,4 @@
-// Colors and layout metrics: all sourced from theme (`theme.json`); full-screen player
+// Colors and layout metrics: all sourced from the theme in `nsh.json`; full-screen player
 // is always dark. Accent (`primary`) can be overridden by theme-color settings (preset
 // or dominant hue of the current cover); in "follow cover" mode, background, sidebar,
 // and player bar are subtly tinted toward the cover hue. Overrides and tints are
@@ -9,7 +9,7 @@ import { windowSize, token, setTheme } from 'nsh'
 import type { Theme } from 'nsh'
 import { titleBar } from 'nsh/desktop'
 
-import base from '../../theme.json'
+import manifest from '../../nsh.json'
 
 import { withAlpha, css, hsla, adaptiveRgb, toHsla, rgb, parseColor } from './color'
 import type { Adaptive } from './color'
@@ -173,6 +173,8 @@ export function customAccent(value: number): Adaptive {
 }
 
 type Vars = Record<string, string | number>
+
+const base = manifest.theme
 
 const LIGHT = base.cssVars.light as Vars
 

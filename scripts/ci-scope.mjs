@@ -51,7 +51,7 @@ for (const f of changed) {
   if (crate) {
     changedDirs.add(crate[1])
   } else if (
-    /^(index\.tsx|nsh\.(json|lock)|theme\.json|tsconfig\.json)$/.test(f) ||
+    /^(index\.tsx|nsh\.(json|lock)|tsconfig\.json)$/.test(f) ||
     /^(src|tests|resources)\//.test(f)
   ) {
     ui = '1'

@@ -1,8 +1,8 @@
 // App updates (formerly ui-store update.rs): check / download / install via NSH
 // `nsh/updater`; requests go through Rust `set_updater_transport` using the
 // configured update mirror and proxy. Update channel is only active in packaged
-// builds (`shellInfo().version` is null in dev). Only full app updates: the
-// downloaded archive replaces the installed app on restart.
+// builds (`shellInfo().version` is null in dev). NSH tries a matching delta patch before falling
+// back to the full archive; either route replaces the installed app on restart.
 
 import { signal, untracked } from 'nsh'
 import { shellInfo, checkForUpdate, downloadUpdate, installAndRestart } from 'nsh/updater'

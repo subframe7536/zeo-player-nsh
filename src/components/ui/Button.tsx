@@ -1,6 +1,6 @@
 // Buttons: nsh/base `Button` (press, disabled, selected, accessibility role) styled
 // with shadcn/ui Button variants and sizes (matching height, padding, gap, radius,
-// font size). Colors come from theme (`theme.json`), switching with light/dark mode.
+// font size). Colors come from the theme in `nsh.json`, switching with light/dark mode.
 //
 // Shadow presets, focus rings, and color transitions have no style keys, so
 // equivalent Tailwind classes (`shadow-xs`, `focus-visible:ring-3`,
