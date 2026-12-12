@@ -1,5 +1,5 @@
 //! Platform shell: process memory and Windows platform hooks. The window itself
-//! is NSH's (`nsh/desktop`): `App.tsx` declares it, and `src/store/window.ts`
+//! is NSH's (`nsh/desktop`): `src/App.tsx` declares it, and `src/features/window/index.ts`
 //! owns the close / hide-to-tray policy, so nothing here patches a window's
 //! behavior.
 

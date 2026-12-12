@@ -1,8 +1,8 @@
 //! TSX bindings for the platform shell (`zeo_shell`): Windows platform hooks
 //! (media keys, system media session window), memory trimming, file-manager
 //! reveal through NSH's `reveal_path`, and system fonts. The window and its
-//! lifecycle are NSH's (`nsh/desktop`): `App.tsx` declares `<Window>` and
-//! `src/store/window.ts` owns the close / hide-to-tray policy, so this module
+//! lifecycle are NSH's (`nsh/desktop`): `src/App.tsx` declares `<Window>` and
+//! `src/features/window/index.ts` owns the close / hide-to-tray policy, so this module
 //! only exposes what the app itself does to the process.
 
 use std::time::Duration;
@@ -13,7 +13,7 @@ use zeo_library::config::library_store;
 /// Flushes what the app keeps in memory or debounces before the process ends:
 /// config writes, the current playback position, and the DB writer's queue
 /// (waited for 2 s at most). Bound to NSH's quit hook (`Application.on('quit')`
-/// in `App.tsx`), which runs for every quit, close and restart.
+/// in `src/App.tsx`), which runs for every quit, close and restart.
 fn flush_state() {
     library_store().flush_pending();
     zeo_engine::Player::global().remember_now();
@@ -43,7 +43,7 @@ impl Shell {
 
     /// Flushes what the app holds in memory before the process ends: debounced
     /// config writes, the latest playback position, and the DB writer's queue
-    /// (2 s at most). Bound to NSH's quit hook in `App.tsx`, which runs however
+    /// (2 s at most). Bound to NSH's quit hook in `src/App.tsx`, which runs however
     /// the app quits, closes or restarts.
     pub fn flush() {
         flush_state();

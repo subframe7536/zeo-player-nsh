@@ -1,5 +1,5 @@
 //! Startup arguments: data directory override, library config seeding for
-//! tests, and muting. `App.tsx` calls [`Boot::init`] with `host.params` before
+//! tests, and muting. `src/App.tsx` calls [`Boot::init`] with `host.params` before
 //! mounting—in normal runs `host.params` is empty and this is a no-op; `nsh
 //! test` uses `open(entry, { host: { params } })` to give each test process an
 //! isolated data directory (library store and player are process-level

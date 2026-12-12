@@ -2,7 +2,7 @@
 //! (folders only), tracks and stats for the selected folder, condition
 //! filtering, and file operations (create / rename / delete folders, rename
 //! files, drag-and-drop moves, external drop to add to library). UI state
-//! (selection, expand, drag, dialogs) lives in TS (`src/store/folders.ts`).
+//! (selection, expand, drag, dialogs) lives in TS (`src/features/folders/model.ts`).
 
 #[cfg(test)]
 mod tests;

@@ -48,7 +48,7 @@
 
 ## 开发
 
-需要最新稳定版 [Rust](https://rustup.rs)（2024 edition）和 [NSH CLI](https://nsh.dev)（stable 频道）。界面使用 TSX（`App.tsx` 与 `src/`），领域逻辑使用 Rust（`crates/`）。`ext/` 下的原生模块分别提供播放、曲库与元数据（`zeo-core`）、在线匹配（`zeo-matcher`）和桌面集成（`zeo-desktop`）。
+需要最新稳定版 [Rust](https://rustup.rs)（2024 edition）和 [NSH CLI](https://nsh.dev)（stable 频道）。界面使用 TSX（`index.tsx` 与 `src/`），领域逻辑使用 Rust（`crates/`）。`ext/` 下的原生模块分别提供播放、曲库与元数据（`zeo-core`）、在线匹配（`zeo-matcher`）和桌面集成（`zeo-desktop`）。
 
 ```sh
 nsh run                        # 开发运行

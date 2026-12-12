@@ -1,6 +1,6 @@
 # AGENTS.md
 
-ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Windows Win32 + Direct2D): the UI is TSX (`App.tsx` + `src/`), the domain layer is Rust (`crates/`), and the app's nshm bindings live in `ext/`. `README.md` is user-facing; this file keeps only the constraints and pitfalls that aren't obvious from the code.
+ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Windows Win32 + Direct2D): the UI is TSX (`index.tsx` + `src/`), the domain layer is Rust (`crates/`), and the app's nshm bindings live in `ext/`. `README.md` is user-facing; this file keeps only the constraints and pitfalls that aren't obvious from the code.
 
 ## Rules
 
@@ -16,47 +16,48 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 
 ### Layers
 
-- **TSX UI (`App.tsx`, `src/`)**: `App.tsx` declares the window and mounts `src/frame/Root.tsx`.
-  - `src/store/`: all UI state and commands as TS signals (navigation, dialogs, selection, play intent, seek preview, accent, cover signals, settings drafts, update state). Views read/write only through `src/store`.
-  - `src/keybinds/` (key actions, defaults, conflicts, capture table) and `src/playlists/` (playlist model, smart-rule fields for the editor) are pure TS with `*.test.ts` unit tests.
-  - `src/ui/` (theme tokens + sizes, icons, shadcn-style components), `src/frame/` (sidebar, player bar, queue, title bar), `src/views/<page>/` (pages and dialogs; `now-playing/` is the full player), `src/dev/bench.ts` (memory bench).
+- **TSX UI (`index.tsx`, `src/`)**: `index.tsx` mounts `src/App.tsx`, which owns application and window startup.
+  - `src/pages/` holds route screens; `src/layouts/` combines the window chrome and page content. Cross-page features (e.g. player, folders, shortcuts, settings) live in `src/features/`.
+  - Reusable components live in `src/components/`, organized by purpose. Theme and visual tokens are in `src/styles/`. Pure helpers and algorithms live in `src/lib/`.
+  - `src/stores/` holds app-wide playback, library, persisted settings, and playlist data. The window owns navigation, playlist editing, folders and metadata workspaces, and shortcut coordination. Keep transient interactions with their component or feature; background work belongs to `src/services/` or its feature.
+  - Create `effect` and `computed` under a mounted owner (including factories it calls synchronously). Capture context handles during setup and release subscriptions and timers via `cleanup`.
 - **NSH bindings (`ext/`)**: `zeo-core` exposes `Player`, `Library`, `Browse`, `Folders`, `Covers`, `Playlists`, `Meta`, `MetaTable`, `MetaTools`, and `Tags`; `zeo-matcher` exposes `Matcher`; `zeo-desktop` exposes `Boot`, `Updater`, `Shell`, and debug-only `TestKit`. Build UI in TSX, including the full player's `LyricsScroller` and `WaveBars`.
 - **Domain crates (`crates/zeo-*`)**, bottom-up; lower crates never depend on upper ones (use injected callbacks or globals like engine `set_hwnd`, `zeo_types::prefs`):
   - `zeo-types` → `zeo-db` (SQLite, incl. playlists) → `zeo-metadata` (tags/covers/lyrics/CUE) → `zeo-library` (index, track IDs, smart rules). `zeo-codec` handles audio decoding for `zeo-engine` (playback) and `zeo-waveform`; `zeo-convert` runs ffmpeg and copies tags; `zeo-matching` handles online metadata.
-  - Infra: `zeo-shell` (Windows platform hooks, memory trimming). The window and its close/hide policy are NSH's (`nsh/desktop`); see `src/store/window.ts`.
+  - Infra: `zeo-shell` (Windows platform hooks, memory trimming). The window and its close/hide policy are NSH's (`nsh/desktop`); see `src/features/window/`.
 
 ### Conventions
 
-- **JS boundary**: Track lists cross into JS as numeric ids (`crates/library/src/ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `crates/library/src/rule/`, folder filters) stays in Rust. UI-only pure logic lives in TSX instead of crossing the boundary: formatting (`src/store/format.ts`: durations, bytes, dates, audio property rows), path/name rules (`src/store/paths.ts`: last segment, parent, file stem, rename prefill, drag targets), metadata field rules (`src/views/metadata/rules.ts`: field ids, CUE read-only set, client-side validation; the Rust writer stays authoritative), static tables (EQ presets, cover format labels). Prefer one batched call over per-row calls (`MetaTools.triInfos`, `CandidateJs.fill`). Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
+- **JS boundary**: Track lists cross into JS as numeric ids (`crates/library/src/ids.rs` interns paths); row data is fetched per visible window (`Library.rows`). Whole-library work (grouping, sorting, search, smart rules in `crates/library/src/rule/`, folder filters) stays in Rust. UI-only pure logic lives in TSX instead of crossing the boundary: formatting (`src/lib/format.ts`: durations, bytes, dates, audio property rows), path/name rules (`src/lib/paths.ts`: last segment, parent, file stem, rename prefill, drag targets), metadata field rules (`src/lib/metadata/rules.ts`: field ids, CUE read-only set, client-side validation; the Rust writer stays authoritative), static tables (EQ presets, cover format labels). Prefer one batched call over per-row calls (`MetaTools.triInfos`, `CandidateJs.fill`). Rust-owned state reaches TS as `Signal<T>` from a module fn taking `_cx: &mut ModuleCx` (one per UI instance via `global::<…>()`); events use `on(#[args(event)] listener: Callback<T>) -> Stop`; slow I/O is `async fn` + `blocking`.
 - **Exports**: every `#[module]` fn / `JsObject` field needs an English doc comment (it becomes `.nsh/types/<module>.d.ts`; fields are camelCase in TS).
 - **Config**: `Library.config(cx)` mirrors `LibraryConfig` as JSON; every write goes through `Library.set(key, json)` (TS `setConfig`), which applies player/window side effects and persists.
 - **Persistence**: `library.json` and settings live in the `dirs` data dir; playlists live in SQLite (`zeo_db::playlists_*`, imported once from `playlists.json`, renamed `.bak`). Keep formats backward-compatible or migrate them.
-- **Updater**: checks/downloads go through `nsh/updater` (`src/store/update.ts`); `nsh.json` `"updater": { "github": … }`. The update-mirror and proxy settings are applied by Rust `updater.rs` via `nsh_core::runtime::set_updater_transport` (installed in `Boot.startup`), read per request. Dev runs have no update channel (`shellInfo().version` is null).
+- **Updater**: checks/downloads go through `nsh/updater` (`src/features/updater/model.ts`); `nsh.json` `"updater": { "github": … }`. The update-mirror and proxy settings are applied by Rust `updater.rs` via `nsh_core::runtime::set_updater_transport` (installed in `Boot.startup`), read per request. Dev runs have no update channel (`shellInfo().version` is null).
 - **Release signing**: Updates are full app archives only (no OTA code packages). `latest.json` is signed with `keys/update.secret` (`nsh.json` `updater.publicKey`); `*.secret` are gitignored, and `release.yml` reads it from repo secret `UPDATE_SECRET`. `pnpm release` still bumps `nsh.json` `build` along with `version`.
 - **CI scope**: `scripts/ci-scope.mjs <base>` maps diffs to Cargo packages in `crates/*` and `ext/*` and runs `cargo test -p` on changed packages + `cargo check --all-targets` on reverse-dependents; `UI=1` (TSX files, a native module or its dependencies) adds `nsh check .` + `nsh test`. `Cargo.toml`/`.lock`/`.github/`/`scripts/` trigger a full run.
 
 ## UI & NSH Patterns
 
-- **Layout**: Page headers have no top padding and align to `topInset()`; use `PAGE_TITLE` / `PAGE_X` / `PAGE_HEADER_PB` from `src/ui/theme.ts`. Single-line text sets `lineHeight` = `fontSize`.
+- **Layout**: Page headers have no top padding and align to `topInset()`; use `PAGE_TITLE` / `PAGE_X` / `PAGE_HEADER_PB` from `src/styles/theme.ts`. Single-line text sets `lineHeight` = `fontSize`.
 - **TSX pitfalls**: `pointerEvents` / `numberOfLines` are style keys; views have no `color`/`fontFamily` (use classes such as `fontClass()`); shadows, transitions and `tabular-nums` are classes. Never write `<View {...rest}/>` self-closing when `rest` may carry children. `Each of={[key]}` forces a rebuild on key change; `If when={x}>{(v) => …}` passes an accessor. Use `cleanup`, not `onCleanup`; there is no `structuredClone`.
 - **nsh/base quirks**: `Checkbox`/`Switch` `checked:` class variants don't follow controlled state — set indicator/track colors via style from the prop. `Dialog` needs `style={{ flex: 1 }}` to fill the window.
 - **Drafts**: inputs keep a local draft synced from config via a `computed` (unrelated config writes must not clobber typing); commit on Enter/blur.
-- **Controls**: Use `src/ui/components/Slider.tsx` (`Slider`/`Scrub`); live EQ/volume drags write only to the engine (`Player.setEqLive` / `setVolumeLive`) and persist on release.
+- **Controls**: Use `src/components/ui/Slider.tsx` (`Slider`/`Scrub`); live EQ/volume drags write only to the engine (`Player.setEqLive` / `setVolumeLive`) and persist on release.
 - **Welcome page**: Shown when `!welcome_done && roots.is_empty()`; UI tests must set `"welcome_done": true` in `library.json`.
 
 ## Covers, Lyrics & Track Lists
 
 - **Memory**: Keep large lists virtualized. No data URIs or full-size art in global caches or the DB (`MetaCache` stores `has_art` only; re-read via `metadata::read_artwork`).
-- **Covers**: Cover URLs come from `src/store/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates and browse grids/heroes keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar, home page and metadata always use `coverForAlways`.
+- **Covers**: Cover URLs come from `src/services/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates and browse grids/heroes keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar, home page and metadata always use `coverForAlways`.
 - **Cache keys**: Cover/lyrics cache keys include sidecar timestamps and `prefer_local_*` flags; change them together.
 - **Fullscreen**: Keep the `fullCovered` occlusion (the shell below gets `visibility: hidden` once the fade-in ends). NSH Windows has no occlusion culling, so without it every lyrics scroll frame redraws the covered page.
-- **Lyrics blur** is per platform (`src/views/now-playing/LyricsScroller.tsx`): macOS uses backdrop blur with gradient masks to avoid per-frame CPU rasterization; Windows blurs and fades visible rows without `maskImage`.
+- **Lyrics blur** is per platform (`src/features/now-playing/LyricsScroller.tsx`): macOS uses backdrop blur with gradient masks to avoid per-frame CPU rasterization; Windows blurs and fades visible rows without `maskImage`.
 
-## Metadata View (`src/views/metadata`, Rust `MetaTable` / `MetaTools` / `Tags`)
+## Metadata View (`src/pages/metadata`, Rust `MetaTable` / `MetaTools` / `Tags`)
 
 - Opens instantly from the library index + SQLite with no disk scan (`MetaTable.query` / `cells` for visible rows); don't add per-open I/O.
 - Column resize is app-side (header handle + guide line, committed on mouse-up; see `upstream.md`).
-- Multi-select lives in `metaSelected` (`src/store/metadata.ts`), not in the list's own selection.
+- Multi-select lives in `metaSelected` (`src/features/metadata/tableState.ts`), not in the list's own selection.
 - Renames (inline and batch) validate everything first, then `fs::rename` + `LibraryStore::move_path` + `zeo_db::playlists_move_path`.
 
 ## CUE Sheets (`zeo_metadata::cue`)
@@ -73,9 +74,9 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 
 ## Windowing, Single Instance & File Ops
 
-- **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch.
-- **Window policy**: `App.tsx` declares `<Window closeOnPress={false} onClosePress={requestClose}>`; `src/store/window.ts` owns the rest (ask / hide to tray / quit, hiding, revealing, placement), so no Rust code touches the window. No Rust window patches: `<Window>` props, `WindowRef` events and `windowState()` cover what the app needs.
-- **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/store/window.ts`, capped by `REVEAL_MAX_MS`) to avoid flicker. Quitting and restarting are NSH's own lifecycle (`Application.quit` / `Application.restart`, and the updater's `installAndRestart`), with no app-side exit or process hooks; `App.tsx` binds `Application.on('quit')` to `Shell.flush()`, which flushes debounced config, the playback position and the SQLite writer before the process ends.
+- **Single instance**: official NSH only — `nsh.json` `"singleInstance": true` on Windows / Linux (portable updates must replace the whole dir), LaunchServices on macOS; `src/App.tsx` shows the window on `Application` `reopen` / `secondInstance`. No app-side patch.
+- **Window policy**: `src/App.tsx` declares `<Window closeOnPress={false} onClosePress={requestClose}>`; `src/features/window/` owns the rest (ask / hide to tray / quit, hiding, revealing, placement), so no Rust code touches the window. No Rust window patches: `<Window>` props, `WindowRef` events and `windowState()` cover what the app needs.
+- **Startup**: The window stays hidden until `Boot.startup` (incl. `restore_last`) finishes (`src/features/window/`, capped by `REVEAL_MAX_MS`) to avoid flicker. Quitting and restarting are NSH's own lifecycle (`Application.quit` / `Application.restart`, and the updater's `installAndRestart`), with no app-side exit or process hooks; `src/App.tsx` binds `Application.on('quit')` to `Shell.flush()`, which flushes debounced config, the playback position and the SQLite writer before the process ends.
 - **File operations**: Moves/renames go through `LibraryStore::move_path` + `zeo_db::playlists_move_path`; deletes through `remove_under` + `zeo_db::playlists_remove_under` (see `ext/zeo-core/src/folders`).
 
 ## Audio Engine, Tray & Memory
@@ -83,7 +84,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - Without an audio device, `Sink::Null` keeps timing and gapless switching running while the output is re-probed.
 - Gapless prefetch must be dropped (`reset_buffers`) on seek/stop/queue/loop changes.
 - The EQ runs on the audio thread: never block it (`try_lock` only).
-- Hiding to the tray tears the UI down (`hidden()` in `src/frame/Root.tsx`) and frees memory (`Shell.releaseMemory` + `Shell.clearImageBudget`, driven by `src/store/window.ts`); clear any new in-memory cache there too. Keep the system allocator (mimalloc regresses footprint).
+- Hiding to the tray tears the UI down (`hidden()` in `src/App.tsx`) and frees memory (`Shell.releaseMemory` + `Shell.clearImageBudget`, driven by `src/features/window/`); clear any new in-memory cache there too. Keep the system allocator (mimalloc regresses footprint).
 - Windows media keys use the app's own low-level keyboard hook (`zeo-player-kbhook`, `crates/shell/src/windows.rs`, issue #11); the window's `onFocusChange` (`Shell.rehookMediaKeys`) moves it back to the head of the hook chain when another player activated in between.
 
 ## App Icons
@@ -126,6 +127,7 @@ cargo test --workspace    # Rust unit tests (crates/*, ext/*)
 nsh run .                 # run with rebuild on change (uses .nsh/dev-data; override via ZEO_PLAYER_DATA_DIR)
 nsh package . --target macos
 nsh package . --target windows
+pnpm qa                   # TS side quality check
 pnpm release --release patch  # bump nsh.json (version + build) & package.json, commit, tag, push (`--no-push` keeps it local)
 ```
 

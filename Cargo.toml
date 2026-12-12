@@ -1,4 +1,4 @@
-# Virtual workspace: the app itself is TSX (`App.tsx` + `src/`), while Rust
+# Virtual workspace: the app itself is TSX (`index.tsx` + `src/`), while Rust
 # lives in `crates/` (domain layer) and `ext/` (the app's own nshm packages, listed
 # by path in `nsh.json` `"dependencies"`).
 [workspace]

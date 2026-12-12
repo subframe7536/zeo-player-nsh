@@ -1,3 +1,5 @@
+import { platform, untracked, appInfo } from 'nsh'
+// oxlint-disable no-await-in-loop no-console
 // Memory / frame-time benchmark script (runs on startup with `ZEO_PLAYER_BENCH=1 nsh run .`,
 // otherwise a no-op; dev builds only): opens each view in turn, scrolls the album
 // grid, plays and opens fullscreen, skips 20 tracks in a row, pausing between steps
@@ -5,32 +7,21 @@
 // Modes: `scroll` (browse + scroll grid only), `hidden` (hide to tray while playing,
 // log memory every 30s), `lyrics` (continuous lyrics scroll), `close` (close -> prompt
 // -> tray -> show -> quit).
-import { appInfo, platform, untracked } from 'nsh'
 import { Application } from 'nsh/desktop'
-import { Boot, Shell } from 'zeo-desktop'
-import { Library, Meta, Player } from 'zeo-core'
+import { Library, Player, Meta } from 'zeo-core'
+import { Shell, Boot } from 'zeo-desktop'
 
-import {
-  answerClose,
-  closePrompt,
-  hidden,
-  hideWindow,
-  navigate,
-  playback,
-  playbackTime,
-  progress,
-  requestClose,
-  setConfig,
-  setFullScreen,
-  setVolumeLive,
-  showWindow,
-} from '../store'
-import { benchGrid } from '../views/browse/Browse'
+import type { AppStore } from '../hooks/useApp'
+import type { WindowUi } from '../hooks/useWindowUi'
+import { setConfig } from '../stores/settings'
+
+import { benchGrid } from './albumGrid'
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms)
   })
+
 const step = (name: string) => console.log(`ZEO_PLAYER_BENCH step ${name}`)
 
 /** Process memory: (footprint, resident) on macOS, (private bytes, working set) on Windows. */
@@ -43,10 +34,13 @@ function mem(): string {
 }
 
 /** Startup work (restoring last track, etc.) finished: play commands sent earlier would be overwritten by the restored track. */
-let started: Promise<unknown> = Promise.resolve()
 
 /** Wait until startup completes, scanning finishes, and the library has tracks. */
-async function ready(ms = 1000): Promise<void> {
+async function ready(
+  started: Promise<unknown>,
+  { progress }: AppStore['library'],
+  ms = 1000,
+): Promise<void> {
   await started
   while (untracked(progress).scanning || Library.count() === 0) {
     await wait(ms)
@@ -54,28 +48,33 @@ async function ready(ms = 1000): Promise<void> {
 }
 
 /** Run the benchmark script for the `ZEO_PLAYER_BENCH` mode (`startup`: result of `Boot.startup()`). */
-export function bench(startup: Promise<unknown>): void {
+export function bench(app: AppStore, ui: WindowUi, startup: Promise<unknown>): void {
   if (!appInfo().development) {
     return
   }
-  started = startup
   const mode = Boot.env('ZEO_PLAYER_BENCH')
   if (mode === null || mode === undefined) {
     return
   }
   if (mode === 'close') {
-    void benchClose()
+    void benchClose(app)
   } else if (mode === 'hidden') {
-    void benchHidden()
+    void benchHidden(app, startup)
   } else if (mode === 'lyrics') {
-    void benchLyrics()
+    void benchLyrics(app, ui, startup)
   } else {
-    void benchBrowse(mode === 'scroll')
+    void benchBrowse(app, ui, startup, mode === 'scroll')
   }
 }
 
-async function benchBrowse(scrollOnly: boolean): Promise<void> {
-  await ready()
+async function benchBrowse(
+  app: AppStore,
+  ui: WindowUi,
+  startup: Promise<unknown>,
+  scrollOnly: boolean,
+): Promise<void> {
+  const { navigate, setFullScreen } = ui
+  await ready(startup, app.library)
   step('idle')
   await wait(6000)
   for (const [target, name] of [
@@ -123,8 +122,10 @@ async function benchBrowse(scrollOnly: boolean): Promise<void> {
   step('done')
 }
 
-async function benchHidden(): Promise<void> {
-  await ready()
+async function benchHidden(app: AppStore, startup: Promise<unknown>): Promise<void> {
+  const { playback, playbackTime } = app.player
+  const { hideWindow } = app.window
+  await ready(startup, app.library)
   Player.play(Library.allIds(), 0)
   await wait(2000)
   hideWindow()
@@ -138,8 +139,10 @@ async function benchHidden(): Promise<void> {
   }
 }
 
-async function benchLyrics(): Promise<void> {
-  await ready(500)
+async function benchLyrics(app: AppStore, ui: WindowUi, startup: Promise<unknown>): Promise<void> {
+  const { setVolumeLive } = app.player
+  const { setFullScreen } = ui
+  await ready(startup, app.library, 500)
   setVolumeLive(0)
   const ids = Library.allIds()
   let times: Array<number> = []
@@ -173,11 +176,11 @@ async function benchLyrics(): Promise<void> {
   step('done')
 }
 
-async function benchClose(): Promise<void> {
+async function benchClose(app: AppStore): Promise<void> {
+  const { playback, playbackTime } = app.player
+  const { answerClose, closePrompt, hidden, requestClose, showWindow } = app.window
   const report = (name: string) =>
-    console.log(
-      `ZEO_PLAYER_BENCH step ${name} hidden=${hidden()} prompt=${untracked(closePrompt)}`,
-    )
+    console.log(`ZEO_PLAYER_BENCH step ${name} hidden=${hidden()} prompt=${untracked(closePrompt)}`)
   while (Library.count() === 0) {
     await wait(500)
   }

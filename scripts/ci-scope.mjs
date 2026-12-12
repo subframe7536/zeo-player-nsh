@@ -8,7 +8,7 @@
 //   CHECK_PKGS="zeo-engine zeo-core …" — crates transitively depending on them, run `cargo check`
 //                                          to catch API breakage (no codegen, cheap)
 //   UI=1                                 — run `nsh check .` + `nsh test`: the TSX UI
-//                                          (App.tsx / src / tests) or an nshm it imports changed
+//                                          (index.tsx / src / tests) or an nshm it imports changed
 // TEST / CHECK = "FULL" means a full run (manifest / CI changes, missing base, etc.).
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -35,7 +35,9 @@ try {
   process.exit(0)
 }
 
-const changed = run('git', ['diff', '--name-only', '--no-renames', base, head]).split('\n').filter(Boolean)
+const changed = run('git', ['diff', '--name-only', '--no-renames', base, head])
+  .split('\n')
+  .filter(Boolean)
 if (changed.length === 0) {
   out('', '', '')
   process.exit(0)
@@ -49,7 +51,7 @@ for (const f of changed) {
   if (crate) {
     changedDirs.add(crate[1])
   } else if (
-    /^(App\.tsx|nsh\.(json|lock)|theme\.json|tsconfig\.json)$/.test(f) ||
+    /^(index\.tsx|nsh\.(json|lock)|theme\.json|tsconfig\.json)$/.test(f) ||
     /^(src|tests|resources)\//.test(f)
   ) {
     ui = '1'

@@ -1,6 +1,6 @@
 //! TSX bindings for playlist storage (SQLite playlists table in `zeo_db`).
 //! Playlist logic—pinning Favorites, deduplication, drafts, rule editing—lives
-//! in TS (`src/playlists`, `src/store`).
+//! in TS (`src/lib/playlists`, `src/stores/playlists.ts`).
 
 use std::time::Duration;
 

@@ -3,7 +3,7 @@
 // The library store, player, and database are process-level singletons, and
 // engines across test files run in the same process:
 // - Data dir: one per process (`{pid}`); `Boot.init` only honors the first call,
-//   so test files call it directly first and the call in `App.tsx` becomes a no-op.
+//   so test files call it directly first and the call in `src/App.tsx` becomes a no-op.
 // - Playback-sensitive tests are serialized via `TestKit.lock()` (`withPlayLock`).
 // - When the `.nsh/tmp/zeo-player-test-music` corpus (`scripts/make-test-music.mjs`)
 //   exists, it is set as a root folder; otherwise only track-independent tests run (`hasCorpus()`).
@@ -72,7 +72,7 @@ export async function start(options: StartOptions = {}): Promise<App> {
   // Sidebar view is global persisted state: a previous test in the same process
   // may have left it on "Folders" or "Tags" — reset to playlists before each launch.
   TestKit.setSidebarSection('playlists')
-  const app = await open('../App.tsx', {
+  const app = await open('../index.tsx', {
     width: options.width ?? 1200,
     height: options.height ?? 800,
     platform: options.platform ?? 'macos',

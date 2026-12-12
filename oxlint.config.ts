@@ -1,4 +1,4 @@
-import { subfLint } from '@subf/config/oxlint'
+import { subfLint, FILES_TEST } from '@subf/config/oxlint'
 
 export default subfLint(
   {
@@ -15,5 +15,12 @@ export default subfLint(
     // CLI scripts use the console as their output channel
     files: ['scripts/**'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    files: [...FILES_TEST, 'tests/*'],
+    rules: {
+      'no-console': 'off',
+      'no-await-in-loop': 'off',
+    },
   },
 )

@@ -3,6 +3,7 @@
   "id": "dev.subf.zeo-player",
   "version": "0.1.3",
   "build": 16,
+  "entry": "index.tsx",
   "theme": "theme.json",
   "appearance": "system",
   "singleInstance": true,

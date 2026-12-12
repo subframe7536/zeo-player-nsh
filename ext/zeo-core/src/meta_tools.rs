@@ -1,6 +1,6 @@
 //! Batch tools for the Metadata page: tri-state batch editing, mojibake
 //! encoding fix, template/single-track renaming, technical info, and file
-//! pickers. UI lives in `src/views/metadata/`; values read from the library
+//! pickers. UI lives in `src/features/metadata/`; values read from the library
 //! index (refreshed via `refresh_paths` after writes).
 
 use std::collections::{HashMap, HashSet};

@@ -1,6 +1,6 @@
 //! TSX bindings for list covers: requests (upscaling by display size), completion
 //! events, and dominant hues. Per-track cover signals live in TS
-//! (`src/store/covers.ts`); this module tracks requested paths and max sizes
+//! (`src/services/covers.ts`); this module tracks requested paths and max sizes
 //! (deduplicating upscales and re-requesting at original size on rebuild / source
 //! change).
 
