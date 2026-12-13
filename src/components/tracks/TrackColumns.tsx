@@ -12,8 +12,11 @@ import {
   W_NUMBER,
   W_COVER,
   fitsAlbum,
+  W_ALBUM_ARTIST,
   W_ALBUM,
   fitsSize,
+  fitsQuality,
+  W_QUALITY,
   W_FORMAT,
   W_SIZE,
   W_TIME,
@@ -106,11 +109,21 @@ export function TrackColumns(props: TrackColumnsProps) {
           flex: 1,
           minWidth: 60,
           alignItems: 'flex-start',
-          maxWidth: cols.album && fitsAlbum() ? '50%' : undefined,
+          maxWidth: (cols.album || cols.albumArtist) && fitsAlbum() ? '50%' : undefined,
         }}
       >
         <HeadLabel sortKey="title" sort={props.sort} />
       </View>
+      <If when={cols.albumArtist}>
+        <If when={fitsAlbum()}>
+          <View
+            testID="track-head-album-artist"
+            style={{ flex: 1, minWidth: W_ALBUM_ARTIST, alignItems: 'flex-start' }}
+          >
+            <HeadLabel sortKey="albumArtist" sort={props.sort} />
+          </View>
+        </If>
+      </If>
       <If when={cols.album}>
         <If when={fitsAlbum()}>
           <View
@@ -118,6 +131,13 @@ export function TrackColumns(props: TrackColumnsProps) {
             style={{ flex: 1, minWidth: W_ALBUM, alignItems: 'flex-start' }}
           >
             <HeadLabel sortKey="album" sort={props.sort} />
+          </View>
+        </If>
+      </If>
+      <If when={cols.quality}>
+        <If when={fitsQuality()}>
+          <View testID="track-head-quality" style={{ width: W_QUALITY, alignItems: 'flex-start' }}>
+            <HeadLabel sortKey="quality" sort={props.sort} />
           </View>
         </If>
       </If>

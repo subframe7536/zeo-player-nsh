@@ -31,8 +31,10 @@ const FOLDER_COLS: Columns = {
   number: false,
   index: false,
   cover: true,
+  albumArtist: false,
   album: true,
   size: true,
+  quality: false,
   format: true,
 }
 

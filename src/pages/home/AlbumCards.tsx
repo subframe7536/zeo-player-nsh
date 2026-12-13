@@ -10,7 +10,7 @@ import { EmptyState } from '../../components/layout/Page'
 import { Avatar } from '../../components/media/Avatar'
 import { Cover, CoverInitial, initialLetter } from '../../components/media/Cover'
 import { contentBreak } from '../../components/tracks/columns'
-import { IconButton } from '../../components/ui/Button'
+import { IconButton, RADIUS_MD } from '../../components/ui/Button'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import {
@@ -121,9 +121,10 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View
               style={{
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
+                height: 24,
+                paddingHorizontal: 10,
+                justifyContent: 'center',
+                borderRadius: RADIUS_MD,
                 backgroundColor: bg(),
               }}
             >
@@ -133,7 +134,7 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
             </View>
             <IconButton
               name="shuffle"
-              size={15}
+              size={12}
               label={t('home.reroll')}
               tint={mutedFg()}
               onPress={reroll}

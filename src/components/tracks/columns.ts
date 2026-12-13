@@ -11,8 +11,12 @@ export interface Columns {
   /** Number column shows 1-based list index. */
   index: boolean
   cover: boolean
+  /** Album artist column (empty when tag is absent). */
+  albumArtist: boolean
   album: boolean
   size: boolean
+  /** Audio quality spec (e.g. FLAC · 24-bit / 96 kHz, MP3 · 320 kbps). */
+  quality: boolean
   /** Audio format (MP3 / FLAC / ...). */
   format: boolean
 }
@@ -21,8 +25,10 @@ export const COLUMNS_ALL: Columns = {
   number: false,
   index: false,
   cover: true,
+  albumArtist: false,
   album: true,
   size: false,
+  quality: false,
   format: false,
 }
 
@@ -31,8 +37,10 @@ export const COLUMNS_LIBRARY: Columns = {
   number: false,
   index: true,
   cover: true,
+  albumArtist: false,
   album: true,
   size: true,
+  quality: true,
   format: false,
 }
 
@@ -41,8 +49,10 @@ export const COLUMNS_ALBUM: Columns = {
   number: true,
   index: false,
   cover: false,
+  albumArtist: true,
   album: false,
   size: true,
+  quality: true,
   format: false,
 }
 
@@ -51,9 +61,13 @@ export const W_NUMBER = 32
 
 export const W_COVER = 40
 
+export const W_ALBUM_ARTIST = 220
+
 export const W_ALBUM = 220
 
 export const W_SIZE = 72
+
+export const W_QUALITY = 164
 
 export const W_FORMAT = 48
 
@@ -67,7 +81,9 @@ export const ROW = 56
 /** Content-area width for breakpoints: live window width minus fixed sidebar. */
 export const contentBreak = () => layoutWidth() - SIDEBAR
 
-/** Collapse progressively on narrow windows: album (< 760), size (< 600), number (< 420). */
+/** Collapse progressively on narrow windows: quality (< 920), album (< 760), size (< 600), number (< 420). */
+export const fitsQuality = () => contentBreak() >= 920
+
 export const fitsAlbum = () => contentBreak() >= 760
 
 export const fitsSize = () => contentBreak() >= 600

@@ -9,7 +9,7 @@ import type { TrackRow as Row } from 'zeo-core'
 
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
-import { audioFormat } from '../../lib/audio'
+import { audioFormat, audioSpec } from '../../lib/audio'
 import { formatBytes, formatTime } from '../../lib/format'
 import { alpha, primary, hover, faint, fg, STACK_GAP, likeRed, mutedFg } from '../../styles/theme'
 import { Icon } from '../icons/Icon'
@@ -23,9 +23,12 @@ import {
   W_NUMBER,
   fitsAlbum,
   fitsSize,
+  fitsQuality,
+  W_QUALITY,
   W_SIZE,
   W_TIME,
   W_LIKE,
+  W_ALBUM_ARTIST,
   W_ALBUM,
 } from './columns'
 import type { Columns } from './columns'
@@ -191,7 +194,7 @@ export function TrackRowView(props: TrackRowProps) {
           flex: 1,
           minWidth: 0,
           gap: STACK_GAP,
-          maxWidth: cols.album && fitsAlbum() ? '50%' : undefined,
+          maxWidth: (cols.album || cols.albumArtist) && fitsAlbum() ? '50%' : undefined,
         }}
       >
         <Text
@@ -220,9 +223,51 @@ export function TrackRowView(props: TrackRowProps) {
           />
         </View>
       </View>
+      <If when={cols.albumArtist}>
+        <If when={fitsAlbum()}>
+          <View
+            style={{
+              flex: 1,
+              minWidth: W_ALBUM_ARTIST,
+              alignItems: 'flex-start',
+              overflow: 'hidden',
+            }}
+          >
+            <If when={(t()?.albumArtist ?? '') !== ''}>
+              <Text
+                style={{
+                  numberOfLines: 1,
+                  fontSize: 13,
+                  lineHeight: 13,
+                  color: mutedFg(),
+                }}
+              >
+                {t()?.albumArtist ?? ''}
+              </Text>
+            </If>
+          </View>
+        </If>
+      </If>
       <If when={cols.album}>
         <If when={fitsAlbum()}>
           <AlbumLink track={t} />
+        </If>
+      </If>
+      <If when={cols.quality}>
+        <If when={fitsQuality()}>
+          <View style={{ width: W_QUALITY, alignItems: 'flex-start', overflow: 'hidden' }}>
+            <Text
+              class="tabular-nums"
+              style={{
+                numberOfLines: 1,
+                fontSize: 12,
+                lineHeight: 12,
+                color: mutedFg(),
+              }}
+            >
+              {t() ? audioSpec(t()!) : ''}
+            </Text>
+          </View>
         </If>
       </If>
       <If when={cols.format}>

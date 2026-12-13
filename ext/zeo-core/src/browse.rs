@@ -133,13 +133,31 @@ fn groups_of(kind: &str) -> Arc<Vec<Group>> {
     groups
 }
 
-/// Column sort key (header click): `"title"` / `"album"` / `"format"` / `"size"` / `"duration"`.
+/// Column sort key (header click): `"title"` / `"albumArtist"` / `"album"` / `"quality"` / `"format"` / `"size"` / `"duration"`.
 fn sort_key_cmp(key: &str, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering {
     match key {
+        "albumArtist" => {
+            compare(a.meta.album_artist.trim(), b.meta.album_artist.trim()).then_with(|| {
+                (a.disk.unwrap_or(0), a.track.unwrap_or(0))
+                    .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
+            })
+        }
         "album" => compare(a.display_album(), b.display_album()).then_with(|| {
             (a.disk.unwrap_or(0), a.track.unwrap_or(0))
                 .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
         }),
+        "quality" => {
+            fn quality_rank(t: &TrackEntry) -> (u8, u32, u32, u32, &str) {
+                (
+                    u8::from(t.meta.quality.as_deref() == Some("Lossless")),
+                    t.bit_depth.unwrap_or(0),
+                    t.sample_rate.unwrap_or(0),
+                    t.bit_rate.unwrap_or(0),
+                    t.codec.as_deref().unwrap_or(""),
+                )
+            }
+            quality_rank(a).cmp(&quality_rank(b))
+        }
         "format" => audio_format(&a.path).cmp(&audio_format(&b.path)),
         "size" => a.size_bytes.cmp(&b.size_bytes),
         "duration" => a.duration.total_cmp(&b.duration),
@@ -284,7 +302,7 @@ impl Browse {
         Self::find(&kind, &key).map(|g| g.1).unwrap_or_default()
     }
 
-    /// Stably sorts track ids by column (`key`: `"title"` / `"album"` / `"format"` /
+    /// Stably sorts track ids by column (`key`: `"title"` / `"albumArtist"` / `"album"` / `"quality"` / `"format"` /
     /// `"size"` / `"duration"`; preserves original order on ties).
     pub fn sort_ids(ids: Vec<u32>, key: String, desc: bool) -> Vec<u32> {
         let ix = index();

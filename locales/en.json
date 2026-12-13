@@ -1019,7 +1019,9 @@
   },
   "tracks": {
     "title": "Title",
+    "albumArtist": "Album Artist",
     "album": "Album",
+    "quality": "Quality",
     "format": "Format",
     "size": "Size",
     "duration": "Duration",

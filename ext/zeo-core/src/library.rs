@@ -195,7 +195,7 @@ pub struct TrackRow {
     pub artist: String,
     /// Display album (falls back to "Unknown Album").
     pub album: String,
-    /// Album artist (falls back to track artist when missing).
+    /// Album artist tag (empty when missing).
     pub album_artist: String,
     /// Artists split by configured artist separators.
     pub artists: Vec<String>,
@@ -243,7 +243,7 @@ pub(crate) fn row_of(t: &TrackEntry) -> TrackRow {
         title: t.display_title().to_owned(),
         artist: t.display_artist().to_owned(),
         album: t.display_album().to_owned(),
-        album_artist: t.album_artist.clone(),
+        album_artist: t.meta.album_artist.trim().to_owned(),
         artists: t.artists.clone(),
         genres: t.genres.clone(),
         duration: t.duration,

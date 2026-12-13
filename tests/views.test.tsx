@@ -262,6 +262,7 @@ test('Index column shows list position or track number', async () => {
   await app.press('id:artist-grid >> role:button[测试艺术家 A]')
   await app.waitFor('label:返回')
   expect(has(app, '#')).toBe(true)
+  await app.waitFor('id:track-head-quality', { timeout: 5000 })
   await app.press('label:返回')
   // Album details: has `#` column header (if sine.flac happens to be the shared player's
   // current track, the cell shows a play icon instead of "1", so don't assert the digit itself).
@@ -270,6 +271,8 @@ test('Index column shows list position or track number', async () => {
   await app.press('role:button[测试专辑]')
   await app.waitFor('#')
   expect(has(app, '大小')).toBe(true)
+  await app.waitFor('id:track-head-quality', { timeout: 5000 })
+  await app.waitFor('id:track-head-album-artist', { timeout: 5000 })
   await app.press('label:返回')
 }, 60_000)
 

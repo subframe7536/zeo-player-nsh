@@ -1019,7 +1019,9 @@
   },
   "tracks": {
     "title": "标题",
+    "albumArtist": "专辑艺术家",
     "album": "专辑",
+    "quality": "音质",
     "format": "格式",
     "size": "大小",
     "duration": "时长",
