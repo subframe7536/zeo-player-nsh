@@ -11,6 +11,8 @@ export interface NavRowProps extends Omit<ViewProps, 'children' | 'onPress'> {
   glyph: IconName
   /** Label text and accessibility label (static string for nav, playlist name for playlists). */
   label: string
+  /** Label line height in points. */
+  labelLineHeight?: number
   /** Whether this is the active route. */
   selected: boolean
   onPress: () => void
@@ -22,6 +24,7 @@ export function NavRow(props: NavRowProps) {
   const [own, rest] = split(props, [
     'glyph',
     'label',
+    'labelLineHeight',
     'selected',
     'onPress',
     'style',
@@ -70,7 +73,7 @@ export function NavRow(props: NavRowProps) {
           style={{
             numberOfLines: 1,
             fontSize: 14,
-            lineHeight: 14,
+            lineHeight: own.labelLineHeight ?? 14,
             fontWeight: '500',
             color: own.selected ? fg() : sidebarFg(),
           }}

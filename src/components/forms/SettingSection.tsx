@@ -18,7 +18,7 @@ export function SettingSection(props: {
     <View style={[{ width: '100%', gap: 16 }, props.style ?? null]}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 }}>
         <View style={{ flex: 1, minWidth: 240, gap: 6 }}>
-          <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: '600', color: fg() }}>
+          <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', color: fg() }}>
             {props.title}
           </Text>
           <Text style={{ fontSize: 13, color: mutedFg() }}>{props.body}</Text>

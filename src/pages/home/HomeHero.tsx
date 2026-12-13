@@ -4,6 +4,8 @@ import type { HomeStats } from 'zeo-core'
 
 import { fg, mutedFg, faint, PAGE_X, PAGE_HEADER_PB, PAGE_TITLE } from '../../styles/theme'
 
+const SUBTITLE_LINE_HEIGHT = 18
+
 /** Format integer with thousands separators. */
 function grouped(n: number): string {
   return String(Math.trunc(n)).replaceAll(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -56,7 +58,9 @@ function Metric(props: { value: string; unit: string; label: string }) {
         </Text>
         <Text style={{ fontSize: 13, lineHeight: 16, color: mutedFg() }}>{props.unit}</Text>
       </View>
-      <Text style={{ fontSize: 12, lineHeight: 12, color: faint() }}>{props.label}</Text>
+      <Text style={{ fontSize: 12, lineHeight: SUBTITLE_LINE_HEIGHT, color: faint() }}>
+        {props.label}
+      </Text>
     </View>
   )
 }
@@ -79,7 +83,7 @@ export function HomeHero(props: { stats: () => HomeStats; hour: () => number }) 
         >
           {greeting(props.hour())}
         </Text>
-        <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
+        <Text style={{ fontSize: 13, lineHeight: SUBTITLE_LINE_HEIGHT, color: mutedFg() }}>
           {tagline(props.hour())}
         </Text>
       </View>

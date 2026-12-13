@@ -118,17 +118,26 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
           radius={12}
         />
         <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 12 }}>
-          <View
-            style={{
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-              borderRadius: 6,
-              backgroundColor: bg(),
-            }}
-          >
-            <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-              {t('home.localLibrary')}
-            </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 6,
+                backgroundColor: bg(),
+              }}
+            >
+              <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+                {t('home.localLibrary')}
+              </Text>
+            </View>
+            <IconButton
+              name="shuffle"
+              size={15}
+              label={t('home.reroll')}
+              tint={mutedFg()}
+              onPress={reroll}
+            />
           </View>
           <Text
             style={{
@@ -181,13 +190,6 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
                 {t('home.addToQueue')}
               </Text>
             </Button>
-            <IconButton
-              name="shuffle"
-              size={15}
-              label={t('home.reroll')}
-              tint={mutedFg()}
-              onPress={reroll}
-            />
           </View>
         </View>
         {/* Column as a direct flex child of the card: <=40% card width, right-aligned; hidden when narrow (< 880). */}

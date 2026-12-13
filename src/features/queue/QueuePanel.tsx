@@ -57,7 +57,7 @@ export function QueuePanel(props: { open: Signal<boolean> }) {
         }}
       >
         <View style={{ flex: 1, gap: STACK_GAP }}>
-          <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: '600', color: fg() }}>
+          <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: '600', color: fg() }}>
             {t('queue.title')}
           </Text>
           <Text class="tabular-nums" style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
@@ -66,6 +66,17 @@ export function QueuePanel(props: { open: Signal<boolean> }) {
               : t('queue.position', { current: Math.max(current(), 0) + 1, total: count() })}
           </Text>
         </View>
+        <If when={loopMode() === 'random'}>
+          <IconButton
+            name="refresh"
+            size={14}
+            label={t('queue.reshuffle')}
+            tip={t('queue.reshuffle')}
+            tint={fg()}
+            disabled={count() < 2}
+            onPress={() => Player.reshuffleQueue()}
+          />
+        </If>
         <IconButton
           name={loopIcon(loopMode())}
           size={14}

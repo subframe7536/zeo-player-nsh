@@ -3,7 +3,8 @@ import type { JSX } from 'nsh'
 import { t } from 'nsh/i18n'
 import type { BatchFailureJs, PreviewLine } from 'zeo-core'
 
-import { RADIUS_MD } from '../../components/ui/Button'
+import { Icon } from '../../components/icons/Icon'
+import { ButtonShell, glyphSize, RADIUS_MD } from '../../components/ui/Button'
 import { mutedFg, input, card, faint, destructive } from '../../styles/theme'
 
 /** Section title: 12pt semibold muted. */
@@ -27,6 +28,36 @@ export function Section(props: { title: string; children: JSX.Element }) {
       <SectionTitle title={props.title} />
       {props.children}
     </View>
+  )
+}
+
+/** Ghost cover removal action shared by the editor and metadata side panels. */
+export function RemoveCoverButton(props: {
+  label: string
+  size: 'compact' | 'sm'
+  disabled?: boolean
+  onPress: () => void
+}) {
+  return (
+    <ButtonShell
+      variant="ghost"
+      size={props.size}
+      accessibilityLabel={props.label}
+      disabled={props.disabled}
+      onPress={props.onPress}
+    >
+      <Icon name="trash" size={glyphSize(props.size)} color={destructive()} />
+      <Text
+        style={{
+          fontSize: props.size === 'compact' ? 12 : 14,
+          lineHeight: 14,
+          fontWeight: '500',
+          color: destructive(),
+        }}
+      >
+        {props.label}
+      </Text>
+    </ButtonShell>
   )
 }
 

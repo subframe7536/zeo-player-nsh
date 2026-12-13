@@ -77,7 +77,16 @@ test('Home is the default page and displays stats', async () => {
   expect(greetings.some((g) => has(app, g))).toBe(true)
   for (const label of ['本周时长', '新增收藏', '连续收听']) {
     expect(app.texts()).toContain(label)
+    expect(app.layout(`text:${label}`)?.height).toBe(18)
   }
+  const badge = app.layout('text:本地曲库')
+  const reroll = app.layout('label:换一批')
+  const play = app.layout('label:立即播放')
+  if (!badge || !reroll || !play) {
+    throw new Error(`Featured card controls missing: ${texts(app)}`)
+  }
+  expect(reroll.x >= badge.x + badge.width).toBe(true)
+  expect(reroll.y + reroll.height <= play.y).toBe(true)
   // "新添加" appears after the added table reconciles (async + 2s poll).
   await app.waitFor('新添加')
   // Refresh recommendation: card and button remain present.

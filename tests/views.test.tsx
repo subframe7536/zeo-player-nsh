@@ -2,6 +2,7 @@
 // command palette, playlists, and library (formerly tests/ui/views.rs).
 import { expect, test } from 'nsh/test'
 import type { App } from 'nsh/test'
+import { Player } from 'zeo-core'
 import { TestKit } from 'zeo-desktop'
 
 import {
@@ -395,10 +396,60 @@ test('Player bar opens play queue', async () => {
   const app = await start()
   await app.press('label:播放队列')
   await app.waitFor('label:关闭播放队列')
+  expect(app.layout('text:播放队列')?.height).toBe(20)
   const t = app.texts()
   expect(t.some((s) => s === '没有曲目' || s.startsWith('第 '))).toBe(true)
   await app.press('label:关闭播放队列')
 })
+
+test(
+  'Shuffle mode can refresh the queue without restarting the current track',
+  () =>
+    withPlayLock(async () => {
+      const app = await start()
+      if (!hasCorpus()) {
+        return
+      }
+      const originalMode = Player.snapshot().loopMode
+      try {
+        Player.setLoopMode('list')
+        await app.press('音乐库')
+        await app.waitFor('label:测试歌曲', { timeout: 20_000 })
+        await app.hover('label:测试歌曲')
+        await app.press('label:播放「测试歌曲」')
+        await app.waitUntil(
+          () => Player.snapshot().title === '测试歌曲' && Player.queueNow().length > 1,
+        )
+        Player.pause()
+        Player.seek(2.5)
+        await app.waitUntil(() => !Player.snapshot().playing && Player.currentTime() > 2)
+
+        await app.press('label:播放队列')
+        await app.waitFor('label:关闭播放队列')
+        const refresh = 'label:重新随机排序'
+        expect(app.count(refresh)).toBe(0)
+        Player.setLoopMode('random')
+        await app.waitFor(refresh)
+
+        const order = Player.queueNow()
+        const before = Player.snapshot()
+        const position = Player.currentTime()
+        await app.press(refresh)
+        await app.waitUntil(() => Player.queueNow().join(',') !== order.join(','))
+        const shuffled = Player.queueNow()
+        const after = Player.snapshot()
+        expect(shuffled.toSorted((a, b) => a - b)).toEqual(order.toSorted((a, b) => a - b))
+        expect(shuffled[after.index]).toBe(order[before.index])
+        expect(after.path).toBe(before.path)
+        expect(after.playing).toBe(false)
+        expect(Player.currentTime()).toBe(position)
+        expect(after.loopMode).toBe('random')
+      } finally {
+        Player.setLoopMode(originalMode)
+      }
+    }),
+  60_000,
+)
 
 // Playlists: create manual playlist, add track via context menu, remove from playlist;
 // create smart playlist and check live match count; confirm before deleting. (Playlists

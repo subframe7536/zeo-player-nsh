@@ -258,6 +258,11 @@ impl Player {
         std::thread::spawn(move || library_store().set_loop_mode(mode));
     }
 
+    /// Reshuffles the playback queue in Random mode, keeping the current track and position.
+    pub fn reshuffle_queue() {
+        player().reshuffle_queue();
+    }
+
     /// Restores the last track and position from the previous session (paused); returns restored path.
     pub fn restore_last() -> Option<String> {
         player().restore_last()

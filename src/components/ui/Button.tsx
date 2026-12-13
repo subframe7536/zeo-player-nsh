@@ -26,19 +26,31 @@ export const RADIUS_MD = 8
  * - `destructive`: destructive action (`bg-destructive text-white`). */
 export type Variant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive'
 
-/** shadcn `size`:
+/** Button sizes:
  * - `xs`: `h-6 px-2 gap-1 text-xs`;
+ * - `compact`: like `xs`, with a 28pt height and 14pt text line height;
  * - `sm`: `h-8 px-3 gap-1.5`;
  * - `default`: `h-9 px-4 gap-2`;
  * - `lg`: `h-10 px-6 gap-2`;
  * - `icon-xs`: `size-6`; `icon-sm`: `size-8`; `icon`: `size-9`; `icon-lg`: `size-10`. */
-export type Size = 'xs' | 'sm' | 'default' | 'lg' | 'icon-xs' | 'icon-sm' | 'icon' | 'icon-lg'
+export type Size =
+  | 'xs'
+  | 'compact'
+  | 'sm'
+  | 'default'
+  | 'lg'
+  | 'icon-xs'
+  | 'icon-sm'
+  | 'icon'
+  | 'icon-lg'
 
 function sizeHeight(size: Size): number {
   switch (size) {
     case 'xs':
     case 'icon-xs':
       return 24
+    case 'compact':
+      return 28
     case 'sm':
     case 'icon-sm':
       return 32
@@ -55,13 +67,17 @@ function isIcon(size: Size): boolean {
   return size === 'icon-xs' || size === 'icon-sm' || size === 'icon' || size === 'icon-lg'
 }
 
-/** Icon side length (shadcn `[&_svg]:size-4`, `size-3` for `xs`). */
+function isSmallText(size: Size): boolean {
+  return size === 'xs' || size === 'compact'
+}
+
+/** Icon side length (shadcn `[&_svg]:size-4`, `size-3` for small buttons). */
 export function glyphSize(size: Size): number {
-  return size === 'xs' || size === 'icon-xs' ? 12 : 16
+  return isSmallText(size) || size === 'icon-xs' ? 12 : 16
 }
 
 function textSize(size: Size): number {
-  return size === 'xs' ? 12 : 14
+  return isSmallText(size) ? 12 : 14
 }
 
 /** Text / icon color for a variant (reading subscribes to appearance). */
@@ -110,8 +126,13 @@ function shellStyle(variant: Variant, size: Size): ViewStyle {
   if (isIcon(size)) {
     box.width = h
   } else {
-    const [pad, gap] =
-      size === 'xs' ? [8, 4] : size === 'sm' ? [12, 6] : size === 'lg' ? [24, 8] : [16, 8]
+    const [pad, gap] = isSmallText(size)
+      ? [8, 4]
+      : size === 'sm'
+        ? [12, 6]
+        : size === 'lg'
+          ? [24, 8]
+          : [16, 8]
     box.paddingHorizontal = pad
     box.gap = gap
   }
@@ -241,7 +262,7 @@ export function TextButton(props: TextButtonProps) {
       <Text
         style={{
           fontSize: textSize(props.size),
-          lineHeight: textSize(props.size),
+          lineHeight: props.size === 'compact' ? 14 : textSize(props.size),
           fontWeight: '500',
           color: foreground(props.variant),
         }}

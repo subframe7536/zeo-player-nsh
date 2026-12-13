@@ -25,6 +25,7 @@ import {
   SectionTitle,
   Section,
   WrapRow,
+  RemoveCoverButton,
 } from '../../features/metadata/widgets'
 import { isCuePath } from '../../lib/metadata/rules'
 import { border, fg, mutedFg, popover } from '../../styles/theme'
@@ -250,13 +251,13 @@ export function BatchPanel(props: { paths: Array<string>; onClose: () => void })
             <WrapRow label={t('meta.batch.exportLabel')}>
               <TextButton
                 variant="outline"
-                size="sm"
+                size="compact"
                 label={t('meta.batch.exportLyrics')}
                 onPress={() => exportOpen.set('lyrics')}
               />
               <TextButton
                 variant="outline"
-                size="sm"
+                size="compact"
                 label={t('meta.batch.exportCover')}
                 onPress={() => exportOpen.set('cover')}
               />
@@ -429,7 +430,7 @@ function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
             </Text>
             <TextButton
               variant="ghost"
-              size="sm"
+              size="compact"
               label={t('meta.batch.undo')}
               onPress={() => props.draft.update((d) => ({ ...d, cover: { kind: 'keep' } }))}
             />
@@ -439,13 +440,12 @@ function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <TextButton
             variant="outline"
-            size="sm"
+            size="compact"
             label={t('meta.batch.replaceEllipsis')}
             onPress={() => void pick()}
           />
-          <TextButton
-            variant="outline"
-            size="sm"
+          <RemoveCoverButton
+            size="compact"
             label={t('meta.batch.remove')}
             onPress={() => props.draft.update((d) => ({ ...d, cover: { kind: 'remove' } }))}
           />

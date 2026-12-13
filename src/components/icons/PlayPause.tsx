@@ -6,18 +6,19 @@ const MORPH_EASE = Easing.bezier(0.25, 1.0, 0.5, 1.0)
 
 type Quad = Array<[number, number]>
 
+// Inset the play vertices to keep its visible bounds with the rounder stroke.
 const PLAY_SHAPES: Array<Quad> = [
   [
-    [7.75, 5.69],
-    [12.91, 9.09],
-    [12.91, 14.91],
-    [7.75, 18.31],
+    [8.25, 6.19],
+    [12.87, 9.32],
+    [12.87, 14.68],
+    [8.25, 17.81],
   ],
   [
-    [12.91, 9.09],
-    [17.34, 12.0],
-    [17.34, 12.0],
-    [12.91, 14.91],
+    [12.87, 9.32],
+    [16.84, 12.0],
+    [16.84, 12.0],
+    [12.87, 14.68],
   ],
 ]
 
@@ -36,8 +37,9 @@ const PAUSE_SHAPES: Array<Quad> = [
   ],
 ]
 
-/** Stroke width (in 24x24 grid): corner radius is half of this. */
-const MORPH_STROKE = 3.5
+/** Stroke widths on the 24×24 grid: the corner radius is half the stroke width. */
+const PLAY_STROKE = 4.5
+const PAUSE_STROKE = 3.5
 
 export interface PlayPauseProps {
   size: number
@@ -60,6 +62,7 @@ export function PlayPause(props: PlayPauseProps) {
   })
   const lerp = (a: number, b: number) =>
     morph.interpolate({ inputRange: [0, 1], outputRange: [a, b] })
+  const stroke = lerp(PLAY_STROKE, PAUSE_STROKE)
   const points = PLAY_SHAPES.map((shape, s) =>
     shape.map(([px, py], i) => {
       const [qx, qy] = PAUSE_SHAPES[s]![i]!
@@ -75,7 +78,7 @@ export function PlayPause(props: PlayPauseProps) {
         cx.scale(scale, scale)
         cx.fillStyle = c
         cx.strokeStyle = c
-        cx.lineWidth = MORPH_STROKE
+        cx.lineWidth = stroke
         cx.lineJoin = 'round'
         cx.beginPath()
         for (const quad of points) {

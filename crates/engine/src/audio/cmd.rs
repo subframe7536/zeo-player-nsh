@@ -30,22 +30,73 @@ fn apply_queue_order(
     mode: LoopMode,
     loaded: &mut Option<Loaded>,
 ) {
-    let queue = ordered_queue(base_queue, mode);
-    let mut slot = shared.track.lock().unwrap();
-    let mut t = (**slot).clone();
-    if let Some(path) = &t.path {
-        t.queue_index = queue
-            .iter()
-            .position(|p| p == path)
-            .map(|i| i as i64)
-            .unwrap_or(t.queue_index.max(0));
-    }
-    t.queue = queue;
-    *slot = Arc::new(t);
-    // Order changed: prefetched "next" track may no longer be next, so drop and re-prefetch.
+    replace_queue_order(shared, ordered_queue(base_queue, mode));
+    // Order changed: prefetched "next" may no longer be next, so drop and re-prefetch.
     if let Some(l) = loaded.as_mut() {
         l.tail.cancel_prefetch();
     }
+}
+
+fn replace_queue_order(shared: &Shared, queue: Arc<Vec<String>>) {
+    let mut slot = shared.track.lock().unwrap();
+    let mut track = (**slot).clone();
+    set_track_queue(&mut track, queue);
+    *slot = Arc::new(track);
+}
+
+fn set_track_queue(track: &mut TrackPublic, queue: Arc<Vec<String>>) {
+    if let Some(path) = &track.path {
+        track.queue_index = queue
+            .iter()
+            .position(|p| p == path)
+            .map(|i| i as i64)
+            .unwrap_or(track.queue_index.max(0));
+    }
+    track.queue = queue;
+}
+
+fn reshuffle_queue(
+    shared: &Arc<Shared>,
+    media: &MediaSession,
+    base_queue: &Arc<Vec<String>>,
+    loaded: &mut Option<Loaded>,
+    dev_rate: u32,
+) {
+    if shared.loop_mode() != LoopMode::Random || base_queue.len() < 2 {
+        return;
+    }
+    let previous = shared.track.lock().unwrap().queue.clone();
+    let mut queue = ordered_queue(base_queue, LoopMode::Random);
+    if queue == previous {
+        // An identical draw is common for short queues. Rotate to change the displayed
+        // order without losing the spread between artists.
+        Arc::make_mut(&mut queue).rotate_left(1);
+        if queue == previous {
+            return;
+        }
+    }
+    if let Some(l) = loaded.as_mut()
+        && let Some(boundary) = l.tail.boundary()
+    {
+        if shared.played.load(Ordering::Relaxed) >= boundary {
+            // The next track is already audible; promote it before remapping its index.
+            complete_switch(l, shared, media);
+        } else if let Ok(actual) = l.source.seek(shared.current_time()) {
+            // The ring may contain samples from the old next track as well as this one.
+            reset_ring(shared, actual, dev_rate);
+            l.reset_buffers();
+        } else {
+            // Keep the staged audio if the decoder cannot seek. Its promotion must
+            // carry the new queue, rather than restoring the order it was loaded with.
+            let next = match &mut l.tail {
+                Tail::Gapless(s) => &mut s.0.next,
+                Tail::GaplessDraining(s) => &mut s.0.next,
+                _ => unreachable!("a gapless boundary requires a prefetched track"),
+            };
+            set_track_queue(&mut next.public, queue.clone());
+        }
+    }
+    replace_queue_order(shared, queue);
 }
 
 pub(crate) fn handle_cmd(
@@ -209,6 +260,7 @@ pub(crate) fn handle_cmd(
             // move current track to its position in the new order.
             apply_queue_order(shared, base_queue, mode, loaded);
         }
+        EngineCmd::ReshuffleQueue => reshuffle_queue(shared, media, base_queue, loaded, dev_rate),
         EngineCmd::QueueAdd(paths) => {
             // Append to base queue and recompute order for current loop mode; move current
             // track to its new position (Random mode reorders the whole queue).

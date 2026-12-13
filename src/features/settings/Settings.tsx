@@ -443,7 +443,7 @@ function ContentColumn(props: { query: () => string }) {
                     borderBottomColor: border(),
                   }}
                 >
-                  <Text style={{ fontSize: 15, lineHeight: 15, fontWeight: '600', color: fg() }}>
+                  <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', color: fg() }}>
                     {paneTitle(p)}
                   </Text>
                   <View style={{ flex: 1 }} />

@@ -55,8 +55,10 @@ test('Sidebar navigates across library views', async () => {
   // Player bar is present (shared player may already have a track loaded by another test, so don't assert "未在播放").
   await app.waitFor('label:播放队列')
   // Settings dialog: left nav categories + right options, defaults to "Appearance".
+  expect(app.layout('role:link[设置] >> text:设置')?.height).toBe(18)
   await app.press('设置')
   await app.waitFor('id:settings-content >> label:外观')
+  expect(app.layout('id:settings-content >> text:外观 >> nth=0')?.height).toBe(20)
   for (const label of ['曲库', '播放', '歌词', '封面', '窗口', '其他', '通用', '元数据']) {
     if (!has(app, label)) {
       throw new Error(`${label}: ${texts(app)}`)
@@ -80,6 +82,7 @@ test('Sidebar navigates across library views', async () => {
   expect(app.texts().some((t) => t.startsWith('预览 ·'))).toBe(false)
   await app.press('id:settings-nav >> role:button[曲库]')
   await app.waitFor('音乐文件夹')
+  expect(app.layout('id:settings-content >> text:音乐文件夹')?.height).toBe(20)
   for (const label of ['添加文件夹…', '重建曲库', '监视文件夹变化']) {
     if (!has(app, label)) {
       throw new Error(`${label}: ${texts(app)}`)

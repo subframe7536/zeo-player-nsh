@@ -11,7 +11,7 @@ import { Select } from '../../components/forms/Select'
 import { Icon } from '../../components/icons/Icon'
 import { CueBadge } from '../../components/media/Badges'
 import { Cover } from '../../components/media/Cover'
-import { IconButton, TextButton, Tip, ButtonShell, glyphSize } from '../../components/ui/Button'
+import { IconButton, TextButton, Tip } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
 import { TextArea, TextAreaHeight, TextInput } from '../../components/ui/TextInput'
 import { useApp } from '../../hooks/useApp'
@@ -24,6 +24,11 @@ import { CandidateRow } from './BatchMatchDialog'
 import { GenreInput } from './GenreInput'
 import { allValid, diffFieldEdits, coverEditJson, pickLyricsText } from './SinglePanel'
 import type { Fields, CoverChange } from './SinglePanel'
+import { RemoveCoverButton } from './widgets'
+
+type MatchAsset = 'cover' | 'lyrics'
+type PendingAssets = Record<MatchAsset, number | null>
+const hasPendingAssets = (p: PendingAssets) => p.cover !== null || p.lyrics !== null
 
 interface TagDraft {
   path: string
@@ -131,6 +136,7 @@ export function EditInfoDialog(props: { path: string }) {
   // Generation counters to remount uncontrolled inputs with new values after fill / reset.
   const formGen = signal(0)
   const lyricsGen = signal(0)
+  const pendingAssets = signal<PendingAssets>({ cover: null, lyrics: null })
   const close = () => closeEditInfo()
   const save = () => {
     const d = untracked(draft)
@@ -169,7 +175,12 @@ export function EditInfoDialog(props: { path: string }) {
                 {t('meta.editInfo.cueHint')}
               </Text>
             </If>
-            <MatchCard draft={draft} formGen={formGen} lyricsGen={lyricsGen} />
+            <MatchCard
+              draft={draft}
+              formGen={formGen}
+              lyricsGen={lyricsGen}
+              pending={pendingAssets}
+            />
             <Each of={[formGen()]}>{() => <FieldsForm draft={draft} formGen={formGen} />}</Each>
             <LyricsBlock draft={draft} remount={lyricsGen} />
             <Labeled
@@ -208,7 +219,7 @@ export function EditInfoDialog(props: { path: string }) {
             variant="default"
             size="default"
             label={t('common.save')}
-            disabled={draft().saving || !valid(draft())}
+            disabled={draft().saving || hasPendingAssets(pendingAssets()) || !valid(draft())}
             onPress={save}
           />
         </DialogFooter>
@@ -534,19 +545,12 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
             label={t('meta.editInfo.changeCover')}
             onPress={() => void pick()}
           />
-          {/* Destructive action: ghost shell + destructive text color. */}
-          <ButtonShell
-            variant="ghost"
+          <RemoveCoverButton
             size="sm"
-            accessibilityLabel={t('meta.editInfo.deleteCover')}
+            label={t('meta.editInfo.deleteCover')}
             disabled={removeDisabled()}
             onPress={() => setCover({ kind: 'remove' })}
-          >
-            <Icon name="trash" size={glyphSize('sm')} color={destructive()} />
-            <Text style={{ fontSize: 14, lineHeight: 14, fontWeight: '500', color: destructive() }}>
-              {t('meta.editInfo.deleteCover')}
-            </Text>
-          </ButtonShell>
+          />
           <View style={{ flex: 1 }} />
           <If
             when={cue}
@@ -681,16 +685,17 @@ function LyricsBlock(props: { draft: Signal<TagDraft>; remount: Signal<number> }
   )
 }
 
-/** Single-track "Online Match" card: keyword + source dropdown + "Match", candidates expand inline;
- * clicking a candidate fills text fields, then fetches cover and lyrics asynchronously for user review before "Save". */
+/** Online candidates can supply tags, a cover, or lyrics independently before saving. */
 function MatchCard(props: {
   draft: Signal<TagDraft>
   formGen: Signal<number>
   lyricsGen: Signal<number>
+  pending: Signal<PendingAssets>
 }) {
   const { matchPrefs, updateMatchPrefs } = useApp().settings
   const draft = props.draft
   const d0 = untracked(draft)
+  const cue = isCuePath(d0.path)
   const source = signal(untracked(matchPrefs).single_source)
   const keyword = signal(
     Matcher.keyword(d0.path, d0.values.Title ?? '', d0.values.Artist ?? '', d0.values.Album ?? ''),
@@ -700,8 +705,10 @@ function MatchCard(props: {
   const expanded = signal(false)
   const status = signal<string | null>(null)
   const thumbs = signal<Record<string, string>>({})
+  const assetLabel = (asset: MatchAsset) =>
+    t(asset === 'cover' ? 'matchPrefs.fields.cover' : 'matchPrefs.fields.lyrics')
   let searchToken = 0
-  let lyricToken = 0
+  let assetToken = 0
   let alive = true
   cleanup(() => {
     alive = false
@@ -761,7 +768,10 @@ function MatchCard(props: {
       },
     )
   }
-  const apply = (c: CandidateJs) => {
+  const applyTags = (c: CandidateJs) => {
+    if (untracked(draft).saving) {
+      return
+    }
     const fill = c.fill
     draft.update((d) => {
       const values = { ...d.values }
@@ -769,36 +779,58 @@ function MatchCard(props: {
       return { ...d, values, error: null }
     })
     props.formGen.update((g) => g + 1)
-    expanded.set(false)
-    status.set(t('meta.editInfo.fetchingAssets', { source: fill.sourceLabel }))
-    const tok = ++lyricToken
-    if (fill.coverUrl !== null && fill.coverUrl !== undefined) {
-      void Matcher.download(fill.coverUrl, `cover-${c.key}`).then((dl) => {
-        if (!alive || tok !== lyricToken || !dl) {
-          return
-        }
-        const cover: CoverChange = { kind: 'replace', src: dl.path }
-        draft.update((d) => (d.coverTarget ? { ...d, coverFile: cover } : { ...d, cover }))
-      })
+    status.set(t('meta.editInfo.filledTags', { source: fill.sourceLabel }))
+  }
+  const applyAsset = async (asset: MatchAsset, c: CandidateJs) => {
+    const start = untracked(draft)
+    const url = c.fill.coverUrl
+    if (start.saving || (asset === 'cover' ? !url : cue)) {
+      return
     }
-    void Matcher.lyric(c.raw).then((lrc) => {
-      if (!alive || tok !== lyricToken) {
-        return
-      }
-      if (lrc !== null && lrc !== undefined) {
-        draft.update((d) =>
-          d.lrcTarget ? { ...d, lrcText: lrc } : { ...d, values: { ...d.values, Lyrics: lrc } },
-        )
-        props.lyricsGen.update((g) => g + 1)
-        status.set(t('meta.editInfo.filledWithLyrics', { source: fill.sourceLabel }))
-      } else {
-        status.set(t('meta.editInfo.filledNoLyrics', { source: fill.sourceLabel }))
-      }
-    })
+    const field = assetLabel(asset)
+    const sidecar = (d: TagDraft) => (asset === 'cover' ? d.coverTarget : d.lrcTarget)
+    const target = sidecar(start)
+    const valueAtTarget = (d: TagDraft) =>
+      asset === 'cover' ? (target ? d.coverFile : d.cover) : target ? d.lrcText : d.values.Lyrics
+    const token = ++assetToken
+    props.pending.update((p) => ({ ...p, [asset]: token }))
+    const result = await (
+      asset === 'cover' && url
+        ? Matcher.download(url, `cover-${c.key}-${token}`).then((d) => d?.path)
+        : Matcher.lyric(c.raw)
+    ).catch(() => null)
+    if (!alive || untracked(props.pending)[asset] !== token) {
+      return
+    }
+    props.pending.update((p) => ({ ...p, [asset]: null }))
+    if (!result?.trim()) {
+      status.set(t('meta.editInfo.assetUnavailable', { field }))
+      return
+    }
+    // A manual edit or target switch during the fetch takes precedence.
+    const current = untracked(draft)
+    if (sidecar(current) !== target || valueAtTarget(current) !== valueAtTarget(start)) {
+      status.set(t('meta.editInfo.assetDraftChanged', { field }))
+      return
+    }
+    if (asset === 'cover') {
+      const cover: CoverChange = { kind: 'replace', src: result }
+      draft.set(
+        target ? { ...current, coverFile: cover, error: null } : { ...current, cover, error: null },
+      )
+    } else {
+      draft.set(
+        target
+          ? { ...current, lrcText: result, error: null }
+          : { ...current, values: { ...current.values, Lyrics: result }, error: null },
+      )
+      props.lyricsGen.update((g) => g + 1)
+    }
+    status.set(t('meta.editInfo.filledAsset', { field, source: c.fill.sourceLabel }))
   }
   const reset = () => {
-    // Cancel in-flight cover download and lyrics fetch so stale callbacks don't overwrite after reset.
-    lyricToken++
+    // Discard pending results so they cannot overwrite the reset draft.
+    props.pending.set({ cover: null, lyrics: null })
     draft.update((d) => ({
       ...d,
       values: { ...d.original },
@@ -814,6 +846,21 @@ function MatchCard(props: {
   const visible = computed(
     () => searching() || (status() !== null && status() !== undefined) || candidates().length > 0,
   )
+  const message = () => {
+    const { cover, lyrics } = props.pending()
+    if (cover !== null || lyrics !== null) {
+      const fields = [
+        cover !== null ? assetLabel('cover') : '',
+        lyrics !== null ? assetLabel('lyrics') : '',
+      ]
+      return t('meta.editInfo.fetchingAsset', {
+        field: fields.filter(Boolean).join(t('common.listSep')),
+      })
+    }
+    return searching()
+      ? t('meta.editInfo.searching')
+      : (status() ?? t('meta.editInfo.foundCandidates', { count: candidates().length }))
+  }
   return (
     <View
       style={{
@@ -870,11 +917,35 @@ function MatchCard(props: {
                 <View style={{ gap: 2 }}>
                   <Each of={candidates()} key={(c) => c.key}>
                     {(c) => (
-                      <CandidateRow
-                        c={untracked(c)}
-                        thumb={() => thumbs()[untracked(c).key] ?? null}
-                        onPress={() => apply(untracked(c))}
-                      />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <CandidateRow
+                            c={untracked(c)}
+                            thumb={() => thumbs()[untracked(c).key] ?? null}
+                            onPress={() => applyTags(untracked(c))}
+                          />
+                        </View>
+                        <TextButton
+                          size="compact"
+                          variant="outline"
+                          label={t('meta.editInfo.useCover')}
+                          accessibilityLabel={t('meta.editInfo.useCandidateCover', {
+                            title: c().title,
+                          })}
+                          disabled={draft().saving || !c().fill.coverUrl}
+                          onPress={() => void applyAsset('cover', untracked(c))}
+                        />
+                        <TextButton
+                          size="compact"
+                          variant="outline"
+                          label={t('meta.editInfo.useLyrics')}
+                          accessibilityLabel={t('meta.editInfo.useCandidateLyrics', {
+                            title: c().title,
+                          })}
+                          disabled={draft().saving || cue}
+                          onPress={() => void applyAsset('lyrics', untracked(c))}
+                        />
+                      </View>
                     )}
                   </Each>
                 </View>
@@ -900,9 +971,7 @@ function MatchCard(props: {
                 color: mutedFg(),
               }}
             >
-              {searching()
-                ? t('meta.editInfo.searching')
-                : (status() ?? t('meta.editInfo.foundCandidates', { count: candidates().length }))}
+              {message()}
             </Text>
             <If when={candidates().length > 0}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -912,7 +981,9 @@ function MatchCard(props: {
                   label={t('meta.editInfo.resetOriginal')}
                   tint={mutedFg()}
                   tip={t('meta.editInfo.resetOriginal')}
-                  disabled={draft().saving || !hasAnyEdits(draft())}
+                  disabled={
+                    draft().saving || (!hasAnyEdits(draft()) && !hasPendingAssets(props.pending()))
+                  }
                   onPress={reset}
                 />
                 <IconButton

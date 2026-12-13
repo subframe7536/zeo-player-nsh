@@ -185,6 +185,7 @@ function Body() {
         <NavRow
           glyph="settings"
           label={t('nav.settings')}
+          labelLineHeight={18}
           selected={settingsOpen()}
           onPress={() => setSettingsOpen(true)}
         />

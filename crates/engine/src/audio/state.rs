@@ -65,6 +65,8 @@ pub enum EngineCmd {
     Previous,
     /// Set loop mode (reorders queue for the new mode; keeps current track).
     SetLoopMode(LoopMode),
+    /// Generate a new order for the current queue in Random mode.
+    ReshuffleQueue,
     /// Append paths to the end of the current queue (keeps current track and play state).
     QueueAdd(Vec<String>),
     /// Output device event (see [`DeviceEvent`]).

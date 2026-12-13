@@ -41,6 +41,7 @@ import {
   LoadingInput,
   WrapRow,
   formatRenameError,
+  RemoveCoverButton,
 } from './widgets'
 
 export type Fields = Record<string, string>
@@ -534,7 +535,7 @@ function ImportLyricsRow(props: { draft: Signal<SingleDraft>; remount: Signal<nu
     <WrapRow label="">
       <TextButton
         variant="outline"
-        size="sm"
+        size="compact"
         label={t('meta.single.importLyrics')}
         disabled={cue || isSaving(props.draft())}
         onPress={() => void pick()}
@@ -654,14 +655,13 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
       <View style={{ gap: 6 }}>
         <TextButton
           variant="outline"
-          size="sm"
+          size="compact"
           label={t('meta.single.replaceCover')}
           disabled={busy()}
           onPress={() => void pick()}
         />
-        <TextButton
-          variant="outline"
-          size="sm"
+        <RemoveCoverButton
+          size="compact"
           label={t('meta.single.removeCover')}
           disabled={busy()}
           onPress={() =>

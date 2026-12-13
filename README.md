@@ -13,7 +13,7 @@ Website: https://subframe7536.github.io/zeo-player-nsh/
 ### Library & Tags
 
 - **Metadata Table**: Manage metadata across your entire library in a multi-column table that scrolls smoothly even with tens of thousands of tracks. Show/hide, resize, sort, and filter columns; edit single or multiple tracks directly into files without interrupting playback.
-- **Online Matching**: Smart multi-source aggregation for looking up and filling tags on single tracks or in batch, including covers and lyrics.
+- **Online Matching**: Smart multi-source search for single tracks or batches. In the single-track editor, choose tags, cover art, and lyrics independently, even from different results.
 - **Metadata Tools**: Batch rename by template; auto-fix garbled text encodings (GBK / Big5 / Shift-JIS / EUC-KR); batch import and export lyrics and covers.
 - **Format Conversion**: Convert audio files to other formats using [ffmpeg](https://ffmpeg.org).
 - **Metadata History**: Keeps snapshots of the last 30 tag writes (including covers) for one-click rollback.
@@ -25,7 +25,7 @@ Website: https://subframe7536.github.io/zeo-player-nsh/
 
 - **Gapless Playback**: Preloads the next track before the current one finishes for seamless transitions.
 - **10-Band Equalizer**: 31 Hz–16 kHz with smooth adjustment and headroom clipping protection.
-- **Shuffle Algorithm**: Optimized shuffle that minimizes consecutive tracks from the same artist.
+- **Shuffle Algorithm**: Optimized shuffle that minimizes consecutive tracks from the same artist. In Shuffle mode, refresh the queue order without restarting the current track.
 - **Volume Optimization**: Smooth fade-in/fade-out on pause and track changes, ReplayGain loudness normalization, and auto-pause when headphones or Bluetooth disconnect.
 
 ### Interface & System

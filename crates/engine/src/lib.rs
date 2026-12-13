@@ -318,6 +318,11 @@ impl Player {
         self.engine.send(EngineCmd::SetLoopMode(mode));
     }
 
+    /// Reshuffle the current queue in Random mode without changing playback state.
+    pub fn reshuffle_queue(&self) {
+        self.engine.send(EngineCmd::ReshuffleQueue);
+    }
+
     /// Cycle to the next loop mode (All -> Single -> Random).
     pub fn cycle_loop_mode(&self) {
         self.set_loop_mode(self.engine.shared.loop_mode().cycle());
