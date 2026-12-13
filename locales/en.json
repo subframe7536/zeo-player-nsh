@@ -342,7 +342,7 @@
     "tools": {
       "match": "Batch Auto-Match",
       "encoding": "Fix Encoding",
-      "rename": "Batch Rename",
+      "rename": "Rename Files",
       "convert": "Convert Format",
       "history": "Tag History"
     },

@@ -71,7 +71,7 @@ test('Metadata row press opens single-select panel', async () => {
   expect(app.value('label:标题')).toBe('测试歌曲')
 })
 
-// Toolbar "批量重命名": disabled when nothing selected, enabled after Select All, opens
+// Toolbar "重命名文件": disabled when nothing selected, enabled after Select All, opens
 // template dialog (presets + placeholder reference); directory separator in template shows
 // red error and disables "重命名 N 首"; clicking a preset applies immediately. "乱码修复"
 // is likewise enabled by selection count.
@@ -84,10 +84,10 @@ test('Batch rename rejects directory separators', async () => {
   await app.waitFor('label:全选')
   await app.waitFor('text:测试歌曲')
   // Nothing selected: both batch tool buttons are disabled.
-  expect(app.enabled('label:批量重命名')).toBe(false)
+  expect(app.enabled('label:重命名文件')).toBe(false)
   expect(app.enabled('label:乱码修复')).toBe(false)
   await app.press('label:全选')
-  await app.press('label:批量重命名')
+  await app.press('label:重命名文件')
   await app.waitFor('label:模板')
   await app.waitFor('text:{filename}')
   await app.type('label:模板', 'a/b')

@@ -53,7 +53,7 @@ test('Rename template and fix encoding dialogs', async () => {
   }
   const app = await openMetadata()
   await app.press('label:全选')
-  await app.press('label:批量重命名')
+  await app.press('label:重命名文件')
   await app.waitFor('text:{filename}')
   expect(app.enabled('label:执行重命名')).toBe(false)
   await app.press('text:{artist} - {title}')

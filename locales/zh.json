@@ -342,7 +342,7 @@
     "tools": {
       "match": "批量自动匹配",
       "encoding": "乱码修复",
-      "rename": "批量重命名",
+      "rename": "重命名文件",
       "convert": "转换格式",
       "history": "标签历史"
     },
