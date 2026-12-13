@@ -3,8 +3,6 @@ use std::sync::{Mutex, OnceLock, mpsc};
 
 use crate::MetaCache;
 
-use super::decode_cover;
-
 // --- Dominant color ----------------------------------------------------------
 
 /// Completed `(track_path, dominant_hue)` broadcast by worker thread to subscribed UI instances.
@@ -22,27 +20,16 @@ pub fn subscribe_dominant() -> mpsc::Receiver<HueDone> {
     rx
 }
 
-/// Stored dominant cover color for `path` (synchronous UI read; stored in SQLite track row,
-/// computed during scan without a separate in-memory cache layer).
+/// Synchronously read the dominant color stored in the SQLite track row.
 pub fn art_hue(path: &Path) -> Option<(f32, f32)> {
     MetaCache::global().art_hue(path)
 }
 
-/// Compute dominant color when missing in DB (covers worker thread; every track with artwork
-/// passes through here during scan so `art_hue` is populated in DB). Prefers the already-cached
-/// `cached` thumbnail (small JPEG, saves a lofty + full-image decode), falling back to decoding
-/// from cover source (same priority order as [`cover_source`]: local sidecar <-> embedded) only
-/// if it fails to open. A gray thumbnail (`palette_hue` is `None`) does not fall back — it is
-/// scaled from the cover source so the original has no hue either, and falling back would waste
-/// a full-size decode (tens of MBs of temporary buffer for large embedded art).
-pub(crate) fn ensure_hue(path: &Path, cached: &Path) {
-    if MetaCache::global().art_hue(path).is_some() {
-        return;
-    }
-    let hue = match image::open(cached) {
-        Ok(img) => palette_hue(&img),
-        Err(_) => decode_cover(path).and_then(|img| palette_hue(&img)),
-    };
+/// Only decode originals for color analysis when the UI requests a hue.
+pub(super) fn compute_hue(path: &Path, file: Option<&Path>) {
+    let hue = file
+        .and_then(|file| image::open(file).ok())
+        .and_then(|img| palette_hue(&img));
     store_hue(path, hue);
 }
 

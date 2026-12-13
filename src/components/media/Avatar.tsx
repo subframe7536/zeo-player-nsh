@@ -16,7 +16,7 @@ export function Avatar(props: {
   const glyph = () => (props.size !== null && props.size !== undefined ? props.size * 0.4 : 64)
   const src = () =>
     props.cover !== null && props.cover !== undefined
-      ? coverForAlways(props.cover, props.size ?? 168)
+      ? coverForAlways(props.cover)
       : null
   return (
     <View

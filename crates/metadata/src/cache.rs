@@ -118,6 +118,10 @@ impl MetaCache {
         // Flush pending old keys first: DB will UPDATE to new keys afterwards; otherwise pending
         // old keys would be flushed later as dead rows.
         self.flush();
+        // A renamed file will be extracted lazily under its new path and stamp.
+        for (old, _, _, _) in rows {
+            crate::covers::evict(Path::new(old));
+        }
         {
             let mut entries = self.entries.lock().unwrap();
             for (old, new, stamp, modified) in rows {

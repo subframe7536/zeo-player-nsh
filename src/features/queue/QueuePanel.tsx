@@ -171,7 +171,7 @@ function QueueRow(props: {
       </View>
       <If when={coversOn()} else={<Cover src={null} size={36} radius={6} />}>
         <CoverInitial
-          src={coverFor(path(), 36)}
+          src={coverFor(path())}
           letter={initialLetter(title(), path())}
           size={36}
           radius={6}

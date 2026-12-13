@@ -105,17 +105,15 @@ test(
       if (!hasCorpus()) {
         return
       }
-      // Wait for the cover thread to compute the dominant hue (written to the global metadata cache)
-      // so request_accent takes the fast sync path and doesn't rely on drain notifications
-      // that another test might consume first. Use the corpus path separator (originally `Path::join`).
+      // The first playback requests the dominant hue on demand.
       const root = corpusPath()
       const sine = `${root}${root.includes('\\') ? '\\' : '/'}sine.flac`
-      await app.waitUntil(() => TestKit.artHue(sine), { timeout: 10_000 })
       // Folders view -> click into the root folder so track rows appear. Double-press to play.
       await gotoFolders(app)
       await app.press('zeo-player-test-music')
       await app.waitFor('text:测试歌曲')
       await doublePress(app, 'role:button[测试歌曲]')
+      await app.waitUntil(() => TestKit.artHue(sine), { timeout: 10_000 })
       // Track title tinted to the cover color: cover accent has noticeable chroma.
       await app.waitUntil(
         () => {

@@ -87,6 +87,8 @@ pub enum EngineCmd {
         position: f64,
         playing: bool,
     },
+    /// Resolve the current artwork again after a cover source change.
+    RefreshCover,
 }
 
 /// Public track state (read across threads): cold fields—only change on track
@@ -99,13 +101,9 @@ pub struct TrackPublic {
     pub title: String,
     pub artist: String,
     pub album: String,
-    /// Large cover `data:` URI (`Arc`-shared: snapshot cloning only bumps refcount,
-    /// avoiding MB/s of heap churn during 100ms polling). Also reused as the
-    /// fullscreen blur background (`ui::now_playing`).
-    pub artwork: Option<Arc<str>>,
-    /// Cached list cover file path (reused by 1 Hz media session heartbeat to avoid sync stat).
+    /// Shared original file for the UI and system media session.
     pub cover_path: Option<PathBuf>,
-    /// Cover generation for this track has finished (`artwork: None` means genuinely no cover).
+    /// Cover generation for this track has finished (`cover_path: None` means genuinely no cover).
     pub covers_ready: bool,
     pub duration: f64,
     pub queue: Arc<Vec<String>>,

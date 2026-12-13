@@ -124,7 +124,7 @@ export function PlayerBar(props: PlayerBarProps) {
                 class="shadow-sm"
                 src={
                   currentPath() !== null && currentPath() !== undefined
-                    ? coverForAlways(currentPath()!, 48)
+                    ? coverForAlways(currentPath()!)
                     : null
                 }
                 size={48}

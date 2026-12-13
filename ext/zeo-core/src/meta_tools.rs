@@ -744,7 +744,7 @@ pub struct EditInfoJs {
     pub lrc: Option<String>,
     /// Sidecar cover image path.
     pub sidecar: Option<String>,
-    /// Cached thumbnail file for embedded cover (`null` if none).
+    /// Original image file for embedded cover (`null` if none).
     pub embedded: Option<String>,
     /// Whether embedded artwork is present.
     pub has_art: bool,
@@ -1099,7 +1099,7 @@ impl MetaTools {
                 .map(|s| s.to_string_lossy().into_owned()),
             embedded: has_art
                 .then(|| {
-                    zeo_metadata::covers::embedded_cover_file(p, zeo_metadata::covers::THUMB)
+                    zeo_metadata::covers::embedded_cover_file(p)
                         .map(|f| f.to_string_lossy().into_owned())
                 })
                 .flatten(),

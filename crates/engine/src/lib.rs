@@ -164,6 +164,11 @@ impl Player {
         self.engine.send(EngineCmd::Reload { position, playing });
     }
 
+    /// Refresh artwork and the media session without reopening the decoder.
+    pub fn refresh_cover(&self) {
+        self.engine.send(EngineCmd::RefreshCover);
+    }
+
     /// Restore the last played track (paused at its last position) if no track is
     /// loaded and the file still exists. Returns the restored path (loaded asynchronously).
     pub fn restore_last(&self) -> Option<String> {
@@ -497,8 +502,7 @@ impl Meta {
     }
 
     /// Dominant color of the track's cover `(hue 0..360, saturation 0..1)`, or
-    /// `None` if not yet computed: written to the global metadata cache during scan
-    /// or cover generation, and read synchronously here without triggering work.
+    /// `None` if not yet computed. Read synchronously without triggering work.
     pub fn art_hue(path: &str) -> Option<(f32, f32)> {
         zeo_metadata::covers::art_hue(Path::new(path))
     }

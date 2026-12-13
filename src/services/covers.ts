@@ -21,16 +21,14 @@ export function createCoversStore({ coversOn }: Pick<SettingsStore, 'coversOn'>)
     }),
   )
 
-  /** Cover (file path) for `path` regardless of the "show covers in lists" toggle: the player
-   * bar, home page and browse grids/heroes always show art. Slots <= 48 pt get thumbnails;
-   * larger get full size. */
-  function coverForAlways(path: string, pt: number): string | null {
+  /** All display sizes share a single original path. */
+  function coverForAlways(path: string): string | null {
     let cover = covers.get(path)
     if (!cover) {
       cover = signal<string | null>(null)
       covers.set(path, cover)
+      Covers.request(path)
     }
-    Covers.request(path, pt)
     return cover()
   }
 
@@ -38,14 +36,14 @@ export function createCoversStore({ coversOn }: Pick<SettingsStore, 'coversOn'>)
    * without creating a signal or issuing a request; reading the toggle subscribes callers to
    * changes. Only list rows use this (browse grids/heroes gate themselves and fall back to a
    * `Cover` placeholder). */
-  function coverFor(path: string, pt: number): string | null {
+  function coverFor(path: string): string | null {
     if (!coversOn()) {
       return null
     }
-    return coverForAlways(path, pt)
+    return coverForAlways(path)
   }
 
-  /** On hide to tray: drop all cover signals (thumbnails stay cached on disk and re-request on show). */
+  /** On hide to tray: drop all cover signals (originals stay cached on disk and re-request on show). */
   function forgetCovers(): void {
     covers.clear()
   }

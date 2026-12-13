@@ -373,9 +373,9 @@ pub(crate) fn load_track(
                     .map(|i| i as i64)
                     .unwrap_or(0)
             };
-            // If cover URI is already in memory (prefetched / previously played), include
+            // If the cover has already been extracted (prefetched / previously played), include
             // it immediately so track info and cover swap in the same frame without a
-            // placeholder flash; background `load_covers` still runs for hue/session/cache.
+            // placeholder flash; background `load_covers` still runs for session/cache.
             *shared.track.lock().unwrap() =
                 Arc::new(track_public(&path, &meta, queue, actual_index));
             shared.ready.store(true, Ordering::Relaxed);
@@ -385,17 +385,14 @@ pub(crate) fn load_track(
     shared.loading.store(false, Ordering::Relaxed);
 }
 
-/// Public track snapshot (shared by load and gapless switch): checks the in-memory
-/// artwork cache first (prefetched/warmed/played) and lets the cover thread fill
-/// it later if missing. Artwork is a generated data URI, never written to disk.
+/// Use a previously extracted cover immediately; fill misses off the audio thread.
 pub(crate) fn track_public(
     path: &std::path::Path,
     meta: &zeo_metadata::MetaInfo,
     queue: Arc<Vec<String>>,
     queue_index: i64,
 ) -> TrackPublic {
-    let artwork = zeo_metadata::covers::cached_artwork(path);
-    let cover_path = zeo_metadata::covers::cached_list(path).map(|(_, f)| f);
+    let cover_path = zeo_metadata::covers::cached_cover(path);
     let title = if !meta.title.is_empty() {
         meta.title.clone()
     } else {
@@ -418,8 +415,7 @@ pub(crate) fn track_public(
         title,
         artist,
         album,
-        covers_ready: artwork.is_some(),
-        artwork,
+        covers_ready: cover_path.is_some(),
         cover_path,
         duration: meta.duration,
         queue,
@@ -430,7 +426,7 @@ pub(crate) fn track_public(
 
 /// Prefetch next track (engine thread, while current track's tail plays): resolve
 /// next index per loop mode, read metadata, open decoder, prepare resampler and
-/// snapshot; warm covers on a background thread so `cached_artwork` usually hits
+/// snapshot; warm covers on a background thread so `cached_cover` usually hits
 /// at promotion. `None` if unresolvable or unopenable (falls back to `drain`).
 pub(crate) fn prefetch_next(
     shared: &Arc<Shared>,
@@ -458,7 +454,7 @@ pub(crate) fn prefetch_next(
     } else {
         meta.replaygain
     };
-    warm_covers(&path);
+    zeo_metadata::covers::request_warm(&path.to_string_lossy());
     let src_channels = source.channels;
     Some(NextTrack {
         source,
@@ -467,16 +463,6 @@ pub(crate) fn prefetch_next(
         rg,
         public: track_public(&path, &meta, queue, next_index),
     })
-}
-
-/// Warm covers for the next track (generates both artwork URI and list cover file
-/// without touching shared state) so the snapshot has art immediately on promotion.
-pub(crate) fn warm_covers(path: &std::path::Path) {
-    let path = path.to_path_buf();
-    std::thread::spawn(move || {
-        let _ = zeo_metadata::covers::artwork_uri(&path);
-        let _ = zeo_metadata::covers::list_cover_pub(&path);
-    });
 }
 
 /// Gapless switch boundary reached: promote prefetched `next`. `played` is the
@@ -506,21 +492,17 @@ pub(crate) fn complete_switch(l: &mut Loaded, shared: &Arc<Shared>, media: &Medi
     l.cover_pending = true;
     let mut public = next.public;
     // Pre-warming likely populated the artwork cache; check once more to avoid a placeholder frame.
-    if public.artwork.is_none()
+    if public.cover_path.is_none()
         && let Some(path) = public.path.as_deref().map(PathBuf::from)
     {
-        public.artwork = zeo_metadata::covers::cached_artwork(&path);
-        public.covers_ready = public.artwork.is_some();
+        public.cover_path = zeo_metadata::covers::cached_cover(&path);
+        public.covers_ready = public.cover_path.is_some();
     }
     *shared.track.lock().unwrap() = Arc::new(public);
     publish_media(shared, media, true);
 }
 
-/// Generate cover for the current track: 720px JPEG `data:` URI (for UI display,
-/// generated on demand without disk writes; also used by fullscreen blur) plus
-/// list cover file (reused by system media session `publish`). Tag reading +
-/// resize can take hundreds of ms on a cold cache, so run off the engine thread
-/// to avoid starving audio; `cover_gen` discards stale results on track change.
+/// Resolve the original off the engine thread. Discard stale results on track changes.
 pub(crate) fn load_covers(shared: &Arc<Shared>, media: &MediaSession) {
     let Some(path) = shared.track.lock().unwrap().path.clone() else {
         return;
@@ -533,9 +515,7 @@ pub(crate) fn load_covers(shared: &Arc<Shared>, media: &MediaSession) {
             return;
         }
         let file = std::path::Path::new(&path);
-        let cover = zeo_metadata::covers::artwork_uri(file);
-        // Cache list cover path on TrackPublic to avoid repeated stat on 1 Hz heartbeat.
-        let cover_path = zeo_metadata::covers::list_cover_pub(file).map(PathBuf::from);
+        let cover_path = zeo_metadata::covers::cover_file(file);
         {
             let mut slot = shared.track.lock().unwrap();
             if shared.cover_gen.load(Ordering::Relaxed) != gen_id
@@ -544,7 +524,6 @@ pub(crate) fn load_covers(shared: &Arc<Shared>, media: &MediaSession) {
                 return;
             }
             let mut t = (**slot).clone();
-            t.artwork = cover;
             t.cover_path = cover_path;
             t.covers_ready = true;
             *slot = Arc::new(t);

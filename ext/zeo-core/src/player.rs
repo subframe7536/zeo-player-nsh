@@ -102,7 +102,12 @@ fn signals() -> Signals {
             state: signal(state_of(&snap)),
             time: signal(snap.current_time),
             queue: signal(ids::ids_of(snap.track.queue.iter().map(String::as_str))),
-            artwork: signal(snap.track.artwork.as_deref().map(str::to_owned)),
+            artwork: signal(
+                snap.track
+                    .cover_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
+            ),
         };
         let mut last_track = snap.track.clone();
         spawn(async move {
@@ -116,8 +121,12 @@ fn signals() -> Signals {
                         s.queue
                             .set(ids::ids_of(snap.track.queue.iter().map(String::as_str)));
                     }
-                    s.artwork
-                        .set(snap.track.artwork.as_deref().map(str::to_owned));
+                    s.artwork.set(
+                        snap.track
+                            .cover_path
+                            .as_ref()
+                            .map(|p| p.to_string_lossy().into_owned()),
+                    );
                     last_track = snap.track.clone();
                 }
                 player().remember(&snap);
@@ -157,7 +166,12 @@ impl Player {
 
     /// Current track artwork (synchronous read).
     pub fn artwork_now() -> Option<String> {
-        player().state().track.artwork.as_deref().map(str::to_owned)
+        player()
+            .state()
+            .track
+            .cover_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     /// Current playback position (seconds, updates at ~10 Hz).
@@ -170,7 +184,7 @@ impl Player {
         signals().queue
     }
 
-    /// Current track large cover (`data:` URI, updates on track change; `null` if none).
+    /// Current track original cover (file path, updates on track change; `null` if none).
     pub fn artwork(_cx: &mut ModuleCx) -> Signal<Option<String>> {
         signals().artwork
     }

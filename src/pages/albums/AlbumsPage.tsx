@@ -50,7 +50,7 @@ export function AlbumsPage() {
                       class="shadow-md"
                       src={
                         g().cover !== null && g().cover !== undefined
-                          ? coverForAlways(g().cover!, 184)
+                          ? coverForAlways(g().cover!)
                           : null
                       }
                       letter={Array.from(g().title)[0] ?? ''}
@@ -111,7 +111,7 @@ function AlbumDetail(props: { groupKey: string }) {
                   class="shadow-xl"
                   src={
                     group.cover !== null && group.cover !== undefined
-                      ? coverForAlways(group.cover, 200)
+                      ? coverForAlways(group.cover)
                       : null
                   }
                   letter={Array.from(group.title)[0] ?? ''}

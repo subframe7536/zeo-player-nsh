@@ -1,140 +1,162 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
+use std::sync::{Condvar, Mutex, OnceLock, mpsc};
 
-use super::{TINY, list_cover, warm_cover};
+/// Completed (track path, original image path) for each UI instance.
+pub type CoverDone = (String, Option<String>);
 
-/// Completed `(track_path, actual_side, thumbnail_path)` broadcast by worker thread to subscribed UI instances.
-pub type CoverDone = (String, u32, Option<String>);
-type Subs = Arc<Mutex<Vec<mpsc::Sender<CoverDone>>>>;
-
-const WORKERS: usize = 3;
-
-/// Worker job: `Thumb` generates only list thumbnails (second field is required side; larger
-/// cached files are reused directly since there is at most one cached cover per audio file),
-/// while `Warm` generates all sizes (queue-tail preload — next 3 tracks after current so
-/// large cover / backdrop don't have to be computed on track switch).
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Job {
-    Thumb(String, u32),
-    Warm(String),
+#[derive(Default)]
+struct Queue {
+    visible: VecDeque<String>,
+    preload: VecDeque<String>,
+    pending: HashMap<String, bool>,
+    active: HashSet<String>,
+    hue: HashSet<String>,
 }
 
-/// Work queue: visible UI and queue-tail preload requests push to front (high priority), while
-/// scan warmup pushes to back (low priority); `queued` deduplicates by `(kind, path)` and
-/// drops duplicate requests already in the queue.
+impl Queue {
+    fn push(&mut self, path: &str, visible: bool) {
+        if let Some(priority) = self.pending.get_mut(path) {
+            if *priority || !visible {
+                return;
+            }
+            self.preload.retain(|p| p != path);
+        } else if !visible && self.active.contains(path) {
+            return;
+        }
+        self.pending.insert(path.to_owned(), visible);
+        // Changes during extraction get one follow-up, never a concurrent writer.
+        if !self.active.contains(path) {
+            self.schedule(path, visible);
+        }
+    }
+
+    fn schedule(&mut self, path: &str, visible: bool) {
+        if visible {
+            self.visible.push_front(path.to_owned());
+        } else {
+            self.preload.push_back(path.to_owned());
+        }
+    }
+
+    fn pop(&mut self) -> Option<String> {
+        let path = self
+            .visible
+            .pop_front()
+            .or_else(|| self.preload.pop_front())?;
+        self.pending.remove(&path);
+        self.active.insert(path.clone());
+        Some(path)
+    }
+
+    fn finish(&mut self, path: &str) {
+        self.active.remove(path);
+        if let Some(&visible) = self.pending.get(path) {
+            self.schedule(path, visible);
+        }
+    }
+}
+
+#[derive(Default)]
 struct Pool {
-    q: Arc<(Mutex<VecDeque<Job>>, Condvar)>,
-    queued: Arc<Mutex<HashSet<Job>>>,
-    subs: Subs,
+    queue: Mutex<Queue>,
+    ready: Condvar,
+    subs: Mutex<Vec<mpsc::Sender<CoverDone>>>,
 }
 
-fn publish(subs: &Mutex<Vec<mpsc::Sender<CoverDone>>>, item: CoverDone) {
-    let mut subs = subs.lock().unwrap();
-    subs.retain(|tx| tx.send(item.clone()).is_ok());
+impl Pool {
+    fn worker(&self) {
+        loop {
+            let path = {
+                let mut queue = self.queue.lock().unwrap();
+                loop {
+                    if let Some(path) = queue.pop() {
+                        break path;
+                    }
+                    queue = self.ready.wait(queue).unwrap();
+                }
+            };
+            let file = super::cover_file(Path::new(&path));
+            let url = file.as_ref().map(|p| p.to_string_lossy().into_owned());
+            // Ignore an obsolete result when a write or preference change queued a refresh.
+            let mut queue = self.queue.lock().unwrap();
+            if queue.pending.contains_key(&path) {
+                queue.finish(&path);
+                continue;
+            }
+            let hue = queue.hue.remove(&path);
+            drop(queue);
+            self.subs
+                .lock()
+                .unwrap()
+                .retain(|tx| tx.send((path.clone(), url.clone())).is_ok());
+            if hue {
+                super::compute_hue(Path::new(&path), file.as_deref());
+            }
+            self.queue.lock().unwrap().finish(&path);
+        }
+    }
 }
 
 fn pool() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| {
-        let q = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
-        let queued = Arc::new(Mutex::new(HashSet::new()));
-        let subs: Subs = Arc::new(Mutex::new(Vec::new()));
-        for i in 0..WORKERS {
-            let q = q.clone();
-            let queued = queued.clone();
-            let subs = subs.clone();
+        for i in 0..3 {
             std::thread::Builder::new()
                 .name(format!("zeo-player-cover-{i}"))
-                .spawn(move || {
-                    let (m, cv) = &*q;
-                    loop {
-                        let job = {
-                            let mut q = m.lock().unwrap();
-                            loop {
-                                if let Some(j) = q.pop_front() {
-                                    break j;
-                                }
-                                q = cv.wait(q).unwrap();
-                            }
-                        };
-                        // Remove from `queued` before working: re-requests while in-flight will re-enqueue
-                        // (the file may have changed and merits recomputing), while queued duplicates are dropped.
-                        queued.lock().unwrap().remove(&job);
-                        match job {
-                            Job::Thumb(path, side) => {
-                                let got = list_cover(Path::new(&path), side);
-                                publish(
-                                    &subs,
-                                    (
-                                        path,
-                                        got.as_ref().map(|(s, _)| *s).unwrap_or(side),
-                                        got.map(|(_, p)| p.to_string_lossy().into_owned()),
-                                    ),
-                                );
-                            }
-                            Job::Warm(path) => {
-                                let p = Path::new(&path);
-                                let got = warm_cover(p);
-                                publish(
-                                    &subs,
-                                    (
-                                        path,
-                                        got.as_ref().map(|(s, _)| *s).unwrap_or(TINY),
-                                        got.map(|(_, p)| p.to_string_lossy().into_owned()),
-                                    ),
-                                );
-                            }
-                        }
-                    }
-                })
+                .spawn(|| pool().worker())
                 .expect("spawn cover worker");
         }
-        Pool { q, queued, subs }
+        Pool::default()
     })
 }
 
-fn enqueue(job: Job, front: bool) {
+fn enqueue(path: &str, visible: bool) {
     let pool = pool();
-    if !pool.queued.lock().unwrap().insert(job.clone()) {
-        return;
-    }
-    let (m, cv) = &*pool.q;
-    let mut q = m.lock().unwrap();
-    if front {
-        q.push_front(job);
-    } else {
-        q.push_back(job);
-    }
-    cv.notify_one();
+    pool.queue.lock().unwrap().push(path, visible);
+    pool.ready.notify_one();
 }
 
-/// Request list cover for `path` (result broadcast to UI via [`subscribe_done`]): `side` is the
-/// required edge length; larger cached files are reused directly (at most one cached cover per
-/// audio file; smaller ones deleted after upgrade via [`prune_smaller`]). Worker also computes
-/// dominant color and writes to DB, broadcasting via [`subscribe_dominant`]. High priority:
-/// visible covers are pushed to the front ahead of scan warmup.
-pub fn request(path: &str, side: u32) {
-    enqueue(Job::Thumb(path.to_owned(), side), true);
+/// Visible covers take precedence over upcoming tracks.
+pub fn request(path: &str) {
+    enqueue(path, true);
 }
 
-/// Queue-tail preload: pre-generate all cover sizes (thumbnail + large cover + backdrop) for `path`;
-/// also pushed to front ahead of scan warmup.
+/// Extract the next track's original in advance.
 pub fn request_warm(path: &str) {
-    enqueue(Job::Warm(path.to_owned()), true);
+    enqueue(path, false);
 }
 
-/// Low-priority request (scan thumbnail warmup across library): outputs [`TINY`] only —
-/// sufficient for row slots and fast to generate; tracks needing large sizes upgrade on UI
-/// request. Pushed to back of queue.
-pub fn request_low(path: &str) {
-    enqueue(Job::Thumb(path.to_owned(), TINY), false);
+/// Share extraction with the UI, then sample the original on the worker.
+pub fn request_hue(path: &str) {
+    let pool = pool();
+    let mut queue = pool.queue.lock().unwrap();
+    if queue.hue.insert(path.to_owned()) {
+        queue.push(path, true);
+        pool.ready.notify_one();
+    }
 }
 
-/// Subscribe to completed `(track_path, actual_side, thumbnail_path)` events; each UI instance
-/// receives independently so parallel headless tests don't steal from each other.
+/// Each UI instance receives its own completion events.
 pub fn subscribe_done() -> mpsc::Receiver<CoverDone> {
     let (tx, rx) = mpsc::channel();
     pool().subs.lock().unwrap().push(tx);
     rx
+}
+
+#[test]
+fn promotion_and_refresh_are_serialized() {
+    let mut queue = Queue::default();
+    queue.push("next", false);
+    queue.push("visible", false);
+    queue.push("visible", true);
+    assert_eq!(queue.pop().as_deref(), Some("visible"));
+    queue.push("visible", true);
+    queue.push("visible", true);
+    assert_eq!(queue.pop().as_deref(), Some("next"));
+    assert!(queue.pop().is_none());
+    queue.finish("visible");
+    assert_eq!(queue.pop().as_deref(), Some("visible"));
+    queue.finish("visible");
+    assert!(queue.pop().is_none());
 }

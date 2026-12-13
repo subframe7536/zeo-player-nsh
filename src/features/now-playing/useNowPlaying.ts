@@ -73,7 +73,7 @@ export function createNowPlaying(
   /** Full-screen player has completely covered the window (fade-in done): underlying shell stops painting. */
   const fullCovered = signal(false)
 
-  // Lookahead preload: pre-generate cover sizes, parse lyrics, and compute waveforms
+  // Lookahead preload: extract original covers, parse lyrics, and compute waveforms
   // for the next 3 tracks in the queue. Re-runs on track/queue change; duplicates deduped in caches.
   effect(() => {
     currentPath()

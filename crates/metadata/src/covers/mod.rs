@@ -1,33 +1,17 @@
-//! Cover thumbnails: decode embedded artwork, resize to [`THUMB`] px, save as JPEG cache files
-//! (`covers` under data dir: macOS `~/Library/Application Support/ZeoPlayer/covers`,
-//! Windows `%APPDATA%\ZeoPlayer\covers`; named by path + modified + size + file fingerprint).
-//! Background thread pool handles requests; results are polled by the UI.
+//! Original cover files shared by all display sizes.
 
-mod art;
 mod files;
 mod hue;
 mod pool;
 #[cfg(test)]
 mod tests;
 
-pub use art::*;
 pub use files::*;
 pub use hue::*;
 pub use pool::*;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// Small list cover size (<=48pt slots: track rows, queue, chips, player bar): ~37 KB decoded
-/// each, 1/17th of 400px — scrolling mostly uses small slots, so NSH's 128 MB decode cache
-/// holds >10x more covers.
-pub const TINY: u32 = 96;
-/// Thumbnail side length (px; max list item is 200 pt on 2x display).
-pub const THUMB: u32 = 400;
-/// Large cover side length for current track (326 pt on fullscreen page, 2x display).
-pub const LARGE: u32 = 720;
-/// Backdrop image side length.
-pub const BACKDROP: u32 = 64;
 
 /// Local sidecar cover: `<stem>.jpg/jpeg/png/webp` in same directory (checks both lower/upper extensions).
 const SIDE_EXTS: [&str; 8] = ["jpg", "jpeg", "png", "webp", "JPG", "JPEG", "PNG", "WEBP"];
@@ -79,7 +63,7 @@ pub(crate) fn sidecar_files(path: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Thumbnail cache directory: `covers` under data dir (alongside `library.json` and `zeo-player.db`).
+/// Embedded cover cache directory: `covers` under data dir (alongside `library.json` and `zeo-player.db`).
 /// Overridable via `ZEO_PLAYER_CACHE_DIR` (for unit tests).
 pub(crate) fn cache_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("ZEO_PLAYER_CACHE_DIR") {
@@ -88,7 +72,32 @@ pub(crate) fn cache_dir() -> PathBuf {
     zeo_types::config::data_dir().join("covers")
 }
 
-/// Delete all thumbnails (library rebuild).
+/// One-time migration: only remove legacy, flat `<hash>-<size>.jpg` files.
+pub fn remove_legacy_thumbnails() {
+    let dir = cache_dir();
+    let marker = dir.join(".originals");
+    if marker.exists() || fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((hash, suffix)) = name.to_str().and_then(|s| s.split_once('-')) else {
+            continue;
+        };
+        if hash.len() == 16
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+            && matches!(suffix, "96.jpg" | "400.jpg" | "720.jpg" | "bg64.jpg")
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let _ = fs::write(marker, []);
+}
+
+/// Delete all extracted images (library rebuild).
 pub fn clear_cache() {
     let _ = std::fs::remove_dir_all(cache_dir());
 }

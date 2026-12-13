@@ -280,6 +280,7 @@ pub(crate) fn handle_cmd(
                     .store(replaygain_factor(&cfg, &l.rg).to_bits(), Ordering::Relaxed);
             }
         }
+        EngineCmd::RefreshCover => load_covers(shared, media),
         EngineCmd::Release { done } => {
             // Pause output and drop decoder (`Source` drop closes file)—atomic tag
             // replacement requires the file not be open (enforced on Windows).

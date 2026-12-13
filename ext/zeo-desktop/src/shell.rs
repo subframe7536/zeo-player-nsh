@@ -50,12 +50,11 @@ impl Shell {
     }
 
     /// Called on hide to tray: drops process-level caches (cover requests,
-    /// artwork LRU, lyrics, waveforms, in-memory metadata table, SQLite page
+    /// lyrics, waveforms, in-memory metadata table, SQLite page
     /// cache). The UI follows with `clearImageBudget` once the torn-down views
     /// have released their images, and with `trimMemory` every 30s while hidden.
     pub fn release_memory() {
         zeo_core::forget_covers();
-        zeo_metadata::covers::clear_artwork();
         zeo_engine::Meta::clear_lyrics();
         zeo_waveform::clear();
         zeo_metadata::MetaCache::global().drop_in_memory();

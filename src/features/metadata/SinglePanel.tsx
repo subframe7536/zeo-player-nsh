@@ -620,7 +620,7 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
     if (c?.kind === 'remove') {
       return null
     }
-    return coverForAlways(d().path, 80)
+    return coverForAlways(d().path)
   }
   const busy = () => !props.ready() || isSaving(d())
   const pick = async () => {

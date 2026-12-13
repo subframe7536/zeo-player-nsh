@@ -172,7 +172,7 @@ pub struct BatchSaved {
     pub errors: Vec<String>,
 }
 
-/// After writing: re-requests previously requested covers at their original sizes (cache keys include file stamp).
+/// Refresh previously requested covers after writing tags or sidecars.
 fn after_write(refreshed: &[String]) {
     if !refreshed.is_empty() {
         library_store().refresh_paths(refreshed);

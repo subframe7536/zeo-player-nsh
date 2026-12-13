@@ -122,6 +122,9 @@ fn signals() -> Signals {
                 s.watcher.set(watch_js());
                 let (tracks, dirs) = (lib.tracks(), lib.dirs());
                 if !Arc::ptr_eq(&tracks, &last_tracks) || !Arc::ptr_eq(&dirs, &last_dirs) {
+                    if !Arc::ptr_eq(&tracks, &last_tracks) {
+                        later(crate::covers::Covers::refresh_changed);
+                    }
                     last_tracks = tracks;
                     last_dirs = dirs;
                     s.version.update(|v| *v += 1.0);
@@ -439,8 +442,8 @@ impl Library {
                 let v: bool = parse(&key, &value)?;
                 optimistic(|c| c.prefer_local_covers = v);
                 later(move || {
-                    // Save config first so the cache key uses the new flag and visible covers load from the new source.
                     lib().set_prefer_local_covers(v);
+                    player().refresh_cover();
                     crate::covers::rerequest_known();
                 });
             }
@@ -585,6 +588,7 @@ impl Library {
         }
         std::thread::spawn(|| {
             library_store().rebuild();
+            player().refresh_cover();
             crate::covers::rerequest_known();
         });
     }

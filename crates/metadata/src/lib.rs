@@ -1,5 +1,5 @@
 //! Derived track data: lofty metadata reading (duration, tags, cover, technical specs, this crate),
-//! cover thumbnail cache (`covers`), LRC lyrics parsing (`lyrics`), and CUE splitting (`cue`).
+//! original cover cache (`covers`), LRC lyrics parsing (`lyrics`), and CUE splitting (`cue`).
 //! Audio decoding, waveform generation, and conversion live in separate crates.
 //! Aligned with ap-spec AudioMetadata fields (`title` falls back to filename stem, `artist` falls
 //! back to Unknown Artist, `album` falls back to Unknown Album; multiple artists joined with `; `).

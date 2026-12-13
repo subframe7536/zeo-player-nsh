@@ -182,7 +182,7 @@ export function TrackRowView(props: TrackRowProps) {
       <If when={cols.cover}>
         <If when={coversOn()} else={<Cover src={null} size={40} radius={6} />}>
           <CoverInitial
-            src={t() ? coverFor(t()!.path, 40) : null}
+            src={t() ? coverFor(t()!.path) : null}
             letter={t() ? initialLetter(t()!.title, t()!.path) : ''}
             size={40}
             radius={6}

@@ -435,7 +435,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
     if (edit?.kind === 'remove') {
       return null
     }
-    // Existing cover for the selected target: image file = sidecar; embedded = embedded cover thumbnail.
+    // Existing cover for the selected target: sidecar or extracted original.
     return d.coverTarget ? (info.sidecar ?? null) : (info.embedded ?? null)
   }
   const setCover = (c: CoverChange) =>

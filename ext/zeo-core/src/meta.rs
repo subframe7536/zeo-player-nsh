@@ -248,7 +248,7 @@ impl Meta {
         zeo_waveform::BARS as u32
     }
 
-    /// Preloads upcoming tracks: warms all cover sizes, parses lyrics, and (when
+    /// Preloads upcoming tracks: extracts original covers, parses lyrics, and (when
     /// `wave` is true) computes waveforms. Reuses a single background slot so
     /// rapid track changes overwrite the pending batch without spawning extra
     /// decode threads.

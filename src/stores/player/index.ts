@@ -17,7 +17,7 @@ export function createPlayerStore() {
   const playbackTime = nativeSignal(Player.currentTime(), () => Player.time())
   /** Play queue (track IDs). */
   const queue = nativeSignal(Player.queueNow(), () => Player.queue())
-  /** Current track's large artwork (`data:` URI). */
+  /** Current track's original artwork file path. */
   const artwork = nativeSignal(Player.artworkNow(), () => Player.artwork())
 
   /** Fine-grained cold playback slices so views/effects only wake when their field changes. */

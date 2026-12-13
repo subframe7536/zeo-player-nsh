@@ -58,71 +58,44 @@ fn corpus_cover_pipeline() {
     );
 }
 
-/// Corpus `sine.flac` has embedded red cover and same-dir blue `sine.png`: local-first
-/// picks blue (sidecar), embedded-first picks red (`read_artwork`).
+/// Sidecars are passed through; embedded previews share a single byte-exact
+/// original with playback. Each test track gets its own isolated cache key.
 #[test]
-fn cover_source_respects_local_first() {
-    let path = std::path::Path::new(concat!(
+fn originals_follow_source_and_replace_old_versions() {
+    let corpus = Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../..",
-        "/.nsh/tmp/zeo-player-test-music/sine.flac"
+        "/../../.nsh/tmp/zeo-player-test-music/sine.flac"
     ));
-    if !path.is_file() || find_sidecar(path).is_none() {
-        eprintln!("skip: corpus missing (run node scripts/make-test-music.mjs)");
+    if !corpus.is_file() || find_sidecar(corpus).is_none() {
         return;
     }
-    let hue_of = |src: Option<CoverSrc>| match src? {
-        CoverSrc::Img(img) => palette_hue(&img).map(|(h, _)| h),
-        CoverSrc::Raw(..) => None,
-    };
-    let local = hue_of(cover_source_for(path, true)).expect("sidecar should have dominant hue");
-    assert!(
-        (0.55..0.75).contains(&local),
-        "local-first should pick blue sidecar: {local:.3}"
-    );
-    let embedded =
-        hue_of(cover_source_for(path, false)).expect("embedded cover should have dominant hue");
-    assert!(
-        !(0.55..0.75).contains(&embedded),
-        "embedded-first should pick red cover instead of blue sidecar: {embedded:.3}"
-    );
-}
-
-/// Real track from ~/Music (skipped if absent): generate thumbnail and hit cache.
-#[test]
-fn thumbnails_are_small_jpegs() {
-    let Some(home) = dirs::home_dir() else { return };
-    let Some(file) = walkdir::WalkDir::new(home.join("Music"))
-        .max_depth(3)
-        .into_iter()
-        .flatten()
-        .map(|e| e.into_path())
-        .find(|p| p.extension().is_some_and(|e| e == "flac" || e == "mp3"))
-    else {
-        eprintln!("skip: no tracks in ~/Music");
-        return;
-    };
-    // SAFETY (test): only this test reads/writes this env var.
-    unsafe { std::env::set_var("ZEO_PLAYER_CACHE_DIR", "/tmp/zeo-player-test-cache") };
-    let _ = std::fs::remove_dir_all("/tmp/zeo-player-test-cache");
-    let started = std::time::Instant::now();
-    let Some(thumb) = cover_file(&file, THUMB) else {
-        eprintln!("skip: {} has no cover", file.display());
-        return;
-    };
-    let first = started.elapsed();
-    let img = image::open(&thumb).expect("thumbnail should be decodable");
-    assert!(img.width() <= THUMB && img.height() <= THUMB);
-    let size = std::fs::metadata(&thumb).unwrap().len();
-    let again = std::time::Instant::now();
-    assert_eq!(cover_file(&file, THUMB), Some(thumb));
-    eprintln!(
-        "{} -> {}x{} {size} B, first {first:?}, cached {:?}",
-        file.display(),
-        img.width(),
-        img.height(),
-        again.elapsed()
-    );
+    let dir = std::env::temp_dir().join(format!("zeo-originals-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let track = dir.join("track.flac");
+    let local = track.with_extension("png");
+    fs::copy(corpus, &track).unwrap();
+    fs::copy(find_sidecar(corpus).unwrap(), &local).unwrap();
+    let (bytes, _) = crate::read_artwork(&track).unwrap();
+    assert_eq!(files::resolve(&track, true).unwrap(), local);
+    let original = files::resolve(&track, false).unwrap();
+    assert_eq!(fs::read(&original).unwrap(), bytes);
+    assert_eq!(embedded_cover_file(&track).unwrap(), original);
+    fs::remove_file(&local).unwrap();
+    assert_eq!(files::resolve(&track, true).unwrap(), original);
+    use std::io::Write;
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&track)
+        .unwrap()
+        .write_all(&[0])
+        .unwrap();
+    let updated = embedded_cover_file(&track).unwrap();
+    assert_ne!(original, updated);
+    assert_eq!(fs::read(&updated).unwrap(), bytes);
+    assert_eq!(fs::read_dir(updated.parent().unwrap()).unwrap().count(), 1);
+    evict(&track);
+    assert!(!updated.exists());
+    fs::remove_dir_all(dir).unwrap();
 }
 
 /// Multiple subscribers receive cover-done broadcasts simultaneously without stealing from each other.
@@ -131,7 +104,7 @@ fn subscribe_done_broadcasts_to_all_subscribers() {
     let rx1 = subscribe_done();
     let rx2 = subscribe_done();
     let target = "/nonexistent/zeo-player-broadcast-test.flac";
-    request(target, TINY);
+    request(target);
     let wait = |rx: &std::sync::mpsc::Receiver<CoverDone>| {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {
@@ -144,6 +117,6 @@ fn subscribe_done_broadcasts_to_all_subscribers() {
             }
         }
     };
-    assert_eq!(wait(&rx1), (target.to_owned(), TINY, None));
-    assert_eq!(wait(&rx2), (target.to_owned(), TINY, None));
+    assert_eq!(wait(&rx1), (target.to_owned(), None));
+    assert_eq!(wait(&rx2), (target.to_owned(), None));
 }

@@ -67,18 +67,10 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     let config = store.config();
     let mut files: Vec<(PathBuf, Option<std::fs::Metadata>)> = Vec::new();
     let mut dirs: Vec<String> = Vec::new();
-    let mut sidecar_stems: std::collections::HashSet<(PathBuf, String)> =
-        std::collections::HashSet::new();
     let mut cues: Vec<PathBuf> = Vec::new();
     for root in &config.roots {
         (*store.current.lock().unwrap()).clone_from(root);
-        collect_audio_and_dirs(
-            Path::new(root),
-            &mut files,
-            &mut dirs,
-            &mut sidecar_stems,
-            &mut cues,
-        );
+        collect_audio_and_dirs(Path::new(root), &mut files, &mut dirs, &mut cues);
     }
     apply_cue_sheets(&mut files, cues);
     dirs.sort_unstable();
@@ -95,7 +87,6 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     let next_idx = std::sync::atomic::AtomicUsize::new(0);
     let collected: std::sync::Mutex<Vec<TrackEntry>> =
         std::sync::Mutex::new(Vec::with_capacity(files.len()));
-    let sidecar_ref = &sidecar_stems;
     let files_ref = &files;
     let config_ref = &config;
 
@@ -117,18 +108,6 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
                     if let Some(entry) = read_entry_with_meta(path, meta.clone(), config_ref)
                         && passes(entry.duration, entry.size_bytes, config_ref)
                     {
-                        let has_sidecar =
-                            path.parent()
-                                .zip(path.file_stem())
-                                .is_some_and(|(dir, stem)| {
-                                    sidecar_ref.contains(&(
-                                        dir.to_path_buf(),
-                                        stem.to_string_lossy().to_ascii_lowercase(),
-                                    ))
-                                });
-                        if entry.has_art || has_sidecar {
-                            zeo_metadata::covers::request_low(&entry.path);
-                        }
                         local_entries.push(entry);
                     }
                     store.done.fetch_add(1, Ordering::Relaxed);
@@ -161,7 +140,7 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     count
 }
 
-/// Rebuild: discard tag cache and cover thumbnails, and re-read all tracks from disk.
+/// Rebuild: discard tag cache and extracted covers, and re-read all tracks from disk.
 pub(crate) fn rebuild(store: &LibraryStore) -> usize {
     if store.is_scanning() {
         return store.tracks().len();
@@ -170,8 +149,6 @@ pub(crate) fn rebuild(store: &LibraryStore) -> usize {
     zeo_metadata::covers::clear_cache();
     scan(store)
 }
-
-const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
 /// Expand CUE sheets into virtual tracks (`<cue>#<track_num>`) and remove the
 /// single-image audio files they replace. When multiple CUEs reference the same
@@ -214,7 +191,6 @@ fn collect_audio_and_dirs(
     root: &Path,
     files: &mut Vec<(PathBuf, Option<std::fs::Metadata>)>,
     dirs: &mut Vec<String>,
-    sidecar_stems: &mut std::collections::HashSet<(PathBuf, String)>,
     cues: &mut Vec<PathBuf>,
 ) {
     for entry in walkdir::WalkDir::new(root)
@@ -244,13 +220,6 @@ fn collect_audio_and_dirs(
             files.push((entry.into_path(), meta));
         } else if ext == "cue" {
             cues.push(entry.into_path());
-        } else if IMAGE_EXTENSIONS.contains(&ext.as_str())
-            && let (Some(dir), Some(stem)) = (entry.path().parent(), entry.path().file_stem())
-        {
-            sidecar_stems.insert((
-                dir.to_path_buf(),
-                stem.to_string_lossy().to_ascii_lowercase(),
-            ));
         }
     }
 }
@@ -410,13 +379,7 @@ TRACK 02 AUDIO\nINDEX 01 01:00:00\n";
         .unwrap();
         let mut files = Vec::new();
         let mut cues = Vec::new();
-        collect_audio_and_dirs(
-            &dir,
-            &mut files,
-            &mut Vec::new(),
-            &mut Default::default(),
-            &mut cues,
-        );
+        collect_audio_and_dirs(&dir, &mut files, &mut Vec::new(), &mut cues);
         assert_eq!(cues.len(), 3);
         apply_cue_sheets(&mut files, cues);
         let mut names: Vec<String> = files

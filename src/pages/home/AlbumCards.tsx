@@ -35,9 +35,6 @@ import { SectionTitle } from './SectionTitle'
 /** Number of tracks in a random picks batch. */
 export const FEATURED_N = 5
 
-/** Nominal side length for cover thumbnails. */
-const CARD_ART = 160
-
 /** Minimum width per grid column (including card padding). */
 const MIN_CARD_W = 184
 
@@ -113,7 +110,7 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
       >
         <Cover
           class="shadow-md"
-          src={coverForAlways(rows()[0]!.path, 400)}
+          src={coverForAlways(rows()[0]!.path)}
           size={176}
           radius={12}
         />
@@ -295,7 +292,7 @@ export function Recent(props: { stats: () => HomeStats }) {
                 }
               >
                 <CoverInitial
-                  src={coverForAlways(t().path, CARD_ART)}
+                  src={coverForAlways(t().path)}
                   letter={initialLetter(t().title, t().path)}
                   radius={CARD_ART_RADIUS}
                 />

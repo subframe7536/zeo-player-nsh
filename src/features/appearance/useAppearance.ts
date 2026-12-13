@@ -48,7 +48,7 @@ export function createAppearanceStore(
     }
   }
 
-  /** Follow cover: read the current track's dominant hue (written to DB during scan,
+  /** Follow cover: read the current track's dominant hue (written to DB on demand,
    * read synchronously); if missing, ask the cover worker pool to compute it and
    * deliver via `onHue`. Falls back to theme default when no track is playing. */
   function requestAccent(path: string | null): void {
