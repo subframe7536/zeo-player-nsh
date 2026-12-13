@@ -466,11 +466,19 @@ test('Table header column resize handle layout', async () => {
     if (Math.abs(handle.y - cellTop) > 0.5) {
       throw new Error(`${tid} handle origin.y should be 0 (actual: ${handle.y - cellTop})`)
     }
-    // TODO: indicator bar inside handle (2pt vertical line, origin.y 0, height 36) has no test id / label,
-    // so TS driver cannot select it; Rust checked its frame via mount-batch parent-child relation.
+    const divider = box(app, `id:header-divider:${key}`)
+    expect(divider.height).toBe(key === 'file_name' ? handle.height : handle.height / 2)
+    expect(divider.y - handle.y).toBe(key === 'file_name' ? 0 : handle.height / 4)
     found += 1
   }
   if (found === 0) {
     throw new Error('Should detect table header column resize handles')
   }
+  const title = `label:元数据表 >> ${textIs('标题')} >> nth=0`
+  await app.press(title)
+  await app.waitFor('id:sort:title:ascending')
+  await app.press(title)
+  await app.waitFor('id:sort:title:descending')
+  await app.press(title)
+  await app.waitFor('id:sort:title:descending', { state: 'gone' })
 })

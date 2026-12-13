@@ -1,6 +1,7 @@
 import { signal, computed, View, untracked, Text, Scroll } from 'nsh'
+import type { WheelEvent } from 'nsh'
 import { DataTable, Popover } from 'nsh/base'
-import type { DataTableAlign, DataTableColumn, DataTablePress } from 'nsh/base'
+import type { DataTableAlign, DataTableColumn, DataTablePress, DataTableRef } from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { MetaTable } from 'zeo-core'
 
@@ -31,10 +32,10 @@ export const COLUMNS: Array<[string, string, number, DataTableAlign]> = [
   ['album_artist', 'meta.fields.album_artist', 140, 'start'],
   ['genre', 'meta.fields.genre', 120, 'start'],
   ['year', 'meta.fields.year', 75, 'end'],
-  ['track_number', 'meta.fields.track_number', 70, 'end'],
-  ['track_total', 'meta.fields.track_total', 70, 'end'],
-  ['disc_number', 'meta.fields.disc_number', 65, 'end'],
-  ['discs_total', 'meta.fields.discs_total', 65, 'end'],
+  ['track_number', 'meta.fields.track_number', 91, 'end'],
+  ['track_total', 'meta.fields.track_total', 91, 'end'],
+  ['disc_number', 'meta.fields.disc_number', 84.5, 'end'],
+  ['discs_total', 'meta.fields.discs_total', 84.5, 'end'],
   ['composer', 'meta.fields.composer', 130, 'start'],
   ['conductor', 'meta.fields.conductor', 120, 'start'],
   ['lyricist', 'meta.fields.lyricist', 120, 'start'],
@@ -83,6 +84,8 @@ export function defaultColumns(): Array<string> {
 }
 
 const COL_BY_KEY = new Map(COLUMNS.map((c) => [c[0], c]))
+const HEADER_HEIGHT = 36
+const HEADER_WHEEL_STEP = 36
 
 const titleOf = (key: string) => {
   const k = COL_BY_KEY.get(key)?.[1]
@@ -109,6 +112,9 @@ export function MetaDataTable(props: TableProps) {
   const { libraryVersion } = app.library
   const visibleWindow = signal<[number, number]>([0, 120])
   const guideX = signal<number | null>(null)
+  let table: DataTableRef | undefined
+  let firstVisibleColumn = 0
+  let wheelDistance = 0
   const keys = computed(() => {
     const visible = new Set(props.visible())
     return COLUMNS.map(([k]) => k).filter((k) => visible.has(k))
@@ -123,8 +129,8 @@ export function MetaDataTable(props: TableProps) {
       sortable: false,
       resizable: false,
       fixed: key === 'file_name',
-      // Fixed filename column: the only vertical divider in the table, marking the pinned boundary on horizontal scroll.
-      headerClass: key === 'file_name' ? 'bg-card border-r border-border' : null,
+      // The fixed filename column keeps an opaque header and marks the pinned boundary in data rows.
+      headerClass: key === 'file_name' ? 'bg-card' : null,
       cellClass: key === 'file_name' ? 'border-r border-border' : null,
     }))
   })
@@ -161,9 +167,42 @@ export function MetaDataTable(props: TableProps) {
       .slice(start, end)
       .map((p) => (set.has(p) ? 'bg-primary/10' : 'bg-card'))
   })
+
+  function scrollHeader(e: WheelEvent) {
+    if (e.position.y < 0 || e.position.y >= HEADER_HEIGHT || e.modifiers.control) {
+      return
+    }
+    const delta = e.delta.x || (e.modifiers.shift ? e.delta.y : 0)
+    if (!delta) {
+      return
+    }
+    if (Math.sign(wheelDistance) !== Math.sign(delta)) {
+      wheelDistance = 0
+    }
+    // DataTable has no header wheel handler or horizontal offset API (see upstream.md).
+    wheelDistance += delta * (e.deltaMode === 'lines' ? HEADER_WHEEL_STEP : 1)
+    const steps = Math.trunc(wheelDistance / HEADER_WHEEL_STEP)
+    if (steps === 0) {
+      return
+    }
+    wheelDistance -= steps * HEADER_WHEEL_STEP
+    const list = untracked(columns)
+    const first = list[0]?.fixed ? 1 : 0
+    const current = Math.max(first, firstVisibleColumn)
+    const target = list[Math.max(first, Math.min(current + steps, list.length - 1))]
+    if (target) {
+      table?.scrollToColumn(target.key)
+    }
+  }
+
   return (
-    <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+    <View
+      onWheel={scrollHeader}
+      onMouseLeave={() => (wheelDistance = 0)}
+      style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
+    >
       <DataTable
+        ref={(ref) => (table = ref)}
         style={{ flex: 1 }}
         accessibilityLabel={t('meta.table.label')}
         classes={{
@@ -179,7 +218,7 @@ export function MetaDataTable(props: TableProps) {
         dataStart={range()[0]}
         data={data()}
         rowHeight={36}
-        headerHeight={36}
+        headerHeight={HEADER_HEIGHT}
         fontSize={13}
         stripe={false}
         resizableColumns={false}
@@ -192,6 +231,7 @@ export function MetaDataTable(props: TableProps) {
           // Derive the current column by index from visible columns (upstream custom header only reruns when the renderer changes).
           <HeadCell column={cell.column} keys={keys} guideX={guideX} />
         )}
+        onVisibleColumnsChange={({ range }) => (firstVisibleColumn = range.start)}
         onVisibleRowsChange={(e) => {
           const { start, end } = e.range
           const [s, en] = untracked(visibleWindow)
@@ -247,6 +287,7 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
   const { metaSort, metaColWidths } = useMetadataWorkspace()
   const key = props.colKey
   const align = alignOf(key)
+  const fixed = key === 'file_name'
   const hovered = signal(false)
   const dragging = signal(false)
   let origin: [number, number, number] | null = null
@@ -261,13 +302,13 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
   }
   const arrow = () => {
     const s = metaSort()
-    return s && s.key === key ? (s.direction === 'ascending' ? '▲' : '▼') : null
+    return s?.key === key ? s.direction : null
   }
   return (
     <View
       style={{
         width: '100%',
-        height: 36,
+        height: HEADER_HEIGHT,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: align === 'end' ? 'flex-end' : align === 'center' ? 'center' : 'flex-start',
@@ -285,10 +326,17 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
         <Text style={{ fontSize: 12, lineHeight: 12, fontWeight: '600', color: mutedFg() }}>
           {titleOf(key)}
         </Text>
-        <If when={arrow() !== null && arrow() !== undefined} else={<View style={{ width: 0 }} />}>
-          <Text style={{ fontSize: 9, lineHeight: 9, color: primary(), marginLeft: 4 }}>
-            {arrow() ?? ''}
-          </Text>
+        <If when={arrow()}>
+          {(direction) => (
+            <View style={{ marginLeft: 4, pointerEvents: 'none' }}>
+              <Icon
+                name={direction() === 'ascending' ? 'chevronUp' : 'chevronDown'}
+                size={10}
+                color={primary()}
+                testID={`sort:${key}:${direction()}`}
+              />
+            </View>
+          )}
         </If>
       </View>
       <View
@@ -327,15 +375,15 @@ function HeadCellFor(props: { colKey: string; guideX: { set: (v: number | null) 
         }}
       >
         <View
+          testID={`header-divider:${key}`}
           style={{
             position: 'absolute',
-            top: 0,
-            bottom: 0,
+            top: fixed ? 0 : '25%',
+            bottom: fixed ? 0 : '25%',
             right: 0,
-            width: 2,
-            backgroundColor: primary(),
+            width: hovered() || dragging() ? 2 : 1,
+            backgroundColor: hovered() || dragging() ? primary() : border(),
             pointerEvents: 'none',
-            opacity: hovered() || dragging() ? 1 : 0,
           }}
         />
       </View>

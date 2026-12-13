@@ -581,8 +581,19 @@ test('Context menu Tags submenu lists and can create tags', async () => {
   await gotoFolders(app)
   await app.waitFor('label:测试歌曲', { timeout: 20_000 })
   await app.rightClick('label:测试歌曲')
-  await app.press('role:menuitem[标签]')
+  const trigger = 'role:menuitem[标签]'
+  await app.waitFor(trigger)
+  const closedBg = app.viewStyle(trigger)?.backgroundColor
+  await app.press(trigger)
   await app.waitFor('role:menuitem[新建标签…]')
+  const menu = app.layout('role:menu >> nth=0')
+  const submenu = app.layout('role:menu >> nth=1')
+  if (!menu || !submenu) {
+    throw new Error('Expected the track context menu and its Tags submenu')
+  }
+  expect(Math.round(submenu.x - (menu.x + menu.width))).toBe(-2)
+  await app.hover('role:menuitem[新建标签…]')
+  expect(app.viewStyle(trigger)?.backgroundColor).not.toBe(closedBg)
   for (const tag of ['Rock', 'Indie', 'Dream Pop']) {
     await app.waitFor(`role:menuitemcheckbox[${tag}]`)
   }

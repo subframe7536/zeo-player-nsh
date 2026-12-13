@@ -1,4 +1,4 @@
-import { View, Text, untracked } from 'nsh'
+import { View, Text, signal, untracked } from 'nsh'
 import type { JSX } from 'nsh'
 import { Submenu, ContextMenu } from 'nsh/base'
 import { t } from 'nsh/i18n'
@@ -10,30 +10,40 @@ import { useMetadataWorkspace } from '../../features/metadata/tableState'
 import { usePlaylistEditor } from '../../features/playlists/editorState'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
-import { hover, mutedFg, fg, faint } from '../../styles/theme'
+import { alpha, hover, mutedFg, fg, faint } from '../../styles/theme'
 import { Icon } from '../icons/Icon'
 import type { IconName } from '../icons/Icon'
 import { Item, Separator, popupStyle } from '../menu/MenuParts'
 
-function SubmenuTrigger(props: { glyph: IconName; label: string }) {
+function TrackSubmenu(props: { glyph: IconName; label: string; children: JSX.Element }) {
+  const open = signal(false)
   return (
-    <View
-      role="menuitem"
-      accessibilityLabel={props.label}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 6,
-      }}
-      hoverStyle={{ backgroundColor: hover() }}
+    <Submenu
+      offset={-2}
+      onOpenChange={(e) => open.set(e.open)}
+      trigger={
+        <View
+          role="menuitem"
+          accessibilityLabel={props.label}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            borderRadius: 6,
+            backgroundColor: open() ? alpha(hover(), 0.7) : 'transparent',
+          }}
+          hoverStyle={{ backgroundColor: hover() }}
+        >
+          <Icon name={props.glyph} size={15} color={mutedFg()} />
+          <Text style={{ flex: 1, fontSize: 13, lineHeight: 13, color: fg() }}>{props.label}</Text>
+          <Icon name="chevronRight" size={12} color={faint()} />
+        </View>
+      }
     >
-      <Icon name={props.glyph} size={15} color={mutedFg()} />
-      <Text style={{ flex: 1, fontSize: 13, lineHeight: 13, color: fg() }}>{props.label}</Text>
-      <Icon name="chevronRight" size={12} color={faint()} />
-    </View>
+      {props.children}
+    </Submenu>
   )
 }
 
@@ -42,7 +52,7 @@ export function AddToSubmenu(props: { paths: () => Array<string> }) {
   const { playlists, addToPlaylist } = useApp().playlists
   const { newPlaylist } = usePlaylistEditor()
   return (
-    <Submenu trigger={<SubmenuTrigger glyph="plus" label={t('trackMenu.addToPlaylist')} />}>
+    <TrackSubmenu glyph="plus" label={t('trackMenu.addToPlaylist')}>
       <Item
         label={t('trackMenu.newPlaylist')}
         glyph="plus"
@@ -67,7 +77,7 @@ export function AddToSubmenu(props: { paths: () => Array<string> }) {
           </>
         )
       })()}
-    </Submenu>
+    </TrackSubmenu>
   )
 }
 
@@ -76,7 +86,7 @@ export function AddToSubmenu(props: { paths: () => Array<string> }) {
 export function TagSubmenu(props: { paths: () => Array<string> }) {
   const { newTagPaths } = useWindowUi()
   return (
-    <Submenu trigger={<SubmenuTrigger glyph="tag" label={t('trackMenu.tags')} />}>
+    <TrackSubmenu glyph="tag" label={t('trackMenu.tags')}>
       <Item
         label={t('trackMenu.newTag')}
         glyph="plus"
@@ -107,7 +117,7 @@ export function TagSubmenu(props: { paths: () => Array<string> }) {
           </>
         )
       })()}
-    </Submenu>
+    </TrackSubmenu>
   )
 }
 
