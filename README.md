@@ -2,7 +2,7 @@
 
 English | [简体中文](README_CN.md)
 
-A local-first desktop music player built as a native app with [nsh](https://nsh.dev) for macOS and Windows.
+A lightweight, fast, native local desktop music player built with [nsh.dev](https://nsh.dev) for macOS and Windows — no WebView, small footprint.
 
 Supports MP3, FLAC, WAV, AIFF, M4A (AAC / ALAC), AAC, OGG (Vorbis / Opus), Opus, WavPack, APE, and CUE sheets.
 

@@ -8,12 +8,13 @@ const TRANSLATIONS = {
     page: {
       title: 'Zeo Player — 原生本地音乐播放器',
       description:
-        'Zeo Player 是纯 Rust 编写的本地音乐播放器，里面没有浏览器，也不用登录账号。支持 24 字段标签大表、在线自动补全、乱码修复、无缝播放与 10 段均衡器。',
+        'Zeo Player 是基于 nsh.dev 构建的原生本地音乐播放器，没有 WebView，体积小、性能好。支持多维表格、在线自动补全、乱码修复、无缝播放与 10 段均衡器。',
       ogLocale: 'zh_CN',
       ogTitle: 'Zeo Player — 原生本地音乐播放器',
       ogDescription:
-        '纯 Rust 编写的本地音乐播放器，没有浏览器，不用登录账号。开源免费，支持 macOS 和 Windows。',
-      twitterDescription: '纯 Rust 编写的本地音乐播放器，开源免费，支持 macOS 和 Windows。',
+        '基于 nsh.dev 构建的原生本地音乐播放器，没有 WebView，体积小、性能好。开源免费，支持 macOS 和 Windows。',
+      twitterDescription:
+        '基于 nsh.dev 构建的原生本地音乐播放器，没有 WebView，体积小、性能好，开源免费，支持 macOS 和 Windows。',
     },
     nav: {
       aria: '主导航',
@@ -27,9 +28,9 @@ const TRANSLATIONS = {
       langTitle: 'Switch to English',
     },
     hero: {
-      pill: '开源免费 · 纯 Rust 原生 · macOS & Windows',
+      pill: '开源免费 · nsh.dev 原生 · 无 WebView',
       titleHtml: '原生、轻快的<span class="gradient-text">本地音乐播放器</span>',
-      desc: '纯 Rust 编写，没有浏览器，不用登录账号。播放淡入淡出、10 段均衡器、音量均衡；播放随机算法优化，歌词大屏；多维表格用于整理曲库，支持在线自动补全和模板批量改名等功能。',
+      desc: '基于 nsh.dev 构建，没有 WebView，体积小、性能好。播放淡入淡出、10 段均衡器、音量均衡；播放随机算法优化，歌词大屏；多维表格用于整理曲库，支持在线自动补全和模板批量改名等功能。',
       downloadBtn: '下载',
       repoBtn: 'GitHub 仓库',
       quickTabsAria: '快捷切换演示视图',
@@ -50,7 +51,7 @@ const TRANSLATIONS = {
       matchFillMode: '仅补空字段 / 覆盖',
       tableTitle: '一张大表，管好整个曲库',
       tableDesc:
-        '24 个元数据字段摆在一张表里，几万首歌滚起来也不卡。列可自由显隐、拖宽、排序，单选或批量修改，正在播的歌改完照常续播。',
+        '多维表格管好全部元数据字段，几万首歌滚起来也不卡。列可自由显隐、拖宽、排序，单选或批量修改，正在播的歌改完照常续播。',
       tableItem1Html:
         '<strong>乱码修复</strong>：自动认出 GBK、Big5、Shift-JIS、EUC-KR 等误读乱码，认不准的原样保留',
       tableItem2Html:
@@ -96,7 +97,7 @@ const TRANSLATIONS = {
       formatsLabel: '支持格式',
     },
     footer: {
-      tagline: '纯 Rust 编写的本地音乐播放器，开源免费。',
+      tagline: '基于 nsh.dev 构建的原生本地音乐播放器，没有 WebView，体积小、性能好，开源免费。',
       links: '链接',
       repo: 'GitHub 仓库',
       releases: 'Releases',
@@ -310,13 +311,13 @@ const TRANSLATIONS = {
     page: {
       title: 'Zeo Player — Native Local Music Player',
       description:
-        'Zeo Player is a local-first music player written in pure Rust — no embedded browser, no account login. Features a 24-column metadata table, online auto-matching, encoding repair, gapless playback, and a 10-band EQ.',
+        'Zeo Player is a lightweight, fast, native local music player built with nsh.dev — no WebView, small footprint. Features a multi-column metadata table, online auto-matching, encoding repair, gapless playback, and a 10-band EQ.',
       ogLocale: 'en_US',
       ogTitle: 'Zeo Player — Native Local Music Player',
       ogDescription:
-        'Local-first music player written in pure Rust. No browser, no account. Open source for macOS and Windows.',
+        'Lightweight, fast, native local music player built with nsh.dev. No WebView, small footprint. Open source for macOS and Windows.',
       twitterDescription:
-        'Local-first music player written in pure Rust. Open source for macOS and Windows.',
+        'Lightweight, fast, native local music player built with nsh.dev. No WebView, small footprint. Open source for macOS and Windows.',
     },
     nav: {
       aria: 'Main navigation',
@@ -330,9 +331,9 @@ const TRANSLATIONS = {
       langTitle: '切换到简体中文',
     },
     hero: {
-      pill: 'Open Source · Pure Rust Native · macOS & Windows',
+      pill: 'Open Source · Native via nsh.dev · No WebView',
       titleHtml: 'A fast, native <span class="gradient-text">local music player</span>',
-      desc: 'Written in pure Rust with no browser engine and no login required. Smooth fade-in/out, 10-band EQ, ReplayGain, golden-ratio artist shuffle, full-screen lyrics, and a 24-column metadata table with online auto-matching and template batch rename.',
+      desc: 'Built with nsh.dev — no WebView, small footprint, native speed. Smooth fade-in/out, 10-band EQ, ReplayGain, golden-ratio artist shuffle, full-screen lyrics, and a multi-column metadata table with online auto-matching and template batch rename.',
       downloadBtn: 'Download',
       repoBtn: 'GitHub',
       quickTabsAria: 'Quick-switch demo view',
@@ -353,7 +354,7 @@ const TRANSLATIONS = {
       matchFillMode: 'Fill Empty / Overwrite',
       tableTitle: 'One table to manage your entire library',
       tableDesc:
-        '24 metadata fields in one smooth virtualized table—even tens of thousands of tracks scroll effortlessly. Show/hide, resize, and sort columns, edit single or multiple tracks without interrupting playback.',
+        'Manage all metadata fields in one smooth virtualized multi-column table—even tens of thousands of tracks scroll effortlessly. Show/hide, resize, and sort columns, edit single or multiple tracks without interrupting playback.',
       tableItem1Html:
         '<strong>Encoding Repair</strong>: Automatically detects mojibake from GBK, Big5, Shift-JIS, EUC-KR, and leaves uncertain text untouched',
       tableItem2Html:
@@ -402,7 +403,8 @@ const TRANSLATIONS = {
       formatsLabel: 'Formats',
     },
     footer: {
-      tagline: 'A local-first desktop music player written in pure Rust. Open source and free.',
+      tagline:
+        'A lightweight, fast, native local desktop music player built with nsh.dev — no WebView. Open source and free.',
       links: 'Links',
       repo: 'GitHub Repository',
       releases: 'Releases',

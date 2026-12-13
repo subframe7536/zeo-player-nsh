@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-本地桌面音乐播放器，通过 [nsh](https://nsh.dev) 构建的原生应用，支持 macOS 和 Windows
+体积小、性能好的原生本地桌面音乐播放器，使用 [nsh.dev](https://nsh.dev) 构建，没有 WebView，支持 macOS 和 Windows。
 
 支持 MP3、FLAC、WAV、AIFF、M4A（AAC / ALAC）、AAC、OGG（Vorbis / Opus）、Opus、WavPack、APE，以及 CUE 分轨
 
