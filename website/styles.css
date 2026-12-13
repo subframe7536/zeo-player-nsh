@@ -709,7 +709,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 14px;
+  margin-bottom: 20px;
 }
 
 .platform-icon {
@@ -736,14 +736,6 @@ button:focus-visible {
   color: var(--text-dim);
 }
 
-.download-desc {
-  font-size: 0.91rem;
-  color: var(--text-muted);
-  line-height: 1.65;
-  margin-bottom: 22px;
-  flex: 1;
-}
-
 .download-actions {
   display: flex;
   flex-direction: column;
@@ -752,20 +744,6 @@ button:focus-visible {
 
 .download-btn {
   width: 100%;
-}
-
-.download-sublink {
-  text-align: center;
-  font-size: 0.8rem;
-  color: var(--text-dim);
-  text-decoration: none;
-  border-radius: var(--radius-sm);
-  transition: color 0.15s ease;
-}
-
-.download-sublink:hover {
-  color: var(--accent-text);
-  text-decoration: underline;
 }
 
 /* Supported formats bar */

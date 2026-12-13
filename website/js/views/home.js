@@ -37,11 +37,11 @@ function getGreetingInfo() {
 
 function getHotArtists() {
   const map = new Map()
-  for (const t of state.tracks) {
-    const entry = map.get(t.artist) || { name: t.artist, plays: 0, count: 0 }
-    entry.plays += t.plays
+  for (const track of state.tracks) {
+    const entry = map.get(track.artist) || { name: track.artist, plays: 0, count: 0 }
+    entry.plays += track.plays
     entry.count += 1
-    map.set(t.artist, entry)
+    map.set(track.artist, entry)
   }
   return [...map.values()].sort((a, b) => b.plays - a.plays).slice(0, 6)
 }
@@ -55,27 +55,27 @@ export function renderHomeView() {
   const newAdded = state.tracks.slice(0, 5)
 
   const featuredRows = featuredTracks
-    .map((t, idx) => {
-      const active = t.id === state.currentId
+    .map((track, idx) => {
+      const active = track.id === state.currentId
       return `
-        <button type="button" class="z-feat-row${active ? ' is-current' : ''}" data-home-play-featured="${t.id}">
+        <button type="button" class="z-feat-row${active ? ' is-current' : ''}" data-home-play-featured="${track.id}">
           <span class="z-feat-num">${String(idx + 1).padStart(2, '0')}</span>
-          <span class="z-feat-name">${t.title}</span>
-          <span class="z-feat-artist">${t.artist}</span>
+          <span class="z-feat-name">${track.title}</span>
+          <span class="z-feat-artist">${track.artist}</span>
         </button>
       `
     })
     .join('')
 
   const recentCards = recentTracks
-    .map((t) => {
-      const active = t.id === state.currentId
+    .map((track) => {
+      const active = track.id === state.currentId
       return `
-        <button type="button" class="z-media-card${active ? ' is-current' : ''}" data-home-play-recent="${t.id}">
+        <button type="button" class="z-media-card${active ? ' is-current' : ''}" data-home-play-recent="${track.id}">
           ${coverPlaceholder({ size: null, radius: 8 })}
           <div class="z-media-card-meta">
-            <div class="z-media-card-title">${t.title}</div>
-            <div class="z-media-card-sub">${t.artist}</div>
+            <div class="z-media-card-title">${track.title}</div>
+            <div class="z-media-card-sub">${track.artist}</div>
           </div>
         </button>
       `
@@ -97,22 +97,22 @@ export function renderHomeView() {
     .join('')
 
   const newRows = newAdded
-    .map((t) => {
-      const current = t.id === state.currentId
+    .map((track) => {
+      const current = track.id === state.currentId
       return `
-        <div class="z-track-row z-home-track-row${current ? ' is-selected' : ''}" data-home-track="${t.id}" role="button" tabindex="0">
+        <div class="z-track-row z-home-track-row${current ? ' is-selected' : ''}" data-home-track="${track.id}" role="button" tabindex="0">
           ${coverPlaceholder({ size: 40, radius: 6 })}
           <div class="z-track-main">
-            <div class="z-track-title${current ? ' is-primary' : ''}">${t.title}</div>
+            <div class="z-track-title${current ? ' is-primary' : ''}">${track.title}</div>
             <div class="z-track-sub">
-              ${qualityBadgeHtml(t)}
-              <span class="z-track-artist">${t.artist}</span>
+              ${qualityBadgeHtml(track)}
+              <span class="z-track-artist">${track.artist}</span>
             </div>
           </div>
-          <div class="z-track-album">${t.album}</div>
-          <div class="z-track-dur">${formatTime(t.duration)}</div>
-          <button type="button" class="z-icon-btn z-like-btn${t.liked ? ' is-liked' : ''}" data-home-like="${t.id}" aria-label="${t('demo.home.likeAria')}">
-            ${iconSvg(t.liked ? 'heartFilled' : 'heart', 14)}
+          <div class="z-track-album">${track.album}</div>
+          <div class="z-track-dur">${formatTime(track.duration)}</div>
+          <button type="button" class="z-icon-btn z-like-btn${track.liked ? ' is-liked' : ''}" data-home-like="${track.id}" aria-label="${t('demo.home.likeAria')}">
+            ${iconSvg(track.liked ? 'heartFilled' : 'heart', 14)}
           </button>
         </div>
       `
@@ -148,7 +148,12 @@ export function renderHomeView() {
             ${coverPlaceholder({ size: 164, radius: 12, className: 'z-featured-cover' })}
           </div>
           <div class="z-featured-info">
-            <span class="z-featured-pill">${t('demo.home.localLibrary')}</span>
+            <div class="z-featured-badge-row">
+              <span class="z-featured-pill">${t('demo.home.localLibrary')}</span>
+              <button type="button" class="z-icon-btn z-icon-btn-xs" data-home-action="reroll" title="${t('demo.home.reroll')}" aria-label="${t('demo.home.reroll')}">
+                ${iconSvg('shuffle', 12)}
+              </button>
+            </div>
             <h4 class="z-featured-title">${t('demo.home.pickedTitle', { title: firstFeatured.title })}</h4>
             <div class="z-featured-actions">
               <button type="button" class="z-pill-btn z-pill-primary" data-home-action="play-featured">
@@ -158,9 +163,6 @@ export function renderHomeView() {
               <button type="button" class="z-pill-btn z-pill-secondary" data-home-action="queue-featured">
                 ${iconSvg('plus', 14)}
                 <span>${t('demo.home.addToQueue')}</span>
-              </button>
-              <button type="button" class="z-icon-btn" data-home-action="reroll" title="${t('demo.home.reroll')}" aria-label="${t('demo.home.reroll')}">
-                ${iconSvg('shuffle', 15)}
               </button>
             </div>
           </div>
@@ -215,7 +217,7 @@ export function bindHomeEvents(container) {
       const ids = [...state.tracks]
         .sort((a, b) => b.plays - a.plays)
         .slice(0, 6)
-        .map((t) => t.id)
+        .map((track) => track.id)
       playTrack(recCard.dataset.homePlayRecent, ids)
       return
     }
@@ -223,7 +225,7 @@ export function bindHomeEvents(container) {
     const artistCard = e.target.closest('[data-home-artist]')
     if (artistCard) {
       const name = artistCard.dataset.homeArtist
-      const list = state.tracks.filter((t) => t.artist === name).map((t) => t.id)
+      const list = state.tracks.filter((track) => track.artist === name).map((track) => track.id)
       if (list.length) {
         playTrack(list[0], list)
         showToast(t('demo.home.toastPlayingArtist', { name }))
@@ -263,7 +265,7 @@ export function bindHomeEvents(container) {
     } else {
       playTrack(
         id,
-        state.tracks.slice(0, 5).map((t) => t.id),
+        state.tracks.slice(0, 5).map((track) => track.id),
       )
     }
   })

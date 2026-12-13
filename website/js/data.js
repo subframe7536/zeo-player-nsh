@@ -783,3 +783,23 @@ export function formatAudioSpecs(t) {
   }
   return parts.join(' / ')
 }
+
+export function audioSpec(track) {
+  const label = track.codec || ''
+  let detail = ''
+  if (track.bitDepth > 0) {
+    if (track.sampleRate > 0) {
+      const khz = track.sampleRate / 1000
+      const sr = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`
+      detail = `${track.bitDepth}-bit / ${sr}`
+    } else {
+      detail = `${track.bitDepth}-bit`
+    }
+  } else if (track.bitRate > 0) {
+    detail = `${track.bitRate} kbps`
+  } else if (track.sampleRate > 0) {
+    const khz = track.sampleRate / 1000
+    detail = Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`
+  }
+  return [label, detail].filter(Boolean).join(' · ')
+}

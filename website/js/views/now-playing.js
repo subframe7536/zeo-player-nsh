@@ -224,7 +224,7 @@ export function renderNowPlayingMarkup(animateGrow = false) {
               ${iconSvg('prevLine', 18)}
             </button>
             <button type="button" class="z-np-dark-btn z-np-dark-play" data-np-action="play" title="${t('demo.player.playPause')}" aria-label="${t('demo.player.playPauseAria')}">
-              ${iconSvg(state.playing ? 'pause' : 'play', 28)}
+              ${iconSvg(state.playing ? 'pauseMorph' : 'playMorph', 34)}
             </button>
             <button type="button" class="z-np-dark-btn z-np-dark-skip" data-np-action="next" title="${t('demo.player.next')}" aria-label="${t('demo.player.next')}">
               ${iconSvg('nextLine', 18)}
@@ -390,9 +390,9 @@ export function bindNowPlayingEvents(overlayEl) {
   overlayEl.addEventListener('click', (e) => {
     const lyricBtn = e.target.closest('[data-np-lyric]')
     if (lyricBtn) {
-      const t = Number.parseFloat(lyricBtn.dataset.npLyric)
-      if (!Number.isNaN(t)) {
-        seekTo(Math.max(0, t - state.lyricsOffsetMs / 1000))
+      const time = Number.parseFloat(lyricBtn.dataset.npLyric)
+      if (!Number.isNaN(time)) {
+        seekTo(Math.max(0, time - state.lyricsOffsetMs / 1000))
         if (!state.playing) {
           togglePlay()
         }

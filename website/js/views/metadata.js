@@ -146,8 +146,8 @@ function renderInspector(displayed) {
   }
 
   if (selIds.length === 1) {
-    const t = getTrack(selIds[0])
-    if (!t) {
+    const track = getTrack(selIds[0])
+    if (!track) {
       return ''
     }
     const textRow = (key, label, val) => `
@@ -173,34 +173,34 @@ function renderInspector(displayed) {
       </div>
     `
 
-    const ratingVal = Number(t.rating || 0)
+    const ratingVal = Number(track.rating || 0)
     const starsHtml = [1, 2, 3, 4, 5]
       .map(
         (n) => `
         <button type="button"
           class="z-star-btn${ratingVal >= n ? ' is-filled' : ''}"
-          data-meta-star="${t.id}:${n}"
+          data-meta-star="${track.id}:${n}"
           aria-label="${t('demo.meta.rateStarAria', { n })}">${ratingVal >= n ? '★' : '☆'}</button>
       `,
       )
       .join('')
 
     const techItems = [
-      [t('demo.meta.techQuality'), t.quality || t.codec],
-      [t('demo.meta.techCodec'), t.codec],
-      [t('demo.meta.techTagType'), tagTypeFor(t)],
+      [t('demo.meta.techQuality'), track.quality || track.codec],
+      [t('demo.meta.techCodec'), track.codec],
+      [t('demo.meta.techTagType'), tagTypeFor(track)],
       [
         t('demo.meta.techSampleRate'),
-        t.sampleRate ? `${(t.sampleRate / 1000).toFixed(1)} kHz` : '—',
+        track.sampleRate ? `${(track.sampleRate / 1000).toFixed(1)} kHz` : '—',
       ],
-      [t('demo.meta.techBitDepth'), t.bitDepth ? `${t.bitDepth} bit` : '—'],
-      [t('demo.meta.techBitRate'), t.bitRate ? `${t.bitRate} kbps` : '—'],
-      [t('demo.meta.techChannels'), t.channels ? String(t.channels) : '—'],
-      [t('demo.meta.techDuration'), formatTime(t.duration)],
-      [t('demo.meta.techSize'), formatBytes(t.sizeBytes)],
+      [t('demo.meta.techBitDepth'), track.bitDepth ? `${track.bitDepth} bit` : '—'],
+      [t('demo.meta.techBitRate'), track.bitRate ? `${track.bitRate} kbps` : '—'],
+      [t('demo.meta.techChannels'), track.channels ? String(track.channels) : '—'],
+      [t('demo.meta.techDuration'), formatTime(track.duration)],
+      [t('demo.meta.techSize'), formatBytes(track.sizeBytes)],
       [t('demo.meta.techMtime'), '2025-11-18 14:22'],
       [t('demo.meta.techAdded'), '2025-11-20 09:15'],
-      [t('demo.meta.techFolder'), `/Music/${t.album || t('demo.meta.localLibraryFallback')}`],
+      [t('demo.meta.techFolder'), `/Music/${track.album || t('demo.meta.localLibraryFallback')}`],
     ]
     const techRows = techItems
       .map(
@@ -220,44 +220,44 @@ function renderInspector(displayed) {
       <aside class="z-meta-panel" aria-label="${t('demo.meta.singlePanelAria')}">
         <div class="z-meta-panel-head">
           <div class="z-meta-panel-head-left">
-            ${t.isCue ? '<span class="z-badge z-badge-cue">CUE</span>' : ''}
-            <div class="z-meta-panel-title" title="${escapeHtml(t.fileName)}">${escapeHtml(t.fileName)}</div>
+            ${track.isCue ? '<span class="z-badge z-badge-cue">CUE</span>' : ''}
+            <div class="z-meta-panel-title" title="${escapeHtml(track.fileName)}">${escapeHtml(track.fileName)}</div>
             <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-tool="${t('demo.meta.toolInlineRename')}" title="${t('demo.meta.renameTitle')}" aria-label="${t('demo.meta.renameTitle')}">
               ${iconSvg('edit', 12)}
             </button>
           </div>
           <div class="z-meta-panel-actions">
-            <button type="button" class="z-btn-primary-xs" data-meta-save-single="${t.id}">${t('demo.meta.save')}</button>
+            <button type="button" class="z-btn-primary-xs" data-meta-save-single="${track.id}">${t('demo.meta.save')}</button>
             <button type="button" class="z-icon-btn z-icon-btn-xs" data-meta-clear-sel aria-label="${t('demo.meta.closePanel')}">
               ${iconSvg('close', 13)}
             </button>
           </div>
         </div>
-        <form class="z-meta-panel-body" data-meta-form="single" data-track-id="${t.id}">
+        <form class="z-meta-panel-body" data-meta-form="single" data-track-id="${track.id}">
           <div class="z-meta-section">
             <div class="z-meta-sec-title">${t('demo.meta.groupBasic')}</div>
             <div class="z-meta-fields">
-              ${textRow('title', t('demo.meta.col.title'), t.title)}
-              ${textRow('artist', t('demo.meta.col.artist'), t.artist)}
-              ${textRow('album', t('demo.meta.col.album'), t.album)}
-              ${textRow('albumArtist', t('demo.meta.col.albumArtist'), t.albumArtist)}
-              ${textRow('genre', t('demo.meta.col.genre'), t.genre)}
-              ${narrowRow('year', t('demo.meta.col.year'), t.year, 68)}
-              ${pairRow(t('demo.meta.fieldTrack'), 'trackNumber', t.trackNumber, 'trackTotal', t.trackTotal)}
-              ${pairRow(t('demo.meta.fieldDisc'), 'discNumber', t.discNumber, 'discsTotal', t.discsTotal)}
+              ${textRow('title', t('demo.meta.col.title'), track.title)}
+              ${textRow('artist', t('demo.meta.col.artist'), track.artist)}
+              ${textRow('album', t('demo.meta.col.album'), track.album)}
+              ${textRow('albumArtist', t('demo.meta.col.albumArtist'), track.albumArtist)}
+              ${textRow('genre', t('demo.meta.col.genre'), track.genre)}
+              ${narrowRow('year', t('demo.meta.col.year'), track.year, 68)}
+              ${pairRow(t('demo.meta.fieldTrack'), 'trackNumber', track.trackNumber, 'trackTotal', track.trackTotal)}
+              ${pairRow(t('demo.meta.fieldDisc'), 'discNumber', track.discNumber, 'discsTotal', track.discsTotal)}
               <div class="z-field-row z-field-row-cover">
                 <span class="z-field-label">${t('demo.meta.coverLabel')}</span>
                 <div class="z-cover-edit-row">
                   ${coverPlaceholder({ size: 76, radius: 8 })}
                   <div class="z-cover-edit-btns">
                     <button type="button" class="z-outline-sm" data-meta-tool="${t('demo.meta.toolReplaceCover')}">${t('demo.meta.replaceCover')}</button>
-                    <button type="button" class="z-outline-sm" data-meta-remove-cover="${t.id}">${t('demo.meta.removeCover')}</button>
+                    <button type="button" class="z-outline-sm" data-meta-remove-cover="${track.id}">${t('demo.meta.removeCover')}</button>
                   </div>
                 </div>
               </div>
               <label class="z-field-row z-field-row-top">
                 <span class="z-field-label z-field-label-top">${t('demo.meta.col.lyricsPreview')}</span>
-                <textarea class="z-textarea z-textarea-lyrics" name="lyricsText" rows="5">${escapeHtml(formatLyricsText(t))}</textarea>
+                <textarea class="z-textarea z-textarea-lyrics" name="lyricsText" rows="5">${escapeHtml(formatLyricsText(track))}</textarea>
               </label>
               <div class="z-field-row">
                 <span class="z-field-label"></span>
@@ -265,7 +265,7 @@ function renderInspector(displayed) {
               </div>
               <label class="z-field-row z-field-row-top">
                 <span class="z-field-label z-field-label-top">${t('demo.meta.col.comment')}</span>
-                <textarea class="z-textarea z-textarea-comment" name="comment" rows="2">${escapeHtml(t.comment)}</textarea>
+                <textarea class="z-textarea z-textarea-comment" name="comment" rows="2">${escapeHtml(track.comment)}</textarea>
               </label>
             </div>
           </div>
@@ -273,11 +273,11 @@ function renderInspector(displayed) {
           <div class="z-meta-section">
             <div class="z-meta-sec-title">${t('demo.meta.groupCredits')}</div>
             <div class="z-meta-fields">
-              ${textRow('composer', t('demo.meta.col.composer'), t.composer)}
-              ${textRow('conductor', t('demo.meta.col.conductor'), t.conductor)}
-              ${textRow('lyricist', t('demo.meta.col.lyricist'), t.lyricist)}
-              ${textRow('publisher', t('demo.meta.col.publisher'), t.publisher)}
-              ${textRow('copyright', t('demo.meta.col.copyright'), t.copyright)}
+              ${textRow('composer', t('demo.meta.col.composer'), track.composer)}
+              ${textRow('conductor', t('demo.meta.col.conductor'), track.conductor)}
+              ${textRow('lyricist', t('demo.meta.col.lyricist'), track.lyricist)}
+              ${textRow('publisher', t('demo.meta.col.publisher'), track.publisher)}
+              ${textRow('copyright', t('demo.meta.col.copyright'), track.copyright)}
               <div class="z-field-row">
                 <span class="z-field-label">${t('demo.meta.col.rating')}</span>
                 <div class="z-stars-row">${starsHtml}</div>
@@ -288,10 +288,10 @@ function renderInspector(displayed) {
           <div class="z-meta-section">
             <div class="z-meta-sec-title">${t('demo.meta.groupReplayGain')}</div>
             <div class="z-meta-fields">
-              ${narrowRow('trackReplayGain', t('demo.meta.col.trackReplayGain'), t.trackReplayGain, 88)}
-              ${narrowRow('trackReplayPeak', t('demo.meta.col.trackReplayPeak'), t.trackReplayPeak, 88)}
-              ${narrowRow('albumReplayGain', t('demo.meta.col.albumReplayGain'), t.albumReplayGain, 88)}
-              ${narrowRow('albumReplayPeak', t('demo.meta.col.albumReplayPeak'), t.albumReplayPeak, 88)}
+              ${narrowRow('trackReplayGain', t('demo.meta.col.trackReplayGain'), track.trackReplayGain, 88)}
+              ${narrowRow('trackReplayPeak', t('demo.meta.col.trackReplayPeak'), track.trackReplayPeak, 88)}
+              ${narrowRow('albumReplayGain', t('demo.meta.col.albumReplayGain'), track.albumReplayGain, 88)}
+              ${narrowRow('albumReplayPeak', t('demo.meta.col.albumReplayPeak'), track.albumReplayPeak, 88)}
             </div>
           </div>
 
@@ -380,12 +380,12 @@ export function renderMetadataView() {
     .join('')
 
   const bodyRows = displayed
-    .map((t) => {
-      const sel = state.metaSelected.has(t.id)
+    .map((track) => {
+      const sel = state.metaSelected.has(track.id)
       const cells = activeCols
         .map((c) => {
           const w = state.metaColWidths[c.key] || c.width
-          const val = cellText(t, c.key)
+          const val = cellText(track, c.key)
           return `
             <td class="z-mt-td${c.fixed ? ' is-fixed' : ''}${c.numeric ? ' is-num' : ''}"
                 style="width:${w}px;min-width:${w}px;max-width:${w}px;text-align:${c.align}"
@@ -395,7 +395,7 @@ export function renderMetadataView() {
           `
         })
         .join('')
-      return `<tr class="z-mt-tr${sel ? ' is-selected' : ''}" data-meta-row="${t.id}">${cells}</tr>`
+      return `<tr class="z-mt-tr${sel ? ' is-selected' : ''}" data-meta-row="${track.id}">${cells}</tr>`
     })
     .join('')
 
@@ -569,9 +569,9 @@ export function bindMetadataEvents(container) {
     const starBtn = e.target.closest('[data-meta-star]')
     if (starBtn) {
       const [id, numStr] = starBtn.dataset.metaStar.split(':')
-      const t = getTrack(id)
-      if (t) {
-        const next = String(t.rating || '') === numStr ? '' : numStr
+      const track = getTrack(id)
+      if (track) {
+        const next = String(track.rating || '') === numStr ? '' : numStr
         updateTrackFields([id], { rating: next })
       }
       return

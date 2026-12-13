@@ -4,18 +4,18 @@
  */
 
 import { coverPlaceholder, qualityBadgeHtml } from '../components/cover.js'
-import { formatBytes, formatTime, formatTotalDuration } from '../data.js'
+import { audioSpec, formatBytes, formatTime, formatTotalDuration } from '../data.js'
 import { t } from '../i18n.js'
 import { iconSvg } from '../icons.js'
 import { playTrack, state, toggleLike, togglePlay } from '../state.js'
 
 export function renderLibraryView() {
   const tracks = state.tracks
-  const totalSec = tracks.reduce((acc, t) => acc + t.duration, 0)
+  const totalSec = tracks.reduce((acc, track) => acc + track.duration, 0)
 
   const rowsHtml = tracks
-    .map((t, idx) => {
-      const current = t.id === state.currentId
+    .map((track, idx) => {
+      const current = track.id === state.currentId
       const playing = current && state.playing
       const idleCell = current
         ? `<span class="z-idx-current">${iconSvg(playing ? 'wave' : 'play', 14)}</span>`
@@ -23,24 +23,25 @@ export function renderLibraryView() {
       const hoverCell = `<span class="z-idx-hover">${iconSvg(playing ? 'pause' : 'play', 14)}</span>`
 
       return `
-        <div class="z-track-row z-lib-track-row${current ? ' is-selected' : ''}" data-lib-row="${t.id}" role="button" tabindex="0">
-          <button type="button" class="z-idx-btn" data-lib-play="${t.id}" aria-label="${playing ? t('demo.library.pauseAria') : t('demo.library.playAria')} ${t.title}">
+        <div class="z-track-row z-lib-track-row${current ? ' is-selected' : ''}" data-lib-row="${track.id}" role="button" tabindex="0">
+          <button type="button" class="z-idx-btn" data-lib-play="${track.id}" aria-label="${playing ? t('demo.library.pauseAria') : t('demo.library.playAria')} ${track.title}">
             ${idleCell}
             ${hoverCell}
           </button>
           ${coverPlaceholder({ size: 40, radius: 6 })}
           <div class="z-track-main">
-            <div class="z-track-title${current ? ' is-primary' : ''}">${t.title}</div>
+            <div class="z-track-title${current ? ' is-primary' : ''}">${track.title}</div>
             <div class="z-track-sub">
-              ${qualityBadgeHtml(t)}
-              <span class="z-track-artist">${t.artist}</span>
+              ${qualityBadgeHtml(track)}
+              <span class="z-track-artist">${track.artist}</span>
             </div>
           </div>
-          <div class="z-track-album">${t.album}</div>
-          <div class="z-track-size">${formatBytes(t.sizeBytes)}</div>
-          <div class="z-track-dur">${formatTime(t.duration)}</div>
-          <button type="button" class="z-icon-btn z-like-btn${t.liked ? ' is-liked' : ''}" data-lib-like="${t.id}" aria-label="${t('demo.library.likeAria')}">
-            ${iconSvg(t.liked ? 'heartFilled' : 'heart', 14)}
+          <div class="z-track-album">${track.album}</div>
+          <div class="z-track-quality">${audioSpec(track)}</div>
+          <div class="z-track-size">${formatBytes(track.sizeBytes)}</div>
+          <div class="z-track-dur">${formatTime(track.duration)}</div>
+          <button type="button" class="z-icon-btn z-like-btn${track.liked ? ' is-liked' : ''}" data-lib-like="${track.id}" aria-label="${t('demo.library.likeAria')}">
+            ${iconSvg(track.liked ? 'heartFilled' : 'heart', 14)}
           </button>
         </div>
       `
@@ -67,6 +68,7 @@ export function renderLibraryView() {
         <div class="z-th-cover"></div>
         <div class="z-th-title">${t('demo.library.colTitle')}</div>
         <div class="z-th-album">${t('demo.library.colAlbum')}</div>
+        <div class="z-th-quality">${t('demo.library.colQuality')}</div>
         <div class="z-th-size">${t('demo.library.colSize')}</div>
         <div class="z-th-dur">${t('demo.library.colDuration')}</div>
         <div class="z-th-like"></div>

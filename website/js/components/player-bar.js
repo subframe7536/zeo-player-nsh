@@ -50,19 +50,19 @@ function renderQueuePopover() {
   }
   const items = state.queueIds
     .map((id, idx) => {
-      const t = getTrack(id)
-      if (!t) {
+      const track = getTrack(id)
+      if (!track) {
         return ''
       }
-      const active = t.id === state.currentId
+      const active = track.id === state.currentId
       return `
-        <button type="button" class="z-queue-item${active ? ' is-active' : ''}" data-queue-play="${t.id}">
+        <button type="button" class="z-queue-item${active ? ' is-active' : ''}" data-queue-play="${track.id}">
           <span class="z-queue-idx">${active && state.playing ? iconSvg('wave', 13) : idx + 1}</span>
           <span class="z-queue-info">
-            <span class="z-queue-title">${t.title}</span>
-            <span class="z-queue-artist">${t.artist}</span>
+            <span class="z-queue-title">${track.title}</span>
+            <span class="z-queue-artist">${track.artist}</span>
           </span>
-          <span class="z-queue-dur">${formatTime(t.duration)}</span>
+          <span class="z-queue-dur">${formatTime(track.duration)}</span>
         </button>
       `
     })
@@ -114,7 +114,7 @@ export function renderPlayerBar() {
               ${iconSvg('prevLine', 15)}
             </button>
             <button type="button" class="z-play-btn" data-bar-action="play" title="${t('demo.player.playPause')}" aria-label="${t('demo.player.playPauseAria')}">
-              ${iconSvg(state.playing ? 'pause' : 'play', 22)}
+              ${iconSvg(state.playing ? 'pauseMorph' : 'playMorph', 28)}
             </button>
             <button type="button" class="z-icon-btn z-icon-btn-fg" data-bar-action="next" title="${t('demo.player.next')}" aria-label="${t('demo.player.next')}">
               ${iconSvg('nextLine', 15)}
