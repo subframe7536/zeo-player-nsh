@@ -1,5 +1,5 @@
 //! Startup arguments: data directory override, library config seeding for
-//! tests, and muting. `src/App.tsx` calls [`Boot::init`] with `host.params` before
+//! tests, and audio setup. `src/App.tsx` calls [`Boot::init`] with `host.params` before
 //! mounting—in normal runs `host.params` is empty and this is a no-op; `nsh
 //! test` uses `open(entry, { host: { params } })` to give each test process an
 //! isolated data directory (library store and player are process-level
@@ -22,6 +22,9 @@ pub struct BootOptions {
     pub roots: Option<Vec<String>>,
     /// Mute on startup (tests exercising play/resume still hit the real audio output).
     pub mute: Option<bool>,
+    /// Use paced silent audio and skip the system media session in headless tests.
+    #[cfg(debug_assertions)]
+    pub headless_audio: Option<bool>,
     /// Wipe any existing data directory before writing the seed.
     pub fresh: Option<bool>,
 }
@@ -52,6 +55,10 @@ impl Boot {
                 // SAFETY: called before mount and before any thread reads this env var (inside `Once`).
                 unsafe { std::env::set_var("ZEO_PLAYER_DATA_DIR", &dir) };
                 dir_out = Some(dir.to_string_lossy().into_owned());
+            }
+            #[cfg(debug_assertions)]
+            if options.headless_audio.unwrap_or(false) {
+                zeo_engine::Player::init_headless();
             }
             if options.mute.unwrap_or(false) {
                 zeo_engine::Player::global().set_volume(0.0);

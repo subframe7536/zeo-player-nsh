@@ -8,10 +8,10 @@ pub(crate) struct RealSink {
     pub(crate) device_id: Option<cpal::DeviceId>,
 }
 
-/// Null fallback output while waiting to recover a real device.
+/// Paced silent output, optionally retrying a real device.
 pub(crate) struct NullFallback {
     pub(crate) sink: NullSink,
-    pub(crate) retry_at: Instant,
+    pub(crate) retry_at: Option<Instant>,
 }
 
 /// Typestate output port parameterized by active sink mode (`RealSink` or `NullFallback`).
@@ -33,6 +33,22 @@ pub(crate) enum Output {
 }
 
 impl Output {
+    pub(crate) fn null(
+        shared: &Arc<Shared>,
+        (rate, channels): (u32, usize),
+        retry_at: Option<Instant>,
+    ) -> Self {
+        Self::Null(OutputPort {
+            rate,
+            channels,
+            running: true,
+            state: NullFallback {
+                sink: NullSink::start(shared.clone(), rate, channels),
+                retry_at,
+            },
+        })
+    }
+
     /// Real output device is running (cpal stream), not the null fallback.
     pub(crate) fn real(&self) -> bool {
         matches!(self, Self::Real(_))
@@ -74,7 +90,7 @@ impl Output {
     /// Retry timestamp when running on the null fallback.
     pub(crate) fn retry_at(&self) -> Option<Instant> {
         match self {
-            Self::Null(p) => Some(p.state.retry_at),
+            Self::Null(p) => p.state.retry_at,
             Self::Real(_) => None,
             Self::Transitioning => unreachable!("Output::Transitioning"),
         }
@@ -99,7 +115,7 @@ impl OutputPort<NullFallback> {
                 })
             }
             None => {
-                self.state.retry_at = Instant::now() + Duration::from_secs(1);
+                self.state.retry_at = Some(Instant::now() + Duration::from_secs(1));
                 Output::Null(self)
             }
         }
@@ -277,18 +293,11 @@ pub(crate) fn open_output(
             running: true,
             state: RealSink { stream, device_id },
         }),
-        None => {
-            let (rate, channels) = fallback;
-            Output::Null(OutputPort {
-                rate,
-                channels,
-                running: true,
-                state: NullFallback {
-                    sink: NullSink::start(shared.clone(), rate, channels),
-                    retry_at: Instant::now() + Duration::from_secs(1),
-                },
-            })
-        }
+        None => Output::null(
+            shared,
+            fallback,
+            Some(Instant::now() + Duration::from_secs(1)),
+        ),
     }
 }
 

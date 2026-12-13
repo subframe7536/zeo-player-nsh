@@ -16,8 +16,9 @@ struct MediaUpdate {
 }
 
 #[derive(Clone)]
+#[cfg_attr(debug_assertions, derive(Default))]
 pub struct MediaSession {
-    tx: Sender<Box<MediaUpdate>>,
+    tx: Option<Sender<Box<MediaUpdate>>>,
 }
 
 impl MediaSession {
@@ -91,11 +92,14 @@ impl MediaSession {
                 }
             })
             .ok();
-        MediaSession { tx }
+        MediaSession { tx: Some(tx) }
     }
 
     /// Publish snapshot to the system media surface.
     pub fn publish(&self, snapshot: &Snapshot) {
+        let Some(tx) = &self.tx else {
+            return;
+        };
         let track = &snapshot.track;
         let Some(path) = track.path.as_ref() else {
             return;
@@ -136,7 +140,7 @@ impl MediaSession {
                 can_seek: true,
             },
         };
-        let _ = self.tx.send(Box::new(MediaUpdate {
+        let _ = tx.send(Box::new(MediaUpdate {
             state,
             #[cfg(target_os = "windows")]
             cover_path: track.cover_path.clone(),

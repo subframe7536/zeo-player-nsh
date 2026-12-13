@@ -96,16 +96,30 @@ impl Player {
     // Do not implement Default: creating spawns threads and media sessions, which shouldn't happen implicitly.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
+        Self::with_engine(EngineHandle::start())
+    }
+
+    fn with_engine(engine: EngineHandle) -> Self {
         Player {
-            engine: EngineHandle::start(),
+            engine,
             memory: Mutex::new(Memory::default()),
         }
     }
 
     /// Process-wide singleton player (for UI).
     pub fn global() -> &'static Player {
+        Self::global_player().get_or_init(Player::new)
+    }
+
+    /// Initializes the global player for headless tests, before its first use.
+    #[cfg(debug_assertions)]
+    pub fn init_headless() {
+        Self::global_player().get_or_init(|| Self::with_engine(EngineHandle::start_headless()));
+    }
+
+    fn global_player() -> &'static OnceLock<Player> {
         static PLAYER: OnceLock<Player> = OnceLock::new();
-        PLAYER.get_or_init(Player::new)
+        &PLAYER
     }
 
     /// Open and play `path`; `queue` is the containing list (for prev/next).

@@ -17,7 +17,7 @@ export const CORPUS = '.nsh/tmp/zeo-player-test-music'
 const PARAMS = {
   dataDir: '.nsh/test-data/ui-{pid}',
   fresh: true,
-  mute: true,
+  headlessAudio: true,
   roots: [CORPUS],
   // Corpus tracks are only 1–3s and a few dozen KB: set filter thresholds to 0;
   // disable "remember window size and position" (parallel tests would overwrite/restore
@@ -32,7 +32,7 @@ const PARAMS = {
   }),
 }
 
-/** Process-level initialization (idempotent): isolated data dir, muted. */
+/** Process-level initialization (idempotent): isolated data dir and headless audio. */
 export function isolate(): void {
   Boot.init(PARAMS)
 }

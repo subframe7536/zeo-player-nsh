@@ -86,7 +86,7 @@ test('Home is the default page and displays stats', async () => {
 }, 60_000)
 
 // Playback stats: a play is counted once the listen threshold is reached. Set threshold
-// to "1s actual play", play sine, then verify "最近播放" appears on Home; restore default
+// to "1s actual play", play the tagged fixture, then verify "最近播放" appears on Home; restore default
 // 60% / 30s afterward.
 test(
   'Home records a play',
@@ -106,7 +106,7 @@ test(
       await app.type('label:最少播放百分比', '0\n')
       await app.press('label:关闭设置')
 
-      // Play 3 seconds: engine records the play once threshold passes (plays generation +1).
+      // The engine records the play after emitting one second of audio.
       const before = TestKit.playsGeneration()
       await gotoFolders(app)
       await app.press('zeo-player-test-music')

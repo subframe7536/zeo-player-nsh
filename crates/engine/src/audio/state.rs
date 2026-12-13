@@ -207,6 +207,18 @@ pub struct EngineHandle {
 
 impl EngineHandle {
     pub fn start() -> EngineHandle {
+        Self::start_engine(
+            #[cfg(debug_assertions)]
+            false,
+        )
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn start_headless() -> EngineHandle {
+        Self::start_engine(true)
+    }
+
+    fn start_engine(#[cfg(debug_assertions)] headless: bool) -> EngineHandle {
         let (tx, rx) = std::sync::mpsc::channel::<EngineCmd>();
         let shared = Arc::new(Shared {
             playing: AtomicBool::new(false),
@@ -232,13 +244,29 @@ impl EngineHandle {
             eq_gen: AtomicU64::new(0),
             eq_config: Mutex::new(crate::eq::EqConfig::default()),
         });
+        #[cfg(debug_assertions)]
+        let media = if headless {
+            MediaSession::default()
+        } else {
+            MediaSession::start(tx.clone())
+        };
+        #[cfg(not(debug_assertions))]
         let media = MediaSession::start(tx.clone());
         std::thread::Builder::new()
             .name("zeo-player-audio".into())
             .spawn({
                 let shared = shared.clone();
                 let tx = tx.clone();
-                move || run(rx, tx, shared, media)
+                move || {
+                    run(
+                        rx,
+                        tx,
+                        shared,
+                        media,
+                        #[cfg(debug_assertions)]
+                        headless,
+                    )
+                }
             })
             .expect("spawn audio thread");
         EngineHandle { tx, shared }

@@ -5,8 +5,17 @@ pub(crate) fn run(
     tx: std::sync::mpsc::Sender<EngineCmd>,
     shared: Arc<Shared>,
     media: MediaSession,
+    #[cfg(debug_assertions)] headless: bool,
 ) {
-    let mut out = open_output(&shared, &tx, (48_000, 2));
+    let fallback = (48_000, 2);
+    #[cfg(debug_assertions)]
+    let mut out = if headless {
+        Output::null(&shared, fallback, None)
+    } else {
+        open_output(&shared, &tx, fallback)
+    };
+    #[cfg(not(debug_assertions))]
+    let mut out = open_output(&shared, &tx, fallback);
     shared.dev_rate.store(out.rate(), Ordering::Relaxed);
     // Ring capacity can only be allocated once: size to max(needed, 3s of 48k stereo);
     // switching to higher-spec devices later keeps capacity and clamps target_for.
@@ -30,7 +39,7 @@ pub(crate) fn run(
         //    when it returns, swap streams and restore position without touching null
         //    sink if probing fails.
         if let Output::Null(port) = &out
-            && Instant::now() >= port.state.retry_at
+            && port.state.retry_at.is_some_and(|at| Instant::now() >= at)
         {
             let Output::Null(port) = std::mem::replace(&mut out, Output::Transitioning) else {
                 unreachable!();
