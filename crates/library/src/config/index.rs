@@ -431,4 +431,9 @@ impl LibraryStore {
     pub fn rebuild(&self) -> usize {
         crate::provider::rebuild(self)
     }
+
+    /// Incrementally reconcile specific changed audio file paths without a full library scan.
+    pub(crate) fn reconcile_files(&self, paths: &[std::path::PathBuf]) {
+        crate::provider::local::reconcile_files(self, paths);
+    }
 }

@@ -12,10 +12,14 @@ pub struct Index {
     pub by_path: HashMap<String, usize>,
 }
 
-pub fn index() -> Arc<Index> {
+fn cache() -> &'static Mutex<Option<Arc<Index>>> {
     static CACHE: OnceLock<Mutex<Option<Arc<Index>>>> = OnceLock::new();
+    CACHE.get_or_init(Mutex::default)
+}
+
+pub fn index() -> Arc<Index> {
     let tracks = library_store().tracks();
-    let mut cache = CACHE.get_or_init(Mutex::default).lock().unwrap();
+    let mut cache = cache().lock().unwrap();
     if let Some(ix) = cache.as_ref()
         && Arc::ptr_eq(&ix.tracks, &tracks)
     {
@@ -31,8 +35,31 @@ pub fn index() -> Arc<Index> {
     ix
 }
 
+/// Returns the cached path index only if it already matches the current snapshot
+/// (never builds a new index on the caller's thread).
+pub fn try_index() -> Option<Arc<Index>> {
+    let tracks = library_store().tracks();
+    let guard = cache().lock().unwrap();
+    guard
+        .as_ref()
+        .filter(|ix| Arc::ptr_eq(&ix.tracks, &tracks))
+        .cloned()
+}
+
 impl Index {
     pub fn get(&self, path: &str) -> Option<&TrackEntry> {
         self.by_path.get(path).map(|&i| &self.tracks[i])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_index_returns_cached_snapshot_when_warm() {
+        let built = index();
+        let warm = try_index().expect("try_index should hit immediately after index()");
+        assert!(Arc::ptr_eq(&built, &warm));
     }
 }

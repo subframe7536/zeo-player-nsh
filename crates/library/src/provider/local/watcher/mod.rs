@@ -3,12 +3,13 @@
 //! re-reading tags); additions/deletions trigger a rescan after [`QUIET`],
 //! reusing cached tags by mtime and only re-reading changed files.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use notify::event::{ModifyKind, RenameMode};
+use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::AUDIO_EXTENSIONS;
@@ -326,22 +327,76 @@ fn find_dest(
     hit.next().is_none().then(|| only.clone())
 }
 
+const MAX_INCREMENTAL_FILES: usize = 256;
+
+fn is_audio_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+fn under_any_root(path: &str, roots: &[String]) -> bool {
+    let sep = std::path::MAIN_SEPARATOR;
+    roots.iter().any(|r| {
+        let root = r.trim_end_matches(sep);
+        path == root || is_under(path, root)
+    })
+}
+
+fn dir_has_cue(dir: &Path, tracks: &[TrackEntry], cache: &mut HashMap<PathBuf, bool>) -> bool {
+    if let Some(&has) = cache.get(dir) {
+        return has;
+    }
+    let has_virtual = tracks.iter().any(|t| {
+        let p = Path::new(&t.path);
+        zeo_metadata::cue::is_virtual(p)
+            && zeo_metadata::cue::split(p).is_some_and(|(cue, _)| cue.parent() == Some(dir))
+    });
+    let has_file = !has_virtual
+        && std::fs::read_dir(dir).is_ok_and(|entries| {
+            entries.flatten().any(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
+            })
+        });
+    let has = has_virtual || has_file;
+    cache.insert(dir.to_path_buf(), has);
+    has
+}
+
+fn is_safe_incremental_audio(
+    path: &Path,
+    roots: &[String],
+    tracks: &[TrackEntry],
+    cue_dirs: &mut HashMap<PathBuf, bool>,
+) -> bool {
+    if !is_audio_path(path) || path.is_dir() {
+        return false;
+    }
+    let path_str = path.to_string_lossy();
+    if !under_any_root(&path_str, roots) || tracks.iter().any(|t| is_under(&t.path, &path_str)) {
+        return false;
+    }
+    path.parent()
+        .is_some_and(|dir| !dir_has_cue(dir, tracks, cue_dirs))
+}
+
 /// Pair single-path rename events: source missing, destination present, matched
-/// by (size, mtime) against the index. Returns `(paired_moves, needs_rescan)`.
-/// Sources/destinations already covered by a folder pair are not paired again.
-fn pair_moves(
+/// by (size, mtime) against the index. Returns `(paired_moves, unpaired_gones, unpaired_presents)`.
+fn pair_moves_detailed(
     gones: &mut Vec<String>,
     presents: &[String],
     tracks: &[TrackEntry],
-) -> (Vec<(String, String)>, bool) {
+) -> (Vec<(String, String)>, Vec<String>, Vec<String>) {
     gones.sort();
     gones.dedup();
     // Pre-build path index and (size, modified) table for arriving files: stat
     // each present once to avoid O(G * P) stat storms and O(G * T) scans on batch renames.
-    let track_by_path: std::collections::HashMap<&str, &TrackEntry> =
+    let track_by_path: HashMap<&str, &TrackEntry> =
         tracks.iter().map(|t| (t.path.as_str(), t)).collect();
-    let mut file_presents: std::collections::HashMap<(u64, u64), Vec<&String>> =
-        std::collections::HashMap::new();
+    let mut file_presents: HashMap<(u64, u64), Vec<&String>> = HashMap::new();
     let mut dir_presents: Vec<&String> = Vec::new();
     for p in presents {
         let Ok(meta) = std::fs::metadata(p) else {
@@ -365,7 +420,7 @@ fn pair_moves(
     let mut pairs: Vec<(String, String)> = Vec::new();
     let mut taken_exact: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut taken_dirs: Vec<String> = Vec::new();
-    let mut dirty = false;
+    let mut unpaired_gones: Vec<String> = Vec::new();
 
     for from in gones.iter() {
         if pairs.iter().any(|(f, _)| is_under(from, f)) {
@@ -395,28 +450,43 @@ fn pair_moves(
                 taken_exact.insert(to.clone());
                 pairs.push((from.clone(), to));
             }
-            None => dirty = true,
+            None => unpaired_gones.push(from.clone()),
         }
     }
-    // Unpaired arriving paths are new content (moved in from outside): leave for rescan.
-    if presents
+    let unpaired_presents: Vec<String> = presents
         .iter()
-        .any(|p| !taken_exact.contains(p.as_str()) && !taken_dirs.iter().any(|d| is_under(p, d)))
-    {
-        dirty = true;
-    }
+        .filter(|p| !taken_exact.contains(p.as_str()) && !taken_dirs.iter().any(|d| is_under(p, d)))
+        .cloned()
+        .collect();
+    (pairs, unpaired_gones, unpaired_presents)
+}
+
+#[cfg(test)]
+fn pair_moves(
+    gones: &mut Vec<String>,
+    presents: &[String],
+    tracks: &[TrackEntry],
+) -> (Vec<(String, String)>, bool) {
+    let (pairs, unpaired_gones, unpaired_presents) = pair_moves_detailed(gones, presents, tracks);
+    let dirty = !unpaired_gones.is_empty() || !unpaired_presents.is_empty();
     (pairs, dirty)
 }
 
 /// Process a batch of file events: paired renames/moves update paths in the index
-/// and records directly (without re-reading tags); other changes trigger a rescan.
+/// and records directly; unambiguous audio file changes reconcile incrementally;
+/// directories, `.cue` sheets, and ambiguous/large batches trigger a full rescan.
 /// Returns the number of relevant changes (for status display).
 fn reconcile(events: &[notify::Event], lib: &LibraryStore) -> usize {
     let mut changes = 0usize;
     let mut gones: Vec<String> = Vec::new();
     let mut presents: Vec<String> = Vec::new();
     let mut moves: Vec<(String, String)> = Vec::new();
+    let mut touched: Vec<PathBuf> = Vec::new();
     let mut dirty = false;
+    let roots = lib.roots();
+    let tracks = lib.tracks();
+    let mut cue_dirs: HashMap<PathBuf, bool> = HashMap::new();
+
     for event in events {
         let paths: Vec<String> = event
             .paths
@@ -447,19 +517,56 @@ fn reconcile(events: &[notify::Event], lib: &LibraryStore) -> usize {
                     }
                 }
             }
+            EventKind::Create(CreateKind::File | CreateKind::Any)
+            | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Any)
+            | EventKind::Remove(RemoveKind::File | RemoveKind::Any) => {
+                for p in paths {
+                    let path = Path::new(&p);
+                    if is_safe_incremental_audio(path, &roots, &tracks, &mut cue_dirs) {
+                        touched.push(path.to_path_buf());
+                    } else {
+                        dirty = true;
+                    }
+                }
+            }
             _ => dirty = true,
         }
     }
     if !moves.is_empty() {
         lib.move_paths(&moves);
     }
-    let (pairs, pair_dirty) = pair_moves(&mut gones, &presents, &lib.tracks());
-    dirty |= pair_dirty;
+    let tracks_after_moves = if moves.is_empty() {
+        tracks
+    } else {
+        lib.tracks()
+    };
+    let (pairs, unpaired_gones, unpaired_presents) =
+        pair_moves_detailed(&mut gones, &presents, &tracks_after_moves);
     if !pairs.is_empty() {
         lib.move_paths(&pairs);
     }
+    let tracks_after_pairs = if pairs.is_empty() {
+        tracks_after_moves
+    } else {
+        lib.tracks()
+    };
+    for p in unpaired_gones.into_iter().chain(unpaired_presents) {
+        let path = Path::new(&p);
+        if is_safe_incremental_audio(path, &roots, &tracks_after_pairs, &mut cue_dirs) {
+            touched.push(path.to_path_buf());
+        } else {
+            dirty = true;
+        }
+    }
+    touched.sort();
+    touched.dedup();
+    if touched.len() > MAX_INCREMENTAL_FILES {
+        dirty = true;
+    }
     if dirty {
         lib.scan();
+    } else if !touched.is_empty() {
+        lib.reconcile_files(&touched);
     }
     changes
 }

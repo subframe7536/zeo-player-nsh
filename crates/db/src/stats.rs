@@ -202,6 +202,43 @@ pub fn reconcile_added(paths: &[String], now: u64) {
     }
 }
 
+pub(crate) fn update_added_on(
+    conn: &mut rusqlite::Connection,
+    added: &[String],
+    removed: &[String],
+    now: u64,
+) -> rusqlite::Result<()> {
+    let tx = conn.transaction()?;
+    if !added.is_empty() {
+        let mut ins =
+            tx.prepare_cached("INSERT OR IGNORE INTO added (path, added_at) VALUES (?1, ?2)")?;
+        for p in added {
+            ins.execute(params![p, now as i64])?;
+        }
+    }
+    if !removed.is_empty() {
+        let mut del = tx.prepare_cached("DELETE FROM added WHERE path = ?1")?;
+        for p in removed {
+            del.execute(params![p])?;
+        }
+    }
+    tx.commit()
+}
+
+/// Incremental `added` table update for watcher file changes: inserts newly seen paths and deletes
+/// removed paths without rebuilding a temp keep table across the entire library. Runs on `db::later`.
+pub fn update_added(added: &[String], removed: &[String], now: u64) {
+    if added.is_empty() && removed.is_empty() {
+        return;
+    }
+    let done = with("update added timestamps", |conn| {
+        update_added_on(conn, added, removed, now)
+    });
+    if done.is_some() {
+        ADDED_GEN.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// Backfill pre-upgrade tracks using file mtime as an approximate added timestamp (`INSERT OR IGNORE`
 /// leaves already-recorded tracks untouched). `entries = (path, file_modified)`.
 pub fn backfill_added(entries: &[(String, u64)]) {

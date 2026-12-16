@@ -83,3 +83,17 @@ fn load_config(dir: &Path) -> LibraryConfig {
         .unwrap_or_default()
         .normalized()
 }
+
+#[cfg(test)]
+pub(crate) fn test_store(dir: PathBuf, config: LibraryConfig) -> LibraryStore {
+    LibraryStore {
+        dir,
+        config: std::sync::Mutex::new(Arc::new(config)),
+        tracks: std::sync::RwLock::new(Arc::new(Vec::new())),
+        dirs: std::sync::RwLock::new(Arc::new(Vec::new())),
+        scanning: std::sync::atomic::AtomicBool::new(false),
+        done: std::sync::atomic::AtomicUsize::new(0),
+        total: std::sync::atomic::AtomicUsize::new(0),
+        current: std::sync::Mutex::new(String::new()),
+    }
+}

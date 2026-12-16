@@ -158,6 +158,147 @@ fn only_audio_and_folders_trigger() {
     assert!(!relevant(Path::new("/m/.a.flac.tmp")));
 }
 
+#[test]
+fn incremental_safety_checks_audio_cue_and_dirs() {
+    let dir = temp(&line!().to_string());
+    let root = dunce::canonicalize(&dir).unwrap_or(dir.clone());
+    let roots = vec![root.to_string_lossy().into_owned()];
+    let mut cue_dirs = HashMap::new();
+
+    let plain_dir = root.join("plain");
+    std::fs::create_dir_all(&plain_dir).unwrap();
+    let audio = plain_dir.join("song.flac");
+    std::fs::write(&audio, b"stub").unwrap();
+    assert!(is_safe_incremental_audio(
+        &audio,
+        &roots,
+        &[],
+        &mut cue_dirs
+    ));
+
+    // Deleted audio file under a clean root is still safe to reconcile incrementally.
+    let gone_audio = plain_dir.join("deleted.mp3");
+    assert!(is_safe_incremental_audio(
+        &gone_audio,
+        &roots,
+        &[],
+        &mut cue_dirs
+    ));
+
+    // Directory and `.cue` paths are never incremental.
+    assert!(!is_safe_incremental_audio(
+        &plain_dir,
+        &roots,
+        &[],
+        &mut cue_dirs
+    ));
+    let cue_dir = root.join("with_cue");
+    std::fs::create_dir_all(&cue_dir).unwrap();
+    let cue_file = cue_dir.join("album.cue");
+    std::fs::write(&cue_file, b"FILE \"album.flac\" WAVE\n").unwrap();
+    let cue_audio = cue_dir.join("album.flac");
+    std::fs::write(&cue_audio, b"stub").unwrap();
+    assert!(!is_safe_incremental_audio(
+        &cue_file,
+        &roots,
+        &[],
+        &mut cue_dirs
+    ));
+    assert!(!is_safe_incremental_audio(
+        &cue_audio,
+        &roots,
+        &[],
+        &mut cue_dirs
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn incremental_reconcile_matches_full_scan_for_create_modify_remove() {
+    let corpus = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.nsh/tmp/zeo-player-test-music/sine.flac"
+    ));
+    if !corpus.is_file() {
+        return;
+    }
+    let dir = temp(&line!().to_string());
+    let data_dir = dir.join("data");
+    let music = dir.join("music");
+    std::fs::create_dir_all(&data_dir).unwrap();
+    std::fs::create_dir_all(&music).unwrap();
+    let root_path = dunce::canonicalize(&music).unwrap_or(music);
+    let root = root_path.to_string_lossy().into_owned();
+
+    let store = crate::config::test_store(
+        data_dir,
+        crate::config::LibraryConfig {
+            roots: vec![root],
+            watch: false,
+            min_duration_secs: 0,
+            min_size_kb: 0,
+            ..Default::default()
+        },
+    );
+
+    let a = root_path.join("a.flac");
+    let b = root_path.join("b.flac");
+    std::fs::copy(corpus, &a).unwrap();
+    assert_eq!(store.scan(), 1);
+
+    // 1. Create `b.flac`: incremental reconcile matches full scan.
+    std::fs::copy(corpus, &b).unwrap();
+    let create_ev = notify::Event::new(EventKind::Create(CreateKind::File)).add_path(b.clone());
+    reconcile(&[create_ev], &store);
+    assert_eq!(store.tracks().len(), 2);
+    let inc_paths: Vec<String> = store.tracks().iter().map(|t| t.path.clone()).collect();
+
+    // 2. Modify `a.flac` (update title tag): incremental reconcile updates stamp and metadata.
+    let edits = zeo_metadata::write::TagEdits {
+        fields: vec![(
+            zeo_metadata::write::TagField::Title,
+            zeo_metadata::write::Edit::Set("Incremental Title".to_owned()),
+        )],
+        ..Default::default()
+    };
+    zeo_metadata::write::write_tags(&a, &edits).unwrap();
+    let mod_ev = notify::Event::new(EventKind::Modify(ModifyKind::Data(
+        notify::event::DataChange::Content,
+    )))
+    .add_path(a.clone());
+    reconcile(&[mod_ev], &store);
+    assert!(
+        store
+            .tracks()
+            .iter()
+            .any(|t| t.path == a.to_string_lossy() && t.meta.title == "Incremental Title")
+    );
+
+    // 3. Remove `b.flac`: incremental reconcile drops it.
+    std::fs::remove_file(&b).unwrap();
+    let rem_ev = notify::Event::new(EventKind::Remove(RemoveKind::File)).add_path(b.clone());
+    reconcile(&[rem_ev], &store);
+    assert_eq!(store.tracks().len(), 1);
+    let after_inc: Vec<(String, u64, String)> = store
+        .tracks()
+        .iter()
+        .map(|t| (t.path.clone(), t.stamp, t.meta.title.clone()))
+        .collect();
+
+    // Compare against a full `scan()`.
+    assert_eq!(inc_paths.len(), 2);
+    assert_eq!(store.scan(), 1);
+    let after_full: Vec<(String, u64, String)> = store
+        .tracks()
+        .iter()
+        .map(|t| (t.path.clone(), t.stamp, t.meta.title.clone()))
+        .collect();
+    assert_eq!(after_inc, after_full);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `cargo test -- --ignored watcher_rescans`: add, modify, and delete real files in a temp root.
 #[test]
 #[ignore = "touches the file system and waits for FSEvents"]

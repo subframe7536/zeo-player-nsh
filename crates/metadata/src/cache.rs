@@ -50,6 +50,7 @@ impl MetaCache {
     pub fn clear(&self) {
         self.entries.lock().unwrap().clear();
         self.pending.lock().unwrap().clear();
+        crate::cue::clear_backing_cache();
         zeo_db::clear_meta();
     }
 
@@ -58,6 +59,7 @@ impl MetaCache {
     /// and cover workers keep working, while only touched entries occupy memory again.
     pub fn drop_in_memory(&self) {
         self.flush();
+        crate::cue::clear_backing_cache();
         let mut entries = self.entries.lock().unwrap();
         // Set flag while holding lock before clearing: otherwise readers of `entries` between
         // clear and store would get an empty map and miss the backfill.
@@ -209,6 +211,7 @@ impl MetaCache {
     /// End batch reading and flush remaining entries.
     pub fn end_batch(&self) {
         self.batching.store(false, Ordering::Relaxed);
+        crate::cue::clear_backing_cache();
         self.flush();
     }
 

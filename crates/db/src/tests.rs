@@ -375,6 +375,47 @@ fn new_added_orders_and_follows_move() {
     );
 }
 
+#[test]
+fn update_added_inserts_ignores_existing_and_deletes_removed() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    migrate(&conn).unwrap();
+    update_added_on(&mut conn, &["/m/a.flac".to_owned()], &[], 100).unwrap();
+    // Second insert for existing path must preserve original timestamp 100.
+    update_added_on(
+        &mut conn,
+        &["/m/a.flac".to_owned(), "/m/b.flac".to_owned()],
+        &[],
+        200,
+    )
+    .unwrap();
+    let a_ts: i64 = conn
+        .query_row(
+            "SELECT added_at FROM added WHERE path = '/m/a.flac'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let b_ts: i64 = conn
+        .query_row(
+            "SELECT added_at FROM added WHERE path = '/m/b.flac'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(a_ts, 100);
+    assert_eq!(b_ts, 200);
+
+    update_added_on(&mut conn, &[], &["/m/a.flac".to_owned()], 300).unwrap();
+    let count_a: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM added WHERE path = '/m/a.flac'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count_a, 0);
+}
+
 /// Consecutive listening days: deduplicated local day indices; counts to yesterday if not played today, resets on gap.
 #[test]
 fn streak_counts_consecutive_days() {

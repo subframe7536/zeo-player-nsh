@@ -9,30 +9,69 @@ pub(crate) fn ordered_queue(base: &Arc<Vec<String>>, mode: LoopMode) -> Arc<Vec<
     }
 }
 
+fn artist_of(t: &zeo_library::config::TrackEntry) -> &str {
+    if t.artist.is_empty() {
+        t.album_artist.as_str()
+    } else {
+        t.artist.as_str()
+    }
+}
+
 /// Smart shuffle (adapted from audio0 `createSmartShuffle`): spreads tracks by
 /// the same artist roughly evenly using the golden ratio to cut back-to-back
 /// repeats; order within each group is random (fixed weight 3 per audio0 default,
 /// not weighted by play count). Reads artists from the library index without disk I/O.
 pub(crate) fn shuffled(base: &[String]) -> Vec<String> {
-    let tracks = zeo_library::config::library_store().tracks();
-    let artist_of: std::collections::HashMap<&str, &str> = tracks
-        .iter()
-        .map(|t| {
-            let a = if t.artist.is_empty() {
-                t.album_artist.as_str()
-            } else {
-                t.artist.as_str()
-            };
-            (t.path.as_str(), a)
-        })
-        .collect();
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
+    shuffled_with_seed(base, seed)
+}
+
+pub(crate) fn shuffled_with_seed(base: &[String], seed: u64) -> Vec<String> {
+    if let Some(ix) = zeo_library::index::try_index() {
+        let order = spread_order(
+            base.len(),
+            |i| ix.get(base[i].as_str()).map_or("", artist_of),
+            |_| 3.0,
+            seed,
+        );
+        return order.into_iter().map(|i| base[i].clone()).collect();
+    }
+    let tracks = zeo_library::config::library_store().tracks();
+    shuffled_from_tracks(
+        base,
+        &tracks,
+        seed,
+        base.len().saturating_mul(8) < tracks.len(),
+    )
+}
+
+pub(crate) fn shuffled_from_tracks(
+    base: &[String],
+    tracks: &[zeo_library::config::TrackEntry],
+    seed: u64,
+    short_queue: bool,
+) -> Vec<String> {
+    let artist_of_map: std::collections::HashMap<&str, &str> = if short_queue {
+        let wanted: std::collections::HashSet<&str> = base.iter().map(String::as_str).collect();
+        let mut map = std::collections::HashMap::with_capacity(wanted.len());
+        for t in tracks {
+            if wanted.contains(t.path.as_str()) {
+                map.insert(t.path.as_str(), artist_of(t));
+            }
+        }
+        map
+    } else {
+        tracks
+            .iter()
+            .map(|t| (t.path.as_str(), artist_of(t)))
+            .collect()
+    };
     let order = spread_order(
         base.len(),
-        |i| artist_of.get(base[i].as_str()).copied().unwrap_or(""),
+        |i| artist_of_map.get(base[i].as_str()).copied().unwrap_or(""),
         |_| 3.0,
         seed,
     );

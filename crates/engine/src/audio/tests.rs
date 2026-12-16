@@ -468,3 +468,70 @@ fn spread_order_weights_high_score_first_within_group() {
         "high-score track was first {first}/64 times; should bias earlier"
     );
 }
+
+#[test]
+fn shuffle_paths_produce_identical_order_for_fixed_seed() {
+    use std::collections::HashMap;
+    use zeo_library::config::{ProviderId, TrackEntry, TrackShared};
+    use zeo_library::index::Index;
+
+    let make = |i: usize, artist: &str, album_artist: &str| {
+        TrackEntry(Arc::new(TrackShared {
+            provider: ProviderId::Local,
+            path: format!("/m/t{i}.flac"),
+            file_name: format!("t{i}.flac"),
+            album_artist: album_artist.to_owned(),
+            genres: Vec::new(),
+            artists: Vec::new(),
+            size_bytes: 0,
+            modified: 0,
+            stamp: 0,
+            meta: Arc::new(zeo_metadata::MetaInfo {
+                artist: artist.to_owned(),
+                album_artist: album_artist.to_owned(),
+                ..Default::default()
+            }),
+        }))
+    };
+
+    let tracks: Vec<TrackEntry> = (0..40)
+        .map(|i| match i % 4 {
+            0 => make(i, "Artist A", ""),
+            1 => make(i, "", "Album Artist B"),
+            2 => make(i, "Artist C", "Ignored"),
+            _ => make(i, "", ""),
+        })
+        .collect();
+
+    let base: Vec<String> = (0..10).map(|i| format!("/m/t{}.flac", i * 3)).collect();
+    let short = shuffled_from_tracks(&base, &tracks, 999, true);
+    let full = shuffled_from_tracks(&base, &tracks, 999, false);
+
+    let by_path: HashMap<String, usize> = tracks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.path.clone(), i))
+        .collect();
+    let ix = Index {
+        tracks: Arc::new(tracks),
+        by_path,
+    };
+    let warm_order = spread_order(
+        base.len(),
+        |i| {
+            ix.get(base[i].as_str()).map_or("", |t| {
+                if t.artist.is_empty() {
+                    t.album_artist.as_str()
+                } else {
+                    t.artist.as_str()
+                }
+            })
+        },
+        |_| 3.0,
+        999,
+    );
+    let warm: Vec<String> = warm_order.into_iter().map(|i| base[i].clone()).collect();
+
+    assert_eq!(short, full);
+    assert_eq!(warm, full);
+}

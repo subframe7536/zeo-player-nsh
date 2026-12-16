@@ -151,6 +151,87 @@ pub(crate) fn rebuild(store: &LibraryStore) -> usize {
     scan(store)
 }
 
+/// Incrementally reconcile specific audio file paths (created, modified, or deleted)
+/// into the current library index without walking or re-sorting unchanged directories.
+pub(crate) fn reconcile_files(store: &LibraryStore, paths: &[PathBuf]) {
+    use std::collections::{HashMap, HashSet};
+
+    if paths.is_empty() || store.is_scanning() {
+        return;
+    }
+    let config = store.config();
+    let prev = store.tracks();
+    let prev_by_path: HashMap<&str, &TrackEntry> =
+        prev.iter().map(|t| (t.path.as_str(), t)).collect();
+
+    let mut upserts: HashMap<String, TrackEntry> = HashMap::new();
+    let mut removals: HashSet<String> = HashSet::new();
+    let mut deleted: Vec<String> = Vec::new();
+    let mut newly_added: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::with_capacity(paths.len());
+
+    for path in paths {
+        let key = path.to_string_lossy().into_owned();
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        match std::fs::metadata(path) {
+            Ok(meta) if meta.is_file() => {
+                if let Some(entry) = read_entry_with_meta(path, Some(meta), &config)
+                    && passes(entry.duration, entry.size_bytes, &config)
+                {
+                    if let Some(old) = prev_by_path.get(key.as_str()) {
+                        if old.stamp != entry.stamp && old.has_art {
+                            zeo_metadata::covers::evict_with_stamp(path, old.stamp);
+                        }
+                    } else {
+                        newly_added.push(key.clone());
+                    }
+                    upserts.insert(key, entry);
+                } else {
+                    if let Some(old) = prev_by_path.get(key.as_str())
+                        && old.has_art
+                    {
+                        zeo_metadata::covers::evict_with_stamp(path, old.stamp);
+                    }
+                    removals.insert(key);
+                }
+            }
+            _ => {
+                if let Some(old) = prev_by_path.get(key.as_str())
+                    && old.has_art
+                {
+                    zeo_metadata::covers::evict_with_stamp(path, old.stamp);
+                }
+                removals.insert(key.clone());
+                deleted.push(key);
+            }
+        }
+    }
+
+    let index_changed = !upserts.is_empty() || prev.iter().any(|t| removals.contains(&t.path));
+    if index_changed {
+        let mut entries: Vec<TrackEntry> = prev
+            .iter()
+            .filter(|t| !removals.contains(&t.path) && !upserts.contains_key(&t.path))
+            .cloned()
+            .collect();
+        entries.extend(upserts.into_values());
+        sort_tracks(&mut entries);
+        *store.tracks.write().unwrap() = Arc::new(entries);
+    }
+
+    if !deleted.is_empty() {
+        MetaCache::global().remove_batch(&deleted);
+        let db_deleted = deleted.clone();
+        zeo_db::later(move || zeo_db::remove_meta_batch(&db_deleted));
+    }
+    if !newly_added.is_empty() || !deleted.is_empty() {
+        let now = crate::config::unix_now();
+        zeo_db::later(move || zeo_db::update_added(&newly_added, &deleted, now));
+    }
+}
+
 /// Expand CUE sheets into virtual tracks (`<cue>#<track_num>`) and remove the
 /// single-image audio files they replace. When multiple CUEs reference the same
 /// audio file, claim it once (preferring same-stem CUE, then path order) to avoid

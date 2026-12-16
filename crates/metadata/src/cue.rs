@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use crate::{MetaInfo, ReplayGain, file_stamp};
 
@@ -281,11 +281,118 @@ pub fn expand(cue: &Path) -> (Vec<String>, Vec<PathBuf>) {
     (tracks, audio)
 }
 
+type BackingKey = (PathBuf, u64);
+type BackingResult = Result<Arc<MetaInfo>, String>;
+type BackingWaiter = Arc<(Mutex<Option<BackingResult>>, Condvar)>;
+
+enum BackingSlot {
+    Loading(BackingWaiter),
+    Ready(Arc<MetaInfo>),
+}
+
+fn backing_cache() -> &'static Mutex<HashMap<BackingKey, BackingSlot>> {
+    static CACHE: OnceLock<Mutex<HashMap<BackingKey, BackingSlot>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(test)]
+fn backing_read_counts() -> &'static Mutex<HashMap<PathBuf, usize>> {
+    static COUNTS: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
+    COUNTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Drop ready backing-file metadata entries (called after scan batches and on hide-to-tray).
+pub(crate) fn clear_backing_cache() {
+    backing_cache()
+        .lock()
+        .unwrap()
+        .retain(|_, v| matches!(v, BackingSlot::Loading(_)));
+}
+
+/// Read backing audio metadata once per `(audio_path, file_stamp)` across serial and concurrent
+/// virtual-track reads, coalescing in-flight parses for the same backing file.
+fn backing_meta(audio: &Path) -> BackingResult {
+    let meta =
+        std::fs::metadata(audio).map_err(|_| "CUE: track or audio file not found".to_owned())?;
+    let key = (audio.to_path_buf(), file_stamp(&meta));
+    let waiter = {
+        let mut map = backing_cache().lock().unwrap();
+        match map.get(&key) {
+            Some(BackingSlot::Ready(info)) => return Ok(info.clone()),
+            Some(BackingSlot::Loading(w)) => {
+                let w = w.clone();
+                drop(map);
+                let mut guard = w.0.lock().unwrap();
+                while guard.is_none() {
+                    guard = w.1.wait(guard).unwrap();
+                }
+                return guard
+                    .clone()
+                    .unwrap_or_else(|| Err("CUE backing metadata read failed".to_owned()));
+            }
+            None => {
+                if map.len() >= 128 {
+                    map.retain(|_, v| matches!(v, BackingSlot::Loading(_)));
+                }
+                let w: BackingWaiter = Arc::new((Mutex::new(None), Condvar::new()));
+                map.insert(key.clone(), BackingSlot::Loading(w.clone()));
+                w
+            }
+        }
+    };
+
+    struct Guard<'a> {
+        key: &'a BackingKey,
+        waiter: &'a BackingWaiter,
+        armed: bool,
+    }
+    impl Drop for Guard<'_> {
+        fn drop(&mut self) {
+            if self.armed {
+                backing_cache().lock().unwrap().remove(self.key);
+                *self.waiter.0.lock().unwrap() =
+                    Some(Err("CUE backing metadata read panicked".to_owned()));
+                self.waiter.1.notify_all();
+            }
+        }
+    }
+    let mut guard = Guard {
+        key: &key,
+        waiter: &waiter,
+        armed: true,
+    };
+
+    #[cfg(test)]
+    {
+        *backing_read_counts()
+            .lock()
+            .unwrap()
+            .entry(audio.to_path_buf())
+            .or_insert(0) += 1;
+    }
+    let res = crate::read::read_meta(audio).map(Arc::new);
+    {
+        let mut map = backing_cache().lock().unwrap();
+        match &res {
+            Ok(info) => {
+                map.insert(key.clone(), BackingSlot::Ready(info.clone()));
+            }
+            Err(_) => {
+                map.remove(&key);
+            }
+        }
+    }
+    guard.armed = false;
+    *waiter.0.lock().unwrap() = Some(res.clone());
+    waiter.1.notify_all();
+    res
+}
+
 /// Metadata for a virtual track: audio technical specs + CUE track info; second item is
 /// this track's fraction of total file duration (used to estimate file size).
 pub(crate) fn read_meta(path: &Path) -> Result<(MetaInfo, f64), String> {
     let r = resolve(path).ok_or_else(|| "CUE: track or audio file not found".to_owned())?;
-    let base = crate::read::read_meta(&r.audio)?;
+    let base = backing_meta(&r.audio)?;
     let total = base.duration;
     let end = r.end.unwrap_or(total).min(total.max(r.start));
     let duration = (end - r.start).max(0.0);
@@ -337,7 +444,7 @@ pub(crate) fn read_meta(path: &Path) -> Result<(MetaInfo, f64), String> {
             album_gain: sheet.album_gain.or(base.replaygain.album_gain),
             album_peak: sheet.album_peak.or(base.replaygain.album_peak),
         },
-        ..base
+        ..(*base).clone()
     };
     let fraction = if total > 0.0 {
         (duration / total).clamp(0.0, 1.0)
@@ -610,5 +717,71 @@ FILE \"a.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\nTRACK 03 AUDIO\nINDEX 0
         assert_eq!(parse_time("01:02:00"), Some(62.0));
         assert_eq!(parse_time("00:00:75"), Some(1.0));
         assert_eq!(parse_time("x"), None);
+    }
+
+    #[test]
+    fn backing_meta_reuses_and_coalesces_reads() {
+        let corpus = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../.nsh/tmp/zeo-player-test-music/sine.flac"
+        ));
+        if !corpus.is_file() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("zeo-cue-coalesce-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let audio = dir.join("image.flac");
+        std::fs::copy(corpus, &audio).unwrap();
+        let cue = dir.join("image.cue");
+        let cue_text = "TITLE \"Test Disc\"\nPERFORMER \"Album Artist\"\nFILE \"image.flac\" WAVE\n\
+            TRACK 01 AUDIO\nTITLE \"Track 1\"\nINDEX 01 00:00:00\n\
+            TRACK 02 AUDIO\nTITLE \"Track 2\"\nINDEX 01 00:02:00\n\
+            TRACK 03 AUDIO\nTITLE \"Track 3\"\nINDEX 01 00:04:00\n\
+            TRACK 04 AUDIO\nTITLE \"Track 4\"\nINDEX 01 00:06:00\n";
+        std::fs::write(&cue, cue_text).unwrap();
+
+        let paths: Vec<PathBuf> = (1..=4)
+            .map(|n| PathBuf::from(virtual_path(&cue, n)))
+            .collect();
+
+        // Concurrent reads across 4 threads coalesce into a single backing parse.
+        let results: Vec<(MetaInfo, f64)> = std::thread::scope(|s| {
+            let handles: Vec<_> = paths
+                .iter()
+                .map(|p| s.spawn(|| read_meta(p).unwrap()))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(
+            backing_read_counts().lock().unwrap().get(&audio).copied(),
+            Some(1),
+            "concurrent virtual track reads should parse backing audio once"
+        );
+        for (i, (info, _)) in results.iter().enumerate() {
+            assert_eq!(info.title, format!("Track {}", i + 1));
+            assert_eq!(info.album, "Test Disc");
+        }
+
+        // Serial re-reads hit Ready cache without another parse.
+        for (i, p) in paths.iter().enumerate() {
+            let (serial, _) = read_meta(p).unwrap();
+            assert_eq!(serial, results[i].0);
+        }
+        assert_eq!(
+            backing_read_counts().lock().unwrap().get(&audio).copied(),
+            Some(1)
+        );
+
+        // Clearing the backing cache forces a fresh parse on the next read.
+        clear_backing_cache();
+        let (after_clear, _) = read_meta(&paths[0]).unwrap();
+        assert_eq!(after_clear, results[0].0);
+        assert_eq!(
+            backing_read_counts().lock().unwrap().get(&audio).copied(),
+            Some(2)
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
