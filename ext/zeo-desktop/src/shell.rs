@@ -79,10 +79,13 @@ impl Shell {
     }
 
     /// Shows a file in the system file manager, selected.
-    pub fn reveal(path: String) {
-        // NSH's own file manager integration (Finder, File Explorer, the desktop's
-        // file manager): the answer is not needed, so the request is dropped.
-        let _ = reveal_path(path);
+    pub async fn reveal(path: String) {
+        // NSH polls async module calls inside the reactive runtime required by reveal_path.
+        let path = std::path::PathBuf::from(path);
+        let path = zeo_metadata::cue::split(&path).map_or(path, |(cue, _)| cue);
+        if let Err(error) = reveal_path(path).await {
+            eprintln!("Failed to reveal file: {error}");
+        }
     }
 
     /// Installed system font families (deduplicated, sorted case-insensitively,
