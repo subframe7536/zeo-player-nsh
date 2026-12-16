@@ -188,7 +188,7 @@ export function FoldersSection() {
                     tint={mutedFg()}
                     onPress={() => {
                       const r = untracked(root)
-                      Library.removeRoot(r)
+                      void Library.removeRoot(r)
                       message.set(t('settings.library.removed', { path: r }))
                       scan()
                     }}

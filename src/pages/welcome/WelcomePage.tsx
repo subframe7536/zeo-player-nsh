@@ -211,7 +211,7 @@ function FoldersStep(props: {
                       tint={mutedFg()}
                       onPress={() => {
                         const r = untracked(root)
-                        Library.removeRoot(r)
+                        void Library.removeRoot(r)
                         props.message.set(t('welcome.removed', { path: r }))
                         scan()
                       }}

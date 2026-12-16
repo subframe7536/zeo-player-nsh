@@ -129,17 +129,24 @@ function createNavigation({ config }: Pick<SettingsStore, 'config'>, leaveFullSc
     { equals: (a, b) => a.page === b.page && a.playlistId === b.playlistId },
   )
 
-  /** Navigate to `page` (no-op if already there so repeat clicks don't rebuild the page). */
-  function navigate(page: Page, playlistId: number | null = null): void {
-    nav.set({ page, playlistId })
-  }
-
   /** Lower sidebar section currently shown (persisted in config). */
   const sidebarSection = computed(() => config().sidebar_section)
   /** Switch the lower sidebar section (persists). */
   function setSidebarSection(section: SidebarSection): void {
     if (untracked(sidebarSection) !== section) {
       setConfig('sidebar_section', section)
+    }
+  }
+
+  /** Navigate to `page` (no-op if already there so repeat clicks don't rebuild the page). */
+  function navigate(page: Page, playlistId: number | null = null): void {
+    nav.set({ page, playlistId })
+    if (page === 'folders') {
+      setSidebarSection('folders')
+    } else if (page === 'genres') {
+      setSidebarSection('tags')
+    } else if (page === 'playlist') {
+      setSidebarSection('playlists')
     }
   }
 

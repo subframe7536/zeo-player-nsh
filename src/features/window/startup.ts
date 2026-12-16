@@ -37,7 +37,7 @@ export function setupWindowStartup(
       const was = wasVisible
       wasVisible = state.visible
       if (state.visible && !was && hidden()) {
-        markVisible()
+        queueMicrotask(markVisible)
       }
       if (config().remember_frame) {
         setConfig('window_placement', state.placement)

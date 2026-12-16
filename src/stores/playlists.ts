@@ -48,7 +48,7 @@ export function createPlaylistsStore({ currentPath }: Pick<PlayerStore, 'current
   }
 
   /** All playlists in sidebar order (reloads on storage version change or local write). */
-  const playlists = computed<Array<Playlist>>((prev) => {
+  const playlists = computed<Array<Playlist>>((prev: Array<Playlist> | undefined) => {
     version()
     localVersion()
     const current = Playlists.versionNow()

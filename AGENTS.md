@@ -5,7 +5,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Rules
 
 - **Ask before every `git commit` and `git push`.** Never commit or push on your own.
-- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.9.0 (24aaed6 stable)`, version `0.9.0`<!-- /nsh-pin -->).
+- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.10.0 (138a434 stable)`, version `0.10.0`<!-- /nsh-pin -->).
 - **Cross-platform**: Keep both macOS and Windows building. Gate OS-specific code with `cfg(target_os = ...)`; don't add a macOS-only path without a Windows counterpart or a documented gap.
 - **Docs & workarounds**: Record upstream NSH limitations in `upstream.md` and work around them in-app—never patch NSH crates locally.
 - **Toolchains**: Resolve `$CARGO_HOME` / `$RUSTUP_HOME` first, falling back to `~/.cargo` / `~/.rustup` only when unset.
@@ -41,14 +41,14 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 - **Layout**: Page headers have no top padding and align to `topInset()`; use `PAGE_TITLE` / `PAGE_X` / `PAGE_HEADER_PB` from `src/styles/theme.ts`. Single-line text sets `lineHeight` = `fontSize`.
 - **TSX pitfalls**: `pointerEvents` / `numberOfLines` are style keys; views have no `color`/`fontFamily` (use classes such as `fontClass()`); shadows, transitions and `tabular-nums` are classes. Never write `<View {...rest}/>` self-closing when `rest` may carry children. `Each of={[key]}` forces a rebuild on key change; `If when={x}>{(v) => …}` passes an accessor. Use `cleanup`, not `onCleanup`; there is no `structuredClone`.
 - **nsh/base quirks**: `Checkbox`/`Switch` `checked:` class variants don't follow controlled state — set indicator/track colors via style from the prop. `Dialog` needs `style={{ flex: 1 }}` to fill the window.
-- **Drafts**: inputs keep a local draft synced from config via a `computed` (unrelated config writes must not clobber typing); commit on Enter/blur.
+- **Drafts**: inputs keep a local draft synced from config via `useDraft` (`computed` + `linkedSignal`, so unrelated config writes must not clobber typing); commit on Enter/blur.
 - **Controls**: Use `src/components/ui/Slider.tsx` (`Slider`/`Scrub`); live EQ/volume drags write only to the engine (`Player.setEqLive` / `setVolumeLive`) and persist on release.
 - **Welcome page**: Shown when `!welcome_done && roots.is_empty()`; UI tests must set `"welcome_done": true` in `library.json`.
 
 ## Covers, Lyrics & Track Lists
 
 - **Memory**: Keep large lists virtualized. No data URIs or full-size art in global caches or the DB (`MetaCache` stores `has_art` only; re-read via `metadata::read_artwork`).
-- **Covers**: Cover URLs come from `src/services/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates and browse grids/heroes keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar, home page and metadata always use `coverForAlways`.
+- **Covers**: Cover URLs come from `src/services/covers.ts` (`Covers.request` + completion events). When "show covers in lists" is off, list rows, the queue, match candidates, browse grids/heroes and the home page keep their slot as a unified `Cover` placeholder (icon only, no request) so layout stays stable; the player bar and metadata always use `coverForAlways`.
 - **Cache keys**: Cover/lyrics cache keys include sidecar timestamps and `prefer_local_*` flags; change them together.
 - **Fullscreen**: Keep the `fullCovered` occlusion (the shell below gets `visibility: hidden` once the fade-in ends). NSH Windows has no occlusion culling, so without it every lyrics scroll frame redraws the covered page.
 - **Lyrics blur** is per platform (`src/features/now-playing/LyricsScroller.tsx`): macOS uses backdrop blur with gradient masks to avoid per-frame CPU rasterization; Windows blurs and fades visible rows without `maskImage`.
@@ -125,7 +125,7 @@ nsh check .               # cargo check + type check
 nsh test .                # TS unit tests (src/**/*.test.ts) + headless UI tests (tests/*.test.tsx)
 cargo test --workspace    # Rust unit tests (crates/*, ext/*)
 nsh run .                 # run with rebuild on change (uses .nsh/dev-data; override via ZEO_PLAYER_DATA_DIR)
-nsh package . --target macos
+nsh package . --target macos --sign -
 nsh package . --target windows
 pnpm qa                   # TS side quality check
 pnpm release --release patch  # bump nsh.json (version + build) & package.json, commit, tag, push (`--no-push` keeps it local)

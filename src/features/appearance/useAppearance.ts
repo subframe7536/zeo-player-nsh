@@ -2,7 +2,7 @@
 // (formerly ui-store settings.rs `apply_accent` / `request_accent` / `drain_dominant`).
 // Computed overrides and cover tint are applied to the app theme via `applyPalette`.
 
-import { signal, effect, untracked } from 'nsh'
+import { linkedSignal, computed, effect, untracked, cleanup } from 'nsh'
 import { Covers } from 'zeo-core'
 
 import { ownSubscription } from '../../hooks/native'
@@ -33,53 +33,47 @@ export function createAppearanceStore(
   { currentPath }: Pick<PlayerStore, 'currentPath'>,
   { themeColor }: Pick<SettingsStore, 'themeColor'>,
 ) {
-  /** Override accent color (`null` = theme default monochrome). */
-  const accent = signal<Adaptive | null>(null)
+  /** Dominant hue & saturation extracted for the current track when following cover. */
+  const coverHue = linkedSignal<{ hue: number; saturation: number } | null>(() => {
+    if (themeColor() !== 'cover') {
+      return null
+    }
+    const path = currentPath()
+    return path !== null && path !== undefined ? Covers.artHue(path) : null
+  })
+
+  /** Override accent color (`null` = theme default monochrome; updated directly during custom color drag). */
+  const accent = linkedSignal<Adaptive | null>(() => {
+    const mode = themeColor()
+    if (mode === 'cover') {
+      const hue = coverHue()
+      return hue ? accentOf(hue.hue, hue.saturation) : null
+    }
+    return presetAccent(mode)
+  })
+
   /** Raw dominant hue & saturation of the cover when following cover; `null` for presets / monochrome. */
-  const tint = signal<[number, number] | null>(null)
-
-  function setHue(hue: { hue: number; saturation: number } | null): void {
-    if (hue) {
-      accent.set(accentOf(hue.hue, hue.saturation))
-      tint.set([hue.hue, hue.saturation])
-    } else {
-      accent.set(null)
-      tint.set(null)
+  const tint = computed<[number, number] | null>(() => {
+    if (themeColor() !== 'cover') {
+      return null
     }
-  }
+    const hue = coverHue()
+    return hue ? ([hue.hue, hue.saturation] as [number, number]) : null
+  })
 
-  /** Follow cover: read the current track's dominant hue (written to DB on demand,
-   * read synchronously); if missing, ask the cover worker pool to compute it and
-   * deliver via `onHue`. Falls back to theme default when no track is playing. */
-  function requestAccent(path: string | null): void {
-    if (path === null || path === undefined) {
-      setHue(null)
-      return
-    }
-    const hue = Covers.artHue(path)
-    setHue(hue)
-    if (!hue) {
-      Covers.requestHue(path)
-    }
-  }
-
+  // Trigger background dominant-hue extraction when cover-following is active and DB cache misses.
   effect(() => {
     const mode = themeColor()
     const path = currentPath()
-    untracked(() => {
-      if (mode === 'cover') {
-        requestAccent(path)
-      } else {
-        accent.set(presetAccent(mode))
-        tint.set(null)
-      }
-    })
+    if (mode === 'cover' && path !== null && path !== undefined && !untracked(coverHue)) {
+      Covers.requestHue(path)
+    }
   })
 
   ownSubscription(
     Covers.onHue((done) => {
       if (untracked(themeColor) === 'cover' && untracked(currentPath) === done.path) {
-        setHue(
+        coverHue.set(
           done.hue !== null &&
             done.hue !== undefined &&
             done.saturation !== null &&
@@ -91,6 +85,10 @@ export function createAppearanceStore(
     }),
   )
 
+  let active = true
+  cleanup(() => {
+    active = false
+  })
   let applied = ''
   effect(() => {
     const color = accent()
@@ -98,7 +96,12 @@ export function createAppearanceStore(
     const key = JSON.stringify([color, coverTint])
     if (key !== applied) {
       applied = key
-      applyPalette(color, coverTint)
+      // `setTheme` inside `applyPalette` writes NSH's ambient token signal; run outside the effect frame.
+      queueMicrotask(() => {
+        if (active) {
+          applyPalette(color, coverTint)
+        }
+      })
     }
   })
 

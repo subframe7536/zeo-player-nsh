@@ -1,4 +1,4 @@
-import { signal, computed, effect, untracked, View, Text, List } from 'nsh'
+import { linkedSignal, computed, untracked, View, Text, List } from 'nsh'
 // Folders page (formerly ui-view-folders): sidebar shows a collapsible directory tree of library roots
 // (ancestors of selection stay expanded); right side shows all tracks under the selected folder (including subfolders).
 // Supports dropping external folders/audio files to add to library, dragging rows onto tree rows to move, and tree context menus.
@@ -47,23 +47,27 @@ export function FoldersPage() {
   const { progress } = app.library
   const { playList } = app.player
   const { dragHandlers } = useFolderDrag()
-  const filterConditions = signal<Array<Condition>>([defaultCondition()])
-  const matchAll = signal(true)
-  const filterOpen = signal(false)
-  const selectedPaths = signal<Set<string>>(new Set())
-  const anchorPath = signal<string | null>(null)
-
-  // Reset filter conditions, collapse filter panel, and clear selection when switching to a different folder.
   const herePath = computed(() => here().path)
-  effect(() => {
+  // Reset filter conditions, collapse filter panel, and clear selection when switching to a different folder.
+  const filterConditions = linkedSignal<Array<Condition>>(() => {
     herePath()
-    untracked(() => {
-      filterConditions.set([defaultCondition()])
-      matchAll.set(true)
-      filterOpen.set(false)
-      selectedPaths.set(new Set())
-      anchorPath.set(null)
-    })
+    return [defaultCondition()]
+  })
+  const matchAll = linkedSignal(() => {
+    herePath()
+    return true
+  })
+  const filterOpen = linkedSignal(() => {
+    herePath()
+    return false
+  })
+  const rawSelected = linkedSignal<Set<string>>(() => {
+    herePath()
+    return new Set()
+  })
+  const rawAnchor = linkedSignal<string | null>(() => {
+    herePath()
+    return null
   })
 
   const files = computed(() => here().ids)
@@ -80,19 +84,21 @@ export function FoldersPage() {
   })
   const shownPaths = computed(() => Library.pathsOf(shown()))
 
+  const visibleSet = computed(() => new Set(shownPaths()))
   // Prune hidden tracks from selection and anchor when filter changes.
-  effect(() => {
-    const visible = new Set(shownPaths())
-    untracked(() => {
-      const sel = selectedPaths()
-      if (sel.size > 0 && [...sel].some((p) => !visible.has(p))) {
-        selectedPaths.set(new Set([...sel].filter((p) => visible.has(p))))
-      }
-      const a = anchorPath()
-      if (a !== null && a !== undefined && !visible.has(a)) {
-        anchorPath.set(null)
-      }
-    })
+  const selectedPaths = computed(() => {
+    const sel = rawSelected()
+    if (sel.size === 0) {
+      return sel
+    }
+    const visible = visibleSet()
+    return [...sel].every((p) => visible.has(p))
+      ? sel
+      : new Set([...sel].filter((p) => visible.has(p)))
+  })
+  const anchorPath = computed(() => {
+    const a = rawAnchor()
+    return a !== null && a !== undefined && visibleSet().has(a) ? a : null
   })
 
   const subtitle = () => {
@@ -134,23 +140,22 @@ export function FoldersPage() {
       const ai = a !== null && a !== undefined ? list.indexOf(a) : -1
       if (cur >= 0 && ai >= 0) {
         const range = list.slice(Math.min(cur, ai), Math.max(cur, ai) + 1)
-        selectedPaths.update((set) => (toggle ? new Set([...set, ...range]) : new Set(range)))
+        const curSet = untracked(selectedPaths)
+        rawSelected.set(toggle ? new Set([...curSet, ...range]) : new Set(range))
       } else {
-        selectedPaths.set(new Set([path]))
-        anchorPath.set(path)
+        rawSelected.set(new Set([path]))
+        rawAnchor.set(path)
       }
     } else if (toggle) {
-      selectedPaths.update((set) => {
-        const next = new Set(set)
-        if (!next.delete(path)) {
-          next.add(path)
-        }
-        return next
-      })
-      anchorPath.set(path)
+      const next = new Set(untracked(selectedPaths))
+      if (!next.delete(path)) {
+        next.add(path)
+      }
+      rawSelected.set(next)
+      rawAnchor.set(path)
     } else {
-      selectedPaths.set(new Set([path]))
-      anchorPath.set(path)
+      rawSelected.set(new Set([path]))
+      rawAnchor.set(path)
     }
   }
 
@@ -351,8 +356,8 @@ export function FoldersPage() {
                         }
                         const sel = selectedInOrder()
                         if (!sel.includes(row.path) || !(sel.length > 1)) {
-                          selectedPaths.set(new Set([row.path]))
-                          anchorPath.set(row.path)
+                          rawSelected.set(new Set([row.path]))
+                          rawAnchor.set(row.path)
                           return { sources: [row.path], dir: false, name: row.title }
                         }
                         return {
@@ -364,8 +369,8 @@ export function FoldersPage() {
                       onContextMenu: () => {
                         const p = untracked(path)
                         if (p !== null && p !== undefined && !untracked(selectedPaths).has(p)) {
-                          selectedPaths.set(new Set([p]))
-                          anchorPath.set(p)
+                          rawSelected.set(new Set([p]))
+                          rawAnchor.set(p)
                         }
                       },
                     }}

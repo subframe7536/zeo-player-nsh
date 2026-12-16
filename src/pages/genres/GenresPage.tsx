@@ -1,4 +1,4 @@
-import { computed, effect, untracked, View, signal } from 'nsh'
+import { computed, untracked, View, signal } from 'nsh'
 import { t } from 'nsh/i18n'
 import { Browse } from 'zeo-core'
 import type { GroupJs } from 'zeo-core'
@@ -21,7 +21,7 @@ import type { TrackSort } from '../../lib/trackSort'
 /** Tags page: tracks for the selected tag (defaults to first), with pinned page and column headers. */
 export function GenresPage() {
   const { libraryEmpty } = useApp().library
-  const { genreSel, setGenreSel } = useWindowUi()
+  const { genreSel } = useWindowUi()
   const groups = useGroups('genres')
   const current = computed(() => {
     const list = groups()
@@ -29,14 +29,7 @@ export function GenresPage() {
       return null
     }
     const sel = genreSel()
-    return list.find((g) => g.key === sel) ?? null
-  })
-  // Select the first tag if none is selected or the selected tag no longer exists.
-  effect(() => {
-    const list = groups()
-    if (list.length > 0 && (current() === null || current() === undefined)) {
-      untracked(() => setGenreSel(list[0]!.key))
-    }
+    return list.find((g) => g.key === sel) ?? list[0]!
   })
   return (
     <View style={{ flex: 1 }}>

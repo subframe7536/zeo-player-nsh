@@ -1,14 +1,13 @@
 import { View, computed, Text, untracked, token } from 'nsh'
-import type { Signal } from 'nsh'
+import type { Accessor } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
-import { Library, Browse } from 'zeo-core'
+import { Library } from 'zeo-core'
 import type { HomeStats } from 'zeo-core'
 
 import { Icon } from '../../components/icons/Icon'
 import { EmptyState } from '../../components/layout/Page'
-import { Avatar } from '../../components/media/Avatar'
-import { Cover, CoverInitial, initialLetter } from '../../components/media/Cover'
+import { Cover } from '../../components/media/Cover'
 import { contentBreak } from '../../components/tracks/columns'
 import { IconButton, RADIUS_MD } from '../../components/ui/Button'
 import { useApp } from '../../hooks/useApp'
@@ -86,16 +85,16 @@ function CardShell(props: {
 }
 
 /** Random picks: mini playlist card for a random batch + numbered track list on the right (click row to play). */
-export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
+export function FeaturedCard(props: { featured: Accessor<Array<number>>; onReroll: () => void }) {
   const app = useApp()
   const { libraryVersion } = app.library
-  const { coverForAlways } = app.covers
+  const { coverFor } = app.covers
   const { playList, queueAdd } = app.player
   const rows = computed(() => {
     libraryVersion()
     return Library.rows(props.featured())
   })
-  const reroll = () => props.featured.set(Browse.pick(FEATURED_N))
+  const reroll = () => props.onReroll()
   return (
     <If when={rows().length > 0}>
       <View
@@ -108,12 +107,7 @@ export function FeaturedCard(props: { featured: Signal<Array<number>> }) {
           backgroundColor: alpha(primary(), 0.08),
         }}
       >
-        <Cover
-          class="shadow-md"
-          src={coverForAlways(rows()[0]!.path)}
-          size={176}
-          radius={12}
-        />
+        <Cover class="shadow-md" src={coverFor(rows()[0]!.path)} size={176} radius={12} />
         <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View
@@ -263,7 +257,7 @@ export function Recent(props: { stats: () => HomeStats }) {
   const app = useApp()
   const { libraryVersion } = app.library
   const { playList } = app.player
-  const { coverForAlways } = app.covers
+  const { coverFor } = app.covers
   const rows = computed(() => {
     libraryVersion()
     return Library.rows(props.stats().recent)
@@ -291,11 +285,7 @@ export function Recent(props: { stats: () => HomeStats }) {
                   )
                 }
               >
-                <CoverInitial
-                  src={coverForAlways(t().path)}
-                  letter={initialLetter(t().title, t().path)}
-                  radius={CARD_ART_RADIUS}
-                />
+                <Cover src={coverFor(t().path)} radius={CARD_ART_RADIUS} />
                 <View style={{ width: '100%', paddingHorizontal: 2, gap: STACK_GAP }}>
                   <Text
                     style={{
@@ -325,6 +315,7 @@ export function Recent(props: { stats: () => HomeStats }) {
 
 /** Hot artists: centered avatar + name + track count; clicking opens the artist detail view. */
 export function HotArtists(props: { stats: () => HomeStats }) {
+  const { coverFor } = useApp().covers
   const { openArtist } = useWindowUi()
   return (
     <If when={props.stats().hotArtists.length > 0}>
@@ -334,7 +325,7 @@ export function HotArtists(props: { stats: () => HomeStats }) {
           <Each of={props.stats().hotArtists} key={(a) => a.name}>
             {(a) => (
               <CardShell label={a().name} center onPress={() => openArtist(untracked(a).name)}>
-                <Avatar cover={a().cover ?? null} name={a().name} />
+                <Cover src={a().cover ? coverFor(a().cover!) : null} radius={9999} />
                 <View style={{ width: '100%', alignItems: 'center', gap: STACK_GAP }}>
                   <Text
                     style={{

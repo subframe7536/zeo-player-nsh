@@ -23,8 +23,12 @@ jobs:
         include:
           - os: macos-latest
             target: macos
+            # NSH 0.10.0 only signs macOS bundles and emits the update archive when `--sign` is passed;
+            # `--sign -` preserves ad-hoc signing for CI builds until Developer ID signing is used.
+            package_args: --sign -
           - os: windows-latest
             target: windows
+            package_args: ''
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +56,7 @@ jobs:
           ref: ${{ steps.tag.outputs.tag }}
       - uses: ./.github/actions/setup
       # Icons are provided per platform via `nsh.json`'s `icon` object (full-bleed on Windows; see AGENTS.md "App Icons").
-      - run: nsh package . --target ${{ matrix.target }}
+      - run: nsh package . --target ${{ matrix.target }} ${{ matrix.package_args }}
       - name: DMG (macOS)
         if: runner.os == 'macOS'
         # User-facing installer image: drag `.app` to Applications. The update

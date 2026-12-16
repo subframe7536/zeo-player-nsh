@@ -202,7 +202,7 @@ export function TrackMenu(props: TrackMenuProps) {
               onSelect={() => {
                 const p = untracked(props.path)
                 if (p !== null && p !== undefined) {
-                  Shell.reveal(p)
+                  void Shell.reveal(p)
                 }
               }}
             />

@@ -7,8 +7,7 @@ const GLYPHS = {
   play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="currentColor"/>',
   pause:
     '<rect x="14" y="3" width="5" height="18" rx="1" fill="currentColor"/><rect x="5" y="3" width="5" height="18" rx="1" fill="currentColor"/>',
-  playMorph:
-    '<path d="M8.25 6.19 16.84 12 8.25 17.81Z" fill="currentColor" stroke-width="4.5"/>',
+  playMorph: '<path d="M8.25 6.19 16.84 12 8.25 17.81Z" fill="currentColor" stroke-width="4.5"/>',
   pauseMorph:
     '<rect x="5" y="5" width="5" height="14" rx="1.75" fill="currentColor" stroke="none"/><rect x="14" y="5" width="5" height="14" rx="1.75" fill="currentColor" stroke="none"/>',
   volume:

@@ -1,6 +1,7 @@
 import {
   Easing,
-  signal,
+  computed,
+  linkedSignal,
   untracked,
   effect,
   cleanup,
@@ -47,28 +48,38 @@ function useLyricsShown() {
   const app = useApp()
   const { currentPath } = app.player
   const { currentLyrics } = useNowPlaying()
-  const decide = (): boolean | null => {
+  let last = true
+  return computed(() => {
     if (currentPath() === null || currentPath() === undefined) {
+      last = false
       return false
     }
     const l = currentLyrics()
-    return l === null || l === undefined ? null : l.lines.length > 0
-  }
-  const shown = signal(untracked(decide) ?? true)
-  effect(() => {
-    const next = decide()
-    if (next !== null && next !== undefined && next !== untracked(shown)) {
-      shown.set(next)
+    if (l !== null && l !== undefined) {
+      last = l.lines.length > 0
     }
+    return last
   })
-  return shown
 }
 
 /** Full-screen player host: fades in/out with `fullScreen`; marks window covered once fade-in completes. */
 export function FullPlayerHost() {
   const { reveal, fullCovered } = useNowPlaying()
   const { fullScreen, setFullScreen } = useWindowUi()
-  const open = signal(false)
+  let isOpen = false
+  const open = linkedSignal(() => {
+    const want = fullScreen()
+    if (want) {
+      isOpen = true
+      return true
+    }
+    if (untracked(reduceMotion)) {
+      isOpen = false
+      return false
+    }
+    return isOpen
+  })
+  let animOpen = false
   let closing = false
   let active = true
   cleanup(() => {
@@ -77,38 +88,52 @@ export function FullPlayerHost() {
   })
   const fade = createAnimatedValue(0)
   const doOpen = () => {
-    if (untracked(open) && !closing) {
+    if (animOpen && !closing) {
       return
     }
+    animOpen = true
     closing = false
-    open.set(true)
-    reveal.update((r) => r + 1)
+    queueMicrotask(() => {
+      if (!active || !untracked(fullScreen)) {
+        return
+      }
+      reveal.update((r) => r + 1)
+      if (untracked(reduceMotion)) {
+        fade.set(1)
+        fullCovered.set(true)
+      }
+    })
     if (untracked(reduceMotion)) {
-      fade.set(1)
-      fullCovered.set(true)
       return
     }
     void fade.timing(1, { duration: IN_MS, easing: IN_EASE }).then((done) => {
-      if (active && done.finished && untracked(open) && !closing) {
+      if (active && done.finished && animOpen && !closing) {
         fullCovered.set(true)
       }
     })
   }
   const doClose = () => {
-    if (!untracked(open) || closing) {
+    if (!animOpen || closing) {
       return
     }
-    fullCovered.set(false)
     closing = true
+    queueMicrotask(() => {
+      if (active && !untracked(fullScreen)) {
+        fullCovered.set(false)
+      }
+    })
     if (untracked(reduceMotion)) {
       fade.set(0)
       closing = false
-      open.set(false)
+      animOpen = false
+      isOpen = false
       return
     }
     void fade.timing(0, { duration: OUT_MS, easing: OUT_EASE }).then((done) => {
       if (active && done.finished && closing) {
         closing = false
+        animOpen = false
+        isOpen = false
         open.set(false)
       }
     })

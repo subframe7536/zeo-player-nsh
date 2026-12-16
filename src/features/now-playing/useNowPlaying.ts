@@ -2,7 +2,7 @@
 // metadata (tag rows, audio info), lyrics presence/timing, per-track lyrics offset,
 // and lookahead preloading.
 
-import { signal, effect, untracked, computed } from 'nsh'
+import { signal, linkedSignal, effect, untracked, computed } from 'nsh'
 import { Meta, Library } from 'zeo-core'
 import type { MetaInfoJs, LyricsJs } from 'zeo-core'
 
@@ -22,19 +22,23 @@ export function createNowPlaying(
   { config, waveformProgress }: Pick<SettingsStore, 'config' | 'waveformProgress'>,
 ) {
   /** Metadata of the current track (`null` while loading or unreadable). */
-  const currentMeta = signal<MetaInfoJs | null>(null)
+  const currentMeta = linkedSignal<MetaInfoJs | null>(() => {
+    currentPath()
+    return null
+  })
   /** Lyrics of the current track (`null` while loading). */
-  const currentLyrics = signal<LyricsJs | null>(null)
+  const currentLyrics = linkedSignal<LyricsJs | null>(() => {
+    currentPath()
+    return null
+  })
   /** Per-track manual lyrics offset in ms (positive = earlier). */
-  const lyricsOffset = signal(0)
+  const lyricsOffset = linkedSignal(() => {
+    currentPath()
+    return 0
+  })
 
   effect(() => {
     const p = currentPath()
-    untracked(() => {
-      currentMeta.set(null)
-      currentLyrics.set(null)
-      lyricsOffset.set(0)
-    })
     if (p === null || p === undefined) {
       return
     }

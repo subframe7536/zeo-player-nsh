@@ -60,18 +60,27 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
   const { reveal, effectiveLyricsOffset } = useNowPlaying()
   const { playbackTime, seekTo } = app.player
   const { lines, timed } = props.lyrics
-  const rows = lines.map((line) => ({
+  const alignment = computed(() => config().lyrics_align)
+  const showTimestamps = computed(() => config().lyrics_timestamps)
+  const useBlur = computed(() => timed && config().lyrics_blur)
+  const activeLine = computed(() => {
+    if (!timed) {
+      return -1
+    }
+    const adjusted = playbackTime() + effectiveLyricsOffset() / 1000
+    const target = adjusted + (adjusted > 1 ? 0.5 : 0)
+    const index = firstMatching(lines.length, (i) => lines[i]!.time > target) - 1
+    return index >= 0 && lines[index]!.time >= 0 ? index : -1
+  })
+  const rows = lines.map((line, i) => ({
     line,
-    active: signal(false),
+    active: computed(() => activeLine() === i),
     opacity: signal(0),
     blur: signal(0),
   }))
   const viewport = signal(0)
   const placed = signal(false)
   const hovered = signal(false)
-  const alignment = computed(() => config().lyrics_align)
-  const showTimestamps = computed(() => config().lyrics_timestamps)
-  const useBlur = computed(() => timed && config().lyrics_blur)
   // Offscreen rows may not report layout until they enter the viewport.
   const heights = lines.map(
     (line) => (line.metadata ? 52 : LINE_HEIGHT) + (line.translation ? 32 : 0),
@@ -184,6 +193,8 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
     resumeWhenIdle()
   }
 
+  let activeMount = true
+
   effect(() => {
     const opened = reveal()
     const reopened = previousReveal !== opened
@@ -191,19 +202,12 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
     if (!timed) {
       return
     }
-    const time = playbackTime()
+    const next = activeLine()
+    const time = untracked(playbackTime)
     const jumped = previousTime >= 0 && Math.abs(time - previousTime) > 1.5
     previousTime = time
-    const adjusted = time + effectiveLyricsOffset() / 1000
-    const target = adjusted + (adjusted > 1 ? 0.5 : 0)
-    const index = firstMatching(lines.length, (i) => lines[i]!.time > target) - 1
-    const next = index >= 0 && lines[index]!.time >= 0 ? index : -1
     const changed = next !== active
-    if (changed) {
-      rows[active]?.active.set(false)
-      rows[next]?.active.set(true)
-      active = next
-    }
+    active = next
     if (reopened) {
       follow = true
       cancelResume()
@@ -225,10 +229,15 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
     }
     useBlur()
     hovered()
-    updateVisible()
+    queueMicrotask(() => {
+      if (activeMount) {
+        updateVisible()
+      }
+    })
   })
 
   cleanup(() => {
+    activeMount = false
     cancelResume()
     if (frame !== undefined) {
       cancelAnimationFrame(frame)

@@ -1,4 +1,4 @@
-import { cleanup, signal, effect, untracked, computed } from 'nsh'
+import { cleanup, linkedSignal, untracked } from 'nsh'
 import type { Accessor } from 'nsh'
 import { Player } from 'zeo-core'
 
@@ -12,23 +12,15 @@ export function createTransport(isPlaying: Accessor<boolean>, loopMode: Accessor
 
   /** User play/pause intent: records target state immediately on click so the play
    * button morphs without waiting for engine poll. Second element is the deadline. */
-  const intent = signal<[boolean, number] | null>(null)
-
-  // Discard intent once fulfilled (engine caught up) or expired, falling back to actual state.
-  effect(() => {
-    const playing = isPlaying()
-    untracked(() => {
-      const i = intent()
-      if (i && (i[0] === playing || Date.now() >= i[1])) {
-        intent.set(null)
-      }
-    })
-  })
+  let intent: [boolean, number] | null = null
 
   /** Playing state the play button should display: user intent takes priority for instant morphing. */
-  const shownPlaying = computed(() => {
-    const i = intent()
-    return i ? i[0] : isPlaying()
+  const shownPlaying = linkedSignal(() => {
+    const playing = isPlaying()
+    if (intent && (intent[0] === playing || Date.now() >= intent[1])) {
+      intent = null
+    }
+    return intent ? intent[0] : playing
   })
 
   /** Play / pause: records intent first (instant button morph), then sends command.
@@ -36,12 +28,13 @@ export function createTransport(isPlaying: Accessor<boolean>, loopMode: Accessor
   function toggle(): void {
     const now = untracked(shownPlaying)
     const deadline = Date.now() + INTENT_TTL_MS
-    intent.set([!now, deadline])
+    intent = [!now, deadline]
+    shownPlaying.set(!now)
     clearTimeout(pendingTimeout)
     pendingTimeout = setTimeout(() => {
-      const i = intent()
-      if (i && i[1] === deadline) {
-        intent.set(null)
+      if (intent && intent[1] === deadline) {
+        intent = null
+        shownPlaying.set(untracked(isPlaying))
       }
     }, INTENT_TTL_MS + 20)
     Player.toggle()

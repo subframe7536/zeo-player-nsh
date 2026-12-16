@@ -428,7 +428,7 @@ function MoreMenu() {
         onSelect={() => {
           const p = path()
           if (p !== null && p !== undefined) {
-            Shell.reveal(p)
+            void Shell.reveal(p)
           }
         }}
       />

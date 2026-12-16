@@ -1,7 +1,7 @@
 // UI language: applies the Language setting (system / English / Simplified Chinese) to `nsh/i18n`.
 // Views that must rebuild on a language change read `locale()` from `nsh`, which follows it.
 
-import { platform, computed, effect } from 'nsh'
+import { platform, computed, effect, cleanup } from 'nsh'
 import { t, setLocale } from 'nsh/i18n'
 
 import type { SettingsStore, Language } from '../../stores/settings'
@@ -18,7 +18,20 @@ export function setupLocale({ config }: Pick<SettingsStore, 'config'>) {
 
   const pinned = computed(() => PINNED[config().language] ?? null)
 
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+
   // "system" clears the override instead of pinning a resolved tag: `setLocale` moves its tag
   // to the front of `localeSettings().languages`, so the system's own order is lost once pinned.
-  effect(() => setLocale(pinned()))
+  // Deferred out of the effect run because NSH's `setLocale` updates reactive locale/env state.
+  effect(() => {
+    const tag = pinned()
+    queueMicrotask(() => {
+      if (active) {
+        setLocale(tag)
+      }
+    })
+  })
 }

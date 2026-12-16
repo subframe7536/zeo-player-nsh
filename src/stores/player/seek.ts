@@ -1,20 +1,22 @@
-import { signal, effect, computed } from 'nsh'
+import { linkedSignal, computed } from 'nsh'
 import type { Accessor } from 'nsh'
 import { Player } from 'zeo-core'
 
 export function createSeek(playbackTime: Accessor<number>, trackDuration: Accessor<number>) {
-  /** Preview position (seconds) while scrubbing; kept until actual progress catches up. */
-  const seekPreview = signal<number | null>(null)
-
-  // Clear seek preview once actual progress catches up (eliminates target -> old -> target jump).
-  effect(() => {
-    const pending = seekPreview()
-    if (pending === null || pending === undefined) {
-      return
+  /** Preview position (seconds) while scrubbing; clears once actual progress catches up. */
+  let pending: number | null = null
+  const preview = linkedSignal<number | null>(() => {
+    const t = playbackTime()
+    if (pending !== null && Math.abs(t - pending) < 0.35) {
+      pending = null
     }
-    if (Math.abs(playbackTime() - pending) < 0.35) {
-      seekPreview.set(null)
-    }
+    return pending
+  })
+  const seekPreview = Object.assign(() => preview(), {
+    set(v: number | null) {
+      pending = v
+      preview.set(v)
+    },
   })
 
   /** Commit seek from drag / click. */

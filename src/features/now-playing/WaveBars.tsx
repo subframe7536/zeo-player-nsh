@@ -1,4 +1,12 @@
-import { signal, createAnimatedValue, effect, untracked, reduceMotion, Easing, Canvas } from 'nsh'
+import {
+  linkedSignal,
+  createAnimatedValue,
+  effect,
+  untracked,
+  reduceMotion,
+  Easing,
+  Canvas,
+} from 'nsh'
 
 import { useApp } from '../../hooks/useApp'
 
@@ -11,14 +19,16 @@ export function WaveBars(props: { fraction: number }) {
   const { currentPath } = useApp().player
   const floor = waveformFloor()
   const fallback = new Array<number>(waveformBarCount()).fill(floor)
-  const samples = signal(fallback)
+  const samples = linkedSignal(() => {
+    currentPath()
+    return fallback
+  })
   const grow = createAnimatedValue(1)
   const head = createAnimatedValue(0)
 
   effect(() => {
     const path = currentPath()
     grow.set(1)
-    samples.set(fallback)
     if (!path) {
       return
     }

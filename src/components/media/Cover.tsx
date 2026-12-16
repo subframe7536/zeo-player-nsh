@@ -1,6 +1,6 @@
 // Cover: image or placeholder (icon / initial letter + muted background).
 
-import { split, Text, computed, View, Image } from 'nsh'
+import { split, Text, computed, linkedSignal, View, Image } from 'nsh'
 import type { ViewProps, JSX, ViewStyle } from 'nsh'
 
 import { fileStem } from '../../lib/paths'
@@ -74,7 +74,13 @@ function CoverFrame(props: FrameProps) {
   const glyph = () =>
     own.size !== null && own.size !== undefined ? Math.min(96, Math.max(14, own.size * 0.38)) : 40
   // Consolidate `src` into one derived value to avoid redundant reads across condition, trail, and Image.
-  const resolved = computed(() => own.src ?? null)
+  const resolved = computed(() =>
+    own.src !== null && own.src !== undefined && own.src !== '' ? own.src : null,
+  )
+  const failed = linkedSignal(() => {
+    resolved()
+    return false
+  })
   return (
     <View
       testID="cover"
@@ -92,26 +98,27 @@ function CoverFrame(props: FrameProps) {
       ]}
     >
       {own.children(glyph())}
-      <If when={resolved() !== null && resolved() !== undefined}>
-        <CoverImage src={resolved} />
+      <If when={resolved() !== null && !failed()}>
+        <CoverImage src={resolved} onError={() => failed.set(true)} />
       </If>
     </View>
   )
 }
 
 /** Image layered over placeholder: uses previous image as placeholder during swap to avoid flashing. */
-function CoverImage(props: { src: () => string | null }) {
+function CoverImage(props: { src: () => string | null; onError: () => void }) {
   let last: string | null = null
-  const trail = computed(() => {
-    const now = props.src() ?? ''
+  const trail = computed<string | undefined>(() => {
+    const now = props.src()
     const prev = last
     last = now
-    return prev !== null && prev !== undefined && prev !== '' ? prev : now
+    return prev !== null && prev !== '' ? prev : undefined
   })
   return (
     <Image
       src={props.src() ?? ''}
       placeholder={trail()}
+      onError={props.onError}
       testID="cover-img"
       style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, objectFit: 'cover' }}
     />

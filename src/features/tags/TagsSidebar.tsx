@@ -82,6 +82,11 @@ export function TagsSidebarList() {
     libraryVersion()
     return Browse.groups('genres')
   })
+  const activeKey = computed(() => {
+    const list = groups()
+    const sel = genreSel()
+    return list.find((g) => g.key === sel)?.key ?? list[0]?.key ?? null
+  })
   return (
     <Scroll style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 10, paddingBottom: 8, gap: 2 }}>
@@ -106,7 +111,7 @@ export function TagsSidebarList() {
               <TagSidebarRow
                 label={g().title}
                 count={g().count}
-                selected={nav().page === 'genres' && genreSel() === g().key}
+                selected={nav().page === 'genres' && activeKey() === g().key}
                 onPress={() => {
                   setGenreSel(g().key)
                   navigate('genres')

@@ -1,4 +1,4 @@
-import { untracked, Text, View, signal, effect, cleanup } from 'nsh'
+import { untracked, Text, View, signal, cleanup } from 'nsh'
 import type { ViewRef } from 'nsh'
 import { Button, AlertDialog } from 'nsh/base'
 import { t } from 'nsh/i18n'
@@ -215,10 +215,10 @@ export function ShortcutsSection() {
   const { globalKeybinds, keybinds, conflicted, globalConflicted, bindingFor } = useShortcuts()
   const query = signal('')
   // Exit capture mode when search query changes (modifiers still fire capture while input is focused, risking accidental rebind).
-  effect(() => {
-    query()
-    untracked(() => keyCapture.set(null))
-  })
+  const setQuery = (q: string) => {
+    query.set(q)
+    keyCapture.set(null)
+  }
   // Clear capture/recording on unmount so shortcuts aren't left suspended.
   cleanup(() => {
     keyCapture.set(null)
@@ -275,7 +275,7 @@ export function ShortcutsSection() {
           <SearchField
             style={{ flex: 1, minWidth: 0 }}
             query={query}
-            setQuery={(q) => query.set(q)}
+            setQuery={setQuery}
             accent={keyRecording}
             trailing={
               <IconButton
@@ -338,7 +338,7 @@ export function ShortcutsSection() {
           </Text>
         </If>
       </View>
-      <KeyRecorder setQuery={(q) => query.set(q)} />
+      <KeyRecorder setQuery={setQuery} />
     </View>
   )
 }

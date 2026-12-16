@@ -1,4 +1,4 @@
-import { View, Text, Image } from 'nsh'
+import { View, Text, Image, computed, linkedSignal } from 'nsh'
 
 import { useApp } from '../../hooks/useApp'
 import { muted, mutedFg } from '../../styles/theme'
@@ -14,10 +14,15 @@ export function Avatar(props: {
 }) {
   const { coverForAlways } = useApp().covers
   const glyph = () => (props.size !== null && props.size !== undefined ? props.size * 0.4 : 64)
-  const src = () =>
-    props.cover !== null && props.cover !== undefined
-      ? coverForAlways(props.cover)
-      : null
+  const src = computed(() => {
+    const url =
+      props.cover !== null && props.cover !== undefined ? coverForAlways(props.cover) : null
+    return url !== null && url !== '' ? url : null
+  })
+  const failed = linkedSignal(() => {
+    src()
+    return false
+  })
   return (
     <View
       class={props.class}
@@ -37,9 +42,10 @@ export function Avatar(props: {
       <Text style={{ fontSize: glyph(), lineHeight: glyph(), fontWeight: '600', color: mutedFg() }}>
         {Array.from(props.name)[0] ?? ''}
       </Text>
-      <If when={src() !== null && src() !== undefined}>
+      <If when={src() !== null && !failed()}>
         <Image
           src={src() ?? ''}
+          onError={() => failed.set(true)}
           style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, objectFit: 'cover' }}
         />
       </If>

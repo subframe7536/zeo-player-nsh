@@ -1,4 +1,4 @@
-import { View, platform, Text, effect, untracked } from 'nsh'
+import { View, platform, Text, untracked } from 'nsh'
 // Sidebar: search box, library navigation, playlists/tags/folders section, settings entry
 // (formerly ui-frame's sidebar.rs). Fixed width `SIDEBAR`; clicking search opens the command palette.
 import { t } from 'nsh/i18n'
@@ -227,19 +227,6 @@ function LowerSection() {
   const app = useApp()
   const { nav, setSidebarSection, navigate, sidebarSection } = useWindowUi()
   const { playlists } = app.playlists
-  // Automatically sync lower sidebar section when main view changes.
-  effect(() => {
-    const page = nav().page
-    untracked(() => {
-      if (page === 'folders') {
-        setSidebarSection('folders')
-      } else if (page === 'genres') {
-        setSidebarSection('tags')
-      } else if (page === 'playlist') {
-        setSidebarSection('playlists')
-      }
-    })
-  })
 
   const options = (): Array<SelectOption> => [
     {

@@ -34,8 +34,7 @@ export function createCoversStore({ coversOn }: Pick<SettingsStore, 'coversOn'>)
 
   /** Track-list cover (file path) for `path`: returns `null` when "show covers in lists" is off
    * without creating a signal or issuing a request; reading the toggle subscribes callers to
-   * changes. Only list rows use this (browse grids/heroes gate themselves and fall back to a
-   * `Cover` placeholder). */
+   * changes (used by list rows, queue, home cards, and other cover-toggleable slots). */
   function coverFor(path: string): string | null {
     if (!coversOn()) {
       return null

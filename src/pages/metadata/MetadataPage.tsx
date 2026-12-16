@@ -1,4 +1,4 @@
-import { signal, computed, effect, untracked, View, Text } from 'nsh'
+import { cleanup, signal, computed, effect, untracked, View, Text } from 'nsh'
 import { t } from 'nsh/i18n'
 import { MetaTable, Library } from 'zeo-core'
 
@@ -60,6 +60,10 @@ export function MetadataPage() {
     return Library.count()
   })
   // Prune selected paths that are no longer in the library (single batched FFI round-trip).
+  let active = true
+  cleanup(() => {
+    active = false
+  })
   effect(() => {
     libraryVersion()
     untracked(() => {
@@ -69,7 +73,12 @@ export function MetadataPage() {
       }
       const rows = Library.rows(Library.idsOf([...sel]))
       if (rows.length !== sel.size) {
-        metaSelected.set(new Set(rows.map((r) => r.path)))
+        const next = new Set(rows.map((r) => r.path))
+        queueMicrotask(() => {
+          if (active) {
+            metaSelected.set(next)
+          }
+        })
       }
     })
   })

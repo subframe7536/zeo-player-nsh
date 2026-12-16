@@ -2,7 +2,15 @@
 // (cover, title + "More", artist/album, tags, thin waveform seekbar & audio info, outline controls, volume);
 // centered lyrics on the right. Hides lyrics area when none exist and centers the left column.
 
-import { createAnimatedValue, signal, untracked, effect, reduceMotion, Easing } from 'nsh'
+import {
+  createAnimatedValue,
+  computed,
+  linkedSignal,
+  untracked,
+  effect,
+  reduceMotion,
+  Easing,
+} from 'nsh'
 
 import { useApp } from '../../hooks/useApp'
 
@@ -20,41 +28,50 @@ export function useSwap() {
   const lyricsShift = createAnimatedValue(0)
   const backdrop = createAnimatedValue(1)
   const underAlpha = createAnimatedValue(1)
-  const top = signal<string | null>(untracked(artwork) ?? null)
-  const under = signal<string | null>(null)
-  let gen = 0
-  effect(() => {
+  let lastTop = untracked(artwork) ?? null
+  const top = computed<string | null>(() => {
     const p = playback()
     const ready = p.coversReady || (p.error !== null && p.error !== undefined)
     const next = artwork() ?? null
-    untracked(() => {
-      const current = top()
-      if (!ready || current === next) {
-        return
-      }
-      const my = ++gen
-      top.set(next)
-      if (reduceMotion()) {
+    if (ready) {
+      lastTop = next
+    }
+    return lastTop
+  })
+  let prevTop = untracked(top)
+  const under = linkedSignal<string | null>(() => {
+    const next = top()
+    const prev = prevTop
+    prevTop = next
+    return untracked(reduceMotion) ? null : prev
+  })
+  let initialized = false
+  let gen = 0
+  effect(() => {
+    const next = top()
+    if (!initialized) {
+      initialized = true
+      return
+    }
+    const my = ++gen
+    if (untracked(reduceMotion)) {
+      underAlpha.set(0)
+      backdrop.set(1)
+      return
+    }
+    if (next !== null && next !== undefined) {
+      underAlpha.set(1)
+      backdrop.set(0)
+      void backdrop.timing(1, { duration: 700, easing: 'easeOut' })
+    } else {
+      void underAlpha.timing(0, { duration: 700, easing: 'easeOut' })
+    }
+    setTimeout(() => {
+      if (gen === my) {
         under.set(null)
         underAlpha.set(0)
-        backdrop.set(1)
-        return
       }
-      under.set(current)
-      if (next !== null && next !== undefined) {
-        underAlpha.set(1)
-        backdrop.set(0)
-        void backdrop.timing(1, { duration: 700, easing: 'easeOut' })
-      } else {
-        void underAlpha.timing(0, { duration: 700, easing: 'easeOut' })
-      }
-      setTimeout(() => {
-        if (gen === my) {
-          under.set(null)
-          underAlpha.set(0)
-        }
-      }, 750)
-    })
+    }, 750)
   })
   let previous: [string | null, number] | null = null
   effect(() => {

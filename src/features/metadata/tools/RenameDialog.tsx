@@ -1,4 +1,4 @@
-import { signal, computed, effect, untracked, View, Text, Scroll } from 'nsh'
+import { signal, linkedSignal, computed, effect, untracked, View, Text, Scroll } from 'nsh'
 import { t } from 'nsh/i18n'
 import { MetaTools } from 'zeo-core'
 
@@ -74,12 +74,14 @@ export function RenameDialog(props: { paths: Array<string>; onClose: () => void 
   const applying = signal(false)
   const note = signal<string | null>(null)
   // Rename plan for the current template (computed in background to check target collisions). `null` = computing.
-  const plan = signal<{ count: number; skipped: string | null } | null>(null)
+  const plan = linkedSignal<{ count: number; skipped: string | null } | null>(() => {
+    tpl()
+    return null
+  })
   let generation = 0
   effect(() => {
     const template = tpl()
     const current = ++generation
-    plan.set(null)
     void MetaTools.renamePlan(template, props.paths).then((r) => {
       if (generation !== current) {
         return
