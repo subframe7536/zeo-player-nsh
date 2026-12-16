@@ -437,7 +437,7 @@ pub(crate) fn prefetch_next(
         let t = shared.track.lock().unwrap();
         (t.queue.clone(), t.queue_index)
     };
-    let next_index = advance(index, queue.len(), shared.loop_mode(), true)?;
+    let next_index = advance(index, queue.len(), shared.loop_mode())?;
     let path = PathBuf::from(queue.get(next_index as usize)?.clone());
     let meta = MetaCache::global().get(&path).ok()?;
     let source = Source::open(&path).ok()?;

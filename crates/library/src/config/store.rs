@@ -123,6 +123,14 @@ impl LibraryStore {
         self.update_config(|c| c.show_tray_title = on);
     }
 
+    pub fn set_tray_double_click(&self, on: bool) {
+        self.update_config(|c| c.tray_double_click = on);
+    }
+
+    pub fn set_window_backdrop(&self, backdrop: WindowBackdrop) {
+        self.update_config(|c| c.window_backdrop = backdrop);
+    }
+
     pub fn set_lyrics_align(&self, align: LyricsAlign) {
         self.update_config(|c| c.lyrics_align = align);
     }

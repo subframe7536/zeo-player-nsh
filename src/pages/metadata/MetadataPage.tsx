@@ -17,7 +17,7 @@ import { EncodingDialog } from '../../features/metadata/tools/EncodingDialog'
 import { HistoryDialog } from '../../features/metadata/tools/HistoryDialog'
 import { RenameDialog } from '../../features/metadata/tools/RenameDialog'
 import { useApp } from '../../hooks/useApp'
-import { PAGE_X, mutedFg, BAR_SPACE, border, card } from '../../styles/theme'
+import { PAGE_X, mutedFg, BAR_SPACE, border, card, alpha } from '../../styles/theme'
 
 import { BatchPanel } from './BatchPanel'
 import { defaultColumns, COLUMNS, ColumnSelector, MetaDataTable } from './Table'
@@ -41,6 +41,7 @@ export function MetadataPage() {
   }
 
   const app = useApp()
+  const { backdropActive } = app.appearance
   const { libraryVersion, libraryEmpty } = app.library
   const { metaSort, metaFilter, metaSelected, metaTool, metaAnchor, clearMetaSelection } =
     useMetadataWorkspace()
@@ -223,7 +224,7 @@ export function MetadataPage() {
                 borderRadius: 12,
                 borderWidth: 1,
                 borderColor: border(),
-                backgroundColor: card(),
+                backgroundColor: backdropActive() ? alpha(card(), 0.72) : card(),
                 overflow: 'hidden',
               }}
             >
@@ -269,6 +270,7 @@ export function MetadataPage() {
  * batch editor, keyed by "single path / batch set" so drafts survive when the selection
  * set hasn't changed. */
 function Panel(props: { paths: () => Array<string> }) {
+  const { backdropActive } = useApp().appearance
   const { metaSelected, metaReload, clearMetaSelection } = useMetadataWorkspace()
   const single = computed(() => {
     const set = metaSelected()
@@ -288,7 +290,7 @@ function Panel(props: { paths: () => Array<string> }) {
         borderRadius: 12,
         borderWidth: 1,
         borderColor: border(),
-        backgroundColor: card(),
+        backgroundColor: backdropActive() ? alpha(card(), 0.72) : card(),
         overflow: 'hidden',
       }}
     >

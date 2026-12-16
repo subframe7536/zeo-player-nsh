@@ -3,6 +3,7 @@
 //! wndproc is subclassed, and the UI asks for a re-hook through NSH's window
 //! focus event (see [super::rehook_media_keys]).
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -148,4 +149,39 @@ pub fn start() {
             }
         })
         .ok();
+}
+
+#[repr(C)]
+struct OsVersionInfoW {
+    dw_os_version_info_size: u32,
+    dw_major_version: u32,
+    dw_minor_version: u32,
+    dw_build_number: u32,
+    dw_platform_id: u32,
+    sz_csd_version: [u16; 128],
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn RtlGetVersion(info: *mut OsVersionInfoW) -> i32;
+}
+
+/// Whether Windows supports system window backdrops (`DWMWA_SYSTEMBACKDROP_TYPE` requires
+/// Windows 11 22H2+, build >= 22621).
+pub fn supports_backdrop() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let mut info = OsVersionInfoW {
+            dw_os_version_info_size: std::mem::size_of::<OsVersionInfoW>() as u32,
+            dw_major_version: 0,
+            dw_minor_version: 0,
+            dw_build_number: 0,
+            dw_platform_id: 0,
+            sz_csd_version: [0; 128],
+        };
+        // SAFETY: `dw_os_version_info_size` is initialized to the struct size; `RtlGetVersion`
+        // fills the remaining fields without relying on the application manifest.
+        let status = unsafe { RtlGetVersion(&mut info) };
+        status == 0 && info.dw_build_number >= 22621
+    })
 }

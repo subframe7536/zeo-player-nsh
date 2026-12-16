@@ -314,7 +314,7 @@ impl Library {
     /// Updates one config entry and persists it, applying immediate side effects
     /// (player, window, rescan). `key` is a `library.json` field name and
     /// `value` is its JSON value: `font`, `fade_ms` (<= 5000), `lyrics_align`, `colored_tray_icon`,
-    /// `show_tray_title`, `appearance`, `theme_color`, `sidebar_section`, `min_duration_secs` /
+    /// `show_tray_title`, `tray_double_click`, `window_backdrop`, `appearance`, `theme_color`, `sidebar_section`, `min_duration_secs` /
     /// `min_size_kb` (rescans after saving), `genre_separators`,
     /// `artist_separators`, `watch`, `prefer_local_lyrics`,
     /// `global_lyrics_offset_ms` (+/-30000), `lyrics_timestamps`, `lyrics_blur`,
@@ -349,6 +349,16 @@ impl Library {
                 let v: bool = parse(&key, &value)?;
                 optimistic(|c| c.show_tray_title = v);
                 later(move || lib().set_show_tray_title(v));
+            }
+            "tray_double_click" => {
+                let v: bool = parse(&key, &value)?;
+                optimistic(|c| c.tray_double_click = v);
+                later(move || lib().set_tray_double_click(v));
+            }
+            "window_backdrop" => {
+                let v: zeo_types::config::WindowBackdrop = parse(&key, &value)?;
+                optimistic(|c| c.window_backdrop = v);
+                later(move || lib().set_window_backdrop(v));
             }
             "lyrics_align" => {
                 let v = parse(&key, &value)?;

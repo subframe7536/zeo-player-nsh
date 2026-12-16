@@ -167,14 +167,24 @@ pub(crate) fn counts_as_play(
     by_percent || by_seconds
 }
 
-/// Target index after `index` (`forward` = next / previous): Single stays on the
-/// current track; other modes step forward/back wrapping at endpoints.
-pub(crate) fn advance(index: i64, len: usize, mode: LoopMode, forward: bool) -> Option<i64> {
+/// Step forward (`forward = true`) or backward (`forward = false`) in a queue of `len`
+/// tracks, wrapping at endpoints. Used for explicit Next / Previous commands across all
+/// loop modes (including Single).
+pub(crate) fn step(index: i64, len: usize, forward: bool) -> Option<i64> {
+    if len == 0 || index < 0 {
+        return None;
+    }
+    Some((index + if forward { 1 } else { -1 }).rem_euclid(len as i64))
+}
+
+/// Target index after `index` finishes naturally: Single stays on the current track;
+/// other modes step forward wrapping at the end.
+pub(crate) fn advance(index: i64, len: usize, mode: LoopMode) -> Option<i64> {
     if len == 0 || index < 0 {
         return None;
     }
     match mode {
         LoopMode::Single => Some(index),
-        _ => Some((index + if forward { 1 } else { -1 }).rem_euclid(len as i64)),
+        _ => step(index, len, true),
     }
 }

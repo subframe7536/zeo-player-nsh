@@ -127,3 +127,39 @@ test(
     }),
   60_000,
 )
+
+// Settings dialog -> "Appearance" -> "Window Material": supports None, Vibrancy/Mica, and Acrylic.
+test(
+  'Window material cards switch and persist',
+  () =>
+    withPlayLock(async () => {
+      const app = await start()
+      try {
+        await app.press('设置')
+        await app.press('id:settings-nav >> role:button[外观]')
+        await app.waitFor('id:settings-content >> text:窗口材质')
+        const radio = (label: string) => `id:settings-content >> role:radio[${label}]`
+        const saved = (backdrop: string) =>
+          app.waitUntil(
+            () =>
+              JSON.parse(TestKit.readDataFile('library.json') ?? '{}').window_backdrop === backdrop,
+            { timeout: 2000 },
+          )
+
+        await app.press(radio('Acrylic'))
+        await app.waitUntil(() => selected(app, radio('Acrylic')), { timeout: 2000 })
+        await saved('acrylic')
+
+        await app.press(radio('毛玻璃'))
+        await app.waitUntil(() => selected(app, radio('毛玻璃')), { timeout: 2000 })
+        await saved('mica')
+
+        await app.press(radio('无'))
+        await app.waitUntil(() => selected(app, radio('无')), { timeout: 2000 })
+        await saved('none')
+      } finally {
+        await app.press('id:settings-content >> role:radio[无]').catch(() => {})
+      }
+    }),
+  60_000,
+)

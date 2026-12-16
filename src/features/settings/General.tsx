@@ -621,6 +621,12 @@ export function WindowSection() {
           checked={config().colored_tray_icon}
           onChange={(v) => setConfig('colored_tray_icon', v)}
         />
+        <PrefRow
+          title={t('settings.window.trayDoubleClickTitle')}
+          desc={t('settings.window.trayDoubleClickDesc')}
+          checked={config().tray_double_click}
+          onChange={(v) => setConfig('tray_double_click', v)}
+        />
       </If>
       <If when={platform.os === 'macos'}>
         <PrefRow

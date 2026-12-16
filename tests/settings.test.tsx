@@ -496,3 +496,29 @@ test('Genre separators combobox adds and removes items', async () => {
   // Should remove "・".
   await saved([';'])
 })
+
+// Settings dialog -> "Window" -> "Double-click tray icon to show window": toggles and persists.
+test(
+  'Tray double-click toggle saves and restores',
+  () =>
+    withPlayLock(async () => {
+      const app = await start()
+      const sw = 'role:switch[双击托盘图标显示窗口]'
+      const saved = (want: boolean) =>
+        app.waitUntil(() => savedConfig().tray_double_click === want, { timeout: 2000 })
+      try {
+        await app.press('设置')
+        await app.press('id:settings-nav >> role:button[窗口]')
+        await app.waitFor(sw)
+        await app.press(sw)
+        await saved(true)
+        await app.press(sw)
+        await saved(false)
+      } finally {
+        if (savedConfig().tray_double_click === true) {
+          await app.press(sw).catch(() => {})
+        }
+      }
+    }),
+  60_000,
+)

@@ -19,6 +19,7 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 ## Windows
 
 - **Rust 侧拿不到窗口的原生句柄（HWND / NSView）。** `nsh_core` 的 `WindowRef` 只有 NSH 自己的状态与请求，没有暴露底层窗口句柄；而 playwire 的 Windows 媒体会话必须 `PlayerConfig::hwnd(...)` + `GetForWindow(hwnd)` 才能挂到窗口上（见下面 playwire 一条）。应用侧 `crates/shell/src/windows.rs` 用 `EnumWindows` 找本进程的顶层 `NshWindow` 窗口，把 HWND 交给 `zeo_engine::set_hwnd`——不子类化、不改窗口行为。希望上游给 `WindowRef` 一个原生句柄入口，或让媒体会话能自带窗口句柄。
+- **Windows `<Window backdrop>` 只在窗口初次创建时建立合成交换链。** `nsh-platform-windows` 0.10.0（`app_window::open`）仅在窗口以 `backdrop != Backdrop::None`（且 Windows 11 22H2+）打开时才附带 `WS_EX_NOREDIRECTIONBITMAP` 并创建 `Composition` 交换链，后续通过 `SetAttributes` 从 `none` 切到 `window` / `popover` 无法补建 `composition`。应用侧（`src/features/appearance/useAppearance.ts`）记录启动时的初始材质，Windows 上从 `none` 开启材质时保持不透明并在设置页提示重启生效（`Application.restart()`）。希望上游支持在运行时动态切换进出透明/材质合成模式。
 
 ## 第三方依赖
 

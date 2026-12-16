@@ -1,5 +1,6 @@
-import { setColorScheme, signal, untracked, View, Text } from 'nsh'
+import { platform, setColorScheme, signal, untracked, View, Text } from 'nsh'
 import { Popover, ColorPicker, ColorArea, ColorSlider, ColorField, Combobox } from 'nsh/base'
+import { Application } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Shell } from 'zeo-desktop'
 
@@ -7,11 +8,11 @@ import { SelectWithTrigger, SelectTrigger, TriggerChevron } from '../../componen
 import { SettingSection } from '../../components/forms/SettingSection'
 import { Icon } from '../../components/icons/Icon'
 import type { IconName } from '../../components/icons/Icon'
-import { RADIUS_MD } from '../../components/ui/Button'
+import { RADIUS_MD, TextButton } from '../../components/ui/Button'
 import { RadioGroupCards, RadioCard } from '../../components/ui/Radio'
 import { useApp } from '../../hooks/useApp'
 import { setConfig } from '../../stores/settings'
-import type { Language } from '../../stores/settings'
+import type { Language, WindowBackdrop } from '../../stores/settings'
 import {
   border,
   popover,
@@ -19,6 +20,7 @@ import {
   input,
   card,
   fontClass,
+  muted,
   mutedFg,
   alpha,
   primary,
@@ -104,6 +106,85 @@ export function AppearanceSection() {
         />
       }
     />
+  )
+}
+
+/** Window Material: None / Mica (Vibrancy on macOS) / Acrylic. */
+export function BackdropSection() {
+  const app = useApp()
+  const { windowBackdrop } = app.settings
+  const { backdropSupported, needsBackdropRestart } = app.appearance
+  const cur = () => windowBackdrop()
+  const pick = (mode: WindowBackdrop) => setConfig('window_backdrop', mode)
+  return (
+    <SettingSection
+      title={t('settings.appearance.backdropTitle')}
+      body={t('settings.appearance.backdropBody')}
+    >
+      <RadioGroupCards>
+        <RadioCard
+          on={cur() === 'none'}
+          label={t('settings.appearance.backdropNone')}
+          hint={t('settings.appearance.backdropNoneHint')}
+          pick={() => pick('none')}
+        />
+        <RadioCard
+          on={cur() === 'mica'}
+          label={
+            platform.os === 'macos'
+              ? t('settings.appearance.backdropVibrancy')
+              : t('settings.appearance.backdropMica')
+          }
+          hint={t('settings.appearance.backdropMicaHint')}
+          pick={() => pick('mica')}
+        />
+        <RadioCard
+          on={cur() === 'acrylic'}
+          label={t('settings.appearance.backdropAcrylic')}
+          hint={t('settings.appearance.backdropAcrylicHint')}
+          pick={() => pick('acrylic')}
+        />
+      </RadioGroupCards>
+      <If when={needsBackdropRestart()}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 8,
+            backgroundColor: muted(),
+          }}
+        >
+          <Text style={{ flex: 1, fontSize: 12, lineHeight: 16, color: mutedFg() }}>
+            {t('settings.appearance.backdropRestartHint')}
+          </Text>
+          <TextButton
+            variant="default"
+            size="sm"
+            label={t('settings.covers.restartNow')}
+            onPress={() => Application.restart()}
+          />
+        </View>
+      </If>
+      <If when={platform.os === 'windows' && !backdropSupported && cur() !== 'none'}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 8,
+            backgroundColor: muted(),
+          }}
+        >
+          <Text style={{ flex: 1, fontSize: 12, lineHeight: 16, color: mutedFg() }}>
+            {t('settings.appearance.backdropUnsupportedHint')}
+          </Text>
+        </View>
+      </If>
+    </SettingSection>
   )
 }
 

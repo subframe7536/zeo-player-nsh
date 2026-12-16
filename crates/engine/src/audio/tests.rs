@@ -535,3 +535,129 @@ fn shuffle_paths_produce_identical_order_for_fixed_seed() {
     assert_eq!(short, full);
     assert_eq!(warm, full);
 }
+
+#[test]
+fn single_loop_repeats_on_natural_advance_but_switches_on_next_and_previous() {
+    assert_eq!(advance(0, 0, LoopMode::Single), None);
+    assert_eq!(advance(-1, 3, LoopMode::Single), None);
+    assert_eq!(advance(1, 3, LoopMode::Single), Some(1));
+    assert_eq!(advance(2, 3, LoopMode::List), Some(0));
+    assert_eq!(advance(2, 3, LoopMode::Random), Some(0));
+
+    assert_eq!(step(0, 0, true), None);
+    assert_eq!(step(-1, 3, true), None);
+    assert_eq!(step(0, 3, true), Some(1));
+    assert_eq!(step(2, 3, true), Some(0));
+    assert_eq!(step(0, 3, false), Some(2));
+    assert_eq!(step(1, 3, false), Some(0));
+
+    fn write_wav(path: &std::path::Path) {
+        let frames: u32 = 4800;
+        let data_bytes: u32 = frames * 2 * 2;
+        let riff_size: u32 = 36 + data_bytes;
+        let mut buf = Vec::with_capacity(44 + data_bytes as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&riff_size.to_le_bytes());
+        buf.extend_from_slice(b"WAVEfmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        buf.extend_from_slice(&2u16.to_le_bytes()); // stereo
+        buf.extend_from_slice(&48_000u32.to_le_bytes());
+        buf.extend_from_slice(&(48_000u32 * 4).to_le_bytes());
+        buf.extend_from_slice(&4u16.to_le_bytes());
+        buf.extend_from_slice(&16u16.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_bytes.to_le_bytes());
+        buf.resize(44 + data_bytes as usize, 0);
+        std::fs::write(path, buf).unwrap();
+    }
+
+    let dir = std::env::temp_dir().join(format!("zeo-engine-single-loop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let paths: Vec<String> = ["a.wav", "b.wav", "c.wav"]
+        .into_iter()
+        .map(|name| {
+            let p = dir.join(name);
+            write_wav(&p);
+            p.to_string_lossy().into_owned()
+        })
+        .collect();
+
+    let queue = Arc::new(paths);
+    let shared = Arc::new(Shared {
+        playing: AtomicBool::new(false),
+        loading: AtomicBool::new(false),
+        ready: AtomicBool::new(false),
+        volume: AtomicU32::new(1f32.to_bits()),
+        played: AtomicU64::new(0),
+        listened: AtomicU64::new(0),
+        dev_rate: AtomicU32::new(48_000),
+        ring: Ring::new(),
+        track: Mutex::new(Arc::new(TrackPublic {
+            path: Some(queue[0].clone()),
+            queue: queue.clone(),
+            queue_index: 0,
+            ..Default::default()
+        })),
+        fade_ms: AtomicU32::new(0),
+        fade_target: AtomicU32::new(0f32.to_bits()),
+        gain: AtomicU32::new(0f32.to_bits()),
+        loop_mode: AtomicU8::new(LoopMode::Single as u8),
+        cover_gen: AtomicU64::new(0),
+        pause_on_device_change: AtomicBool::new(true),
+        stats_min_percent: AtomicU32::new(DEFAULT_STATS_MIN_PERCENT),
+        stats_min_secs: AtomicU32::new(DEFAULT_STATS_MIN_SECS),
+        plays_gen: AtomicU64::new(0),
+        rg_factor: AtomicU32::new(1f32.to_bits()),
+        rg_config: Mutex::new(ReplayGainConfig::default()),
+        eq_gen: AtomicU64::new(0),
+        eq_config: Mutex::new(crate::eq::EqConfig::default()),
+    });
+    let media = MediaSession::default();
+    let mut loaded = None;
+    let mut base_queue = queue.clone();
+
+    handle_cmd(
+        &shared,
+        &media,
+        &mut loaded,
+        &mut base_queue,
+        EngineCmd::Next,
+        48_000,
+        2,
+    );
+    {
+        let t = shared.track.lock().unwrap();
+        assert_eq!(t.queue_index, 1);
+        assert_eq!(t.path.as_deref(), Some(queue[1].as_str()));
+    }
+    assert_eq!(shared.loop_mode(), LoopMode::Single);
+
+    handle_cmd(
+        &shared,
+        &media,
+        &mut loaded,
+        &mut base_queue,
+        EngineCmd::Previous,
+        48_000,
+        2,
+    );
+    handle_cmd(
+        &shared,
+        &media,
+        &mut loaded,
+        &mut base_queue,
+        EngineCmd::Previous,
+        48_000,
+        2,
+    );
+    {
+        let t = shared.track.lock().unwrap();
+        assert_eq!(t.queue_index, 2);
+        assert_eq!(t.path.as_deref(), Some(queue[2].as_str()));
+    }
+    assert_eq!(shared.loop_mode(), LoopMode::Single);
+    drop(loaded);
+    let _ = std::fs::remove_dir_all(&dir);
+}

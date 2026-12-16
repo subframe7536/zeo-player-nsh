@@ -28,7 +28,13 @@ import {
 import { ShortcutsSection } from '../shortcuts/ShortcutsSection'
 
 import { AppSection, UpdateSection, ProxySection, WelcomeSection } from './About'
-import { LanguageSection, AppearanceSection, AccentSection, FontSection } from './Appearance'
+import {
+  LanguageSection,
+  AppearanceSection,
+  BackdropSection,
+  AccentSection,
+  FontSection,
+} from './Appearance'
 import {
   FoldersSection,
   LibrarySection,
@@ -188,7 +194,7 @@ const SECTIONS: Array<Section> = [
   {
     pane: 'window',
     title: () => t('settings.window.closeTitle'),
-    keys: 'close window minimize tray icon colored color svg png quit 彩色 图标 ask remember size position menu bar title track 关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复 菜单栏 曲名 标题',
+    keys: 'close window minimize tray icon colored color svg png quit 彩色 图标 ask remember size position menu bar title track double click 双击 打开 显示 关闭 窗口 最小化 托盘 退出 询问 记住 大小 位置 恢复 菜单栏 曲名 标题',
     build: WindowSection,
   },
   {
@@ -226,6 +232,12 @@ const SECTIONS: Array<Section> = [
     title: () => t('settings.appearance.title'),
     keys: 'appearance light dark system theme follow 浅色 深色 系统 主题 颜色 跟随',
     build: AppearanceSection,
+  },
+  {
+    pane: 'appearance',
+    title: () => t('settings.appearance.backdropTitle'),
+    keys: 'window material backdrop mica acrylic vibrancy translucent blur 窗口 材质 毛玻璃 亚克力 半透明 背景 主题',
+    build: BackdropSection,
   },
   {
     pane: 'appearance',

@@ -103,6 +103,19 @@ pub enum CloseAction {
     Quit,
 }
 
+/// System backdrop material behind the main window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowBackdrop {
+    /// Solid opaque window background.
+    #[default]
+    None,
+    /// Mica on Windows 11 (`Backdrop::Window`); sidebar vibrancy on macOS (`Backdrop::Sidebar`).
+    Mica,
+    /// Acrylic on Windows 11 (`Backdrop::Popover`); popover vibrancy on macOS (`Backdrop::Popover`).
+    Acrylic,
+}
+
 /// Alignment for fullscreen lyrics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

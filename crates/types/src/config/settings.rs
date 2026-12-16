@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::model::{
     Appearance, CloseAction, DEFAULT_ARTIST_SEPARATORS, DEFAULT_MIN_DURATION_SECS,
     DEFAULT_MIN_SIZE_KB, DEFAULT_SEPARATORS, Language, LyricsAlign, SidebarSection, ThemeColor,
+    WindowBackdrop,
 };
 
 /// Persisted configuration.
@@ -35,6 +36,13 @@ pub struct LibraryConfig {
     /// has no title).
     #[serde(default = "default_true")]
     pub show_tray_title: bool,
+    /// Double-click tray icon to show window (single-click toggles play/pause after double-click
+    /// timeout); when off, single-click toggles immediately.
+    #[serde(default)]
+    pub tray_double_click: bool,
+    /// System backdrop material behind the main window (none / mica / acrylic).
+    #[serde(default)]
+    pub window_backdrop: WindowBackdrop,
     /// Fade duration for play / pause / seek / track switch (ms; 0 disables).
     #[serde(default = "default_fade_ms")]
     pub fade_ms: u32,
@@ -181,6 +189,8 @@ impl Default for LibraryConfig {
             close_action: CloseAction::Ask,
             colored_tray_icon: default_colored_tray_icon(),
             show_tray_title: default_true(),
+            tray_double_click: false,
+            window_backdrop: WindowBackdrop::default(),
             fade_ms: default_fade_ms(),
             loop_mode: crate::audio::LoopMode::default(),
             lyrics_align: LyricsAlign::default(),

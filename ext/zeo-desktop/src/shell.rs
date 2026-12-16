@@ -79,6 +79,11 @@ impl Shell {
         zeo_shell::rehook_media_keys();
     }
 
+    /// Whether the OS supports system window backdrop materials (macOS, or Windows 11 22H2+ build >= 22621).
+    pub fn supports_backdrop() -> bool {
+        zeo_shell::supports_backdrop()
+    }
+
     /// Shows a file in the system file manager, selected.
     pub async fn reveal(path: String) {
         // NSH polls async module calls inside the reactive runtime required by reveal_path.

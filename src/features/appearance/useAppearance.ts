@@ -2,12 +2,14 @@
 // (formerly ui-store settings.rs `apply_accent` / `request_accent` / `drain_dominant`).
 // Computed overrides and cover tint are applied to the app theme via `applyPalette`.
 
-import { linkedSignal, computed, effect, untracked, cleanup } from 'nsh'
+import { linkedSignal, computed, effect, untracked, cleanup, platform } from 'nsh'
+import type { Backdrop } from 'nsh/desktop'
 import { Covers } from 'zeo-core'
+import { Shell } from 'zeo-desktop'
 
 import { ownSubscription } from '../../hooks/native'
 import type { PlayerStore } from '../../stores/player'
-import type { SettingsStore } from '../../stores/settings'
+import type { SettingsStore, WindowBackdrop } from '../../stores/settings'
 import type { Adaptive } from '../../styles/color'
 import { customAccent, accentOf, applyPalette } from '../../styles/theme'
 
@@ -29,10 +31,42 @@ function presetAccent(color: string): Adaptive | null {
   return Number.isFinite(value) ? customAccent(value) : null
 }
 
+/** Map app backdrop setting to NSH `<Window backdrop>`. */
+export function nshBackdrop(mode: WindowBackdrop): Backdrop {
+  switch (mode) {
+    case 'mica':
+      return platform.os === 'macos' ? 'sidebar' : 'window'
+    case 'acrylic':
+      return 'popover'
+    default:
+      return 'none'
+  }
+}
+
 export function createAppearanceStore(
   { currentPath }: Pick<PlayerStore, 'currentPath'>,
-  { themeColor }: Pick<SettingsStore, 'themeColor'>,
+  { themeColor, windowBackdrop }: Pick<SettingsStore, 'themeColor' | 'windowBackdrop'>,
 ) {
+  const backdropSupported = Shell.supportsBackdrop()
+  const initialBackdrop = untracked(windowBackdrop)
+  /** Active backdrop after accounting for OS support and Windows initial-open composition. */
+  const effectiveBackdrop = computed<WindowBackdrop>(() => {
+    if (!backdropSupported) {
+      return 'none'
+    }
+    if (platform.os === 'windows' && initialBackdrop === 'none') {
+      return 'none'
+    }
+    return windowBackdrop()
+  })
+  const backdropActive = computed(() => effectiveBackdrop() !== 'none')
+  const needsBackdropRestart = computed(
+    () =>
+      platform.os === 'windows' &&
+      backdropSupported &&
+      initialBackdrop === 'none' &&
+      windowBackdrop() !== 'none',
+  )
   /** Dominant hue & saturation extracted for the current track when following cover. */
   const coverHue = linkedSignal<{ hue: number; saturation: number } | null>(() => {
     if (themeColor() !== 'cover') {
@@ -105,7 +139,13 @@ export function createAppearanceStore(
     }
   })
 
-  return { accent }
+  return {
+    accent,
+    backdropSupported,
+    effectiveBackdrop,
+    backdropActive,
+    needsBackdropRestart,
+  }
 }
 
 export type AppearanceStore = ReturnType<typeof createAppearanceStore>

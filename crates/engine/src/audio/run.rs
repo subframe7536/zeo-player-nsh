@@ -201,7 +201,7 @@ pub(crate) fn run(
                 let t = shared.track.lock().unwrap();
                 (t.queue.clone(), t.queue_index)
             };
-            let next = advance(index, queue.len(), shared.loop_mode(), true);
+            let next = advance(index, queue.len(), shared.loop_mode());
             if let Some((next_index, next_path)) =
                 next.and_then(|i| queue.get(i as usize).cloned().map(|p| (i, p)))
             {

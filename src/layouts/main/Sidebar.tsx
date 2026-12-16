@@ -45,6 +45,7 @@ const sectionLabel = (s: SidebarSection) =>
   s === 'playlists' ? t('nav.playlists') : s === 'tags' ? t('nav.tags') : t('nav.folders')
 
 export function Sidebar() {
+  const { backdropActive } = useApp().appearance
   return (
     <View
       class="transition-colors duration-300"
@@ -52,7 +53,7 @@ export function Sidebar() {
         width: SIDEBAR,
         flexShrink: 0,
         overflow: 'hidden',
-        backgroundColor: sidebar(),
+        backgroundColor: backdropActive() ? alpha(sidebar(), 0.36) : sidebar(),
         borderRightWidth: 1,
         borderRightColor: sidebarBorder(),
       }}
@@ -65,6 +66,7 @@ export function Sidebar() {
 }
 
 function Body() {
+  const { backdropActive } = useApp().appearance
   const { setSearchOpen, nav, navigate, settingsOpen, setSettingsOpen } = useWindowUi()
   const shortcutHint = platform.os === 'macos' ? '⌘K' : 'Ctrl K'
   return (
@@ -84,7 +86,7 @@ function Body() {
             cursor: 'pointer',
             borderWidth: 1,
             borderColor: border(),
-            backgroundColor: bg(),
+            backgroundColor: backdropActive() ? alpha(bg(), 0.6) : bg(),
           }}
           hoverStyle={{
             backgroundColor: alpha(primary(), 0.06),

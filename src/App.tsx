@@ -3,6 +3,7 @@ import { Application, currentWindow, Window } from 'nsh/desktop'
 import { Boot, Shell } from 'zeo-desktop'
 
 import { bench } from './dev/bench'
+import { nshBackdrop } from './features/appearance/useAppearance'
 import { createFolderWorkspace } from './features/folders/model'
 import { createMetadataWorkspace } from './features/metadata/tableState'
 import { createPlaylistEditor } from './features/playlists/editorState'
@@ -46,6 +47,7 @@ export function App() {
           platform.os === 'macos' ? { x: TRAFFIC_LIGHTS_INSET, y: TRAFFIC_LIGHTS_INSET } : null,
       }}
       minSize={MIN_SIZE}
+      backdrop={nshBackdrop(app.appearance.effectiveBackdrop())}
       // Pressing close doesn't close directly: delegate to "Close window" setting (ask / tray / quit).
       closeOnPress={false}
       onClosePress={requestClose}
@@ -99,7 +101,10 @@ function WindowContent(props: { app: ReturnType<typeof createApp> }) {
     <View
       // Text color and font family are inherited by descendants so the whole UI follows settings.
       class={`text-foreground transition-colors duration-300 ${fontClass(fontFamily())}`}
-      style={{ flex: 1, backgroundColor: bg() }}
+      style={{
+        flex: 1,
+        backgroundColor: app.appearance.backdropActive() ? 'transparent' : bg(),
+      }}
     >
       <If when={!hidden()}>
         <WindowContext.Provider value={models}>

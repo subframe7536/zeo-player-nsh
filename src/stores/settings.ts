@@ -15,6 +15,8 @@ export type LyricsAlign = 'left' | 'center' | 'right'
 
 export type SidebarSection = 'playlists' | 'tags' | 'folders'
 
+export type WindowBackdrop = 'none' | 'mica' | 'acrylic'
+
 /** `"neutral"` / `"cover"` / preset name (`"red"`, ...) / `"#rrggbb"`. */
 export type ThemeColorValue = string
 
@@ -42,6 +44,8 @@ export interface LibraryConfig {
   close_action: CloseAction
   colored_tray_icon: boolean
   show_tray_title: boolean
+  tray_double_click: boolean
+  window_backdrop: WindowBackdrop
   fade_ms: number
   loop_mode: 'list' | 'single' | 'random'
   lyrics_align: LyricsAlign
@@ -149,6 +153,8 @@ export function createSettingsStore() {
   const waveformProgress = computed(() => config().waveform_progress)
   /** UI font (`"system-ui"` = system font). */
   const fontFamily = computed(() => config().font ?? 'system-ui')
+  /** Configured window backdrop material (`"none"` / `"mica"` / `"acrylic"`). */
+  const windowBackdrop = computed(() => config().window_backdrop ?? 'none')
 
   /** Currently persisted match preferences. */
   const matchPrefs = computed(() => config().match_prefs as unknown as MatchPrefs)
@@ -170,6 +176,7 @@ export function createSettingsStore() {
     themeColor,
     waveformProgress,
     fontFamily,
+    windowBackdrop,
     matchPrefs,
     updateMatchPrefs,
   }

@@ -238,7 +238,7 @@ pub(crate) fn handle_cmd(
                 (t.queue.clone(), t.queue_index)
             };
             let forward = matches!(cmd, EngineCmd::Next);
-            let target = advance(index, queue.len(), shared.loop_mode(), forward);
+            let target = step(index, queue.len(), forward);
             if let Some(target) = target
                 && let Some(path) = queue.get(target as usize).cloned()
             {

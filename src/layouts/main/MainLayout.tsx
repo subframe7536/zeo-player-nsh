@@ -11,7 +11,7 @@ import { PlayerBar } from '../../features/player/PlayerBar'
 import { useApp } from '../../hooks/useApp'
 import { VisibleLayoutContext } from '../../hooks/useVisibleLayoutContext'
 import { useWindowUi } from '../../hooks/useWindowUi'
-import { topInset } from '../../styles/theme'
+import { alpha, bg, topInset } from '../../styles/theme'
 
 import { Sidebar } from './Sidebar'
 import { TitleBar } from './TitleBar'
@@ -19,6 +19,7 @@ import { TitleBar } from './TitleBar'
 /** Main chrome and resources released together when the window is hidden. */
 export function MainLayout(props: { queueOpen: Signal<boolean> }) {
   const app = useApp()
+  const { backdropActive } = app.appearance
   const { setFullScreen } = useWindowUi()
   const nowPlaying = createNowPlaying(app.player, app.settings)
   const { fullCovered } = nowPlaying
@@ -39,7 +40,13 @@ export function MainLayout(props: { queueOpen: Signal<boolean> }) {
           }}
         >
           <Sidebar />
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <View
+            style={{
+              flex: 1,
+              minWidth: 0,
+              backgroundColor: backdropActive() ? alpha(bg(), 0.62) : undefined,
+            }}
+          >
             <View style={{ height: topInset(), flexShrink: 0 }} />
             <View style={{ flex: 1 }}>
               <Router />

@@ -31,3 +31,20 @@ pub fn rehook_media_keys() {
     #[cfg(target_os = "windows")]
     windows::rehook_media_keys();
 }
+
+/// Whether the OS supports system window backdrop materials (macOS, or Windows 11 22H2+
+/// build >= 22621).
+pub fn supports_backdrop() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        windows::supports_backdrop()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}

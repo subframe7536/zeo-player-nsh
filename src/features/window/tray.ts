@@ -1,4 +1,4 @@
-import { platform, computed, locale, effect, cleanup } from 'nsh'
+import { platform, computed, locale, effect, cleanup, untracked } from 'nsh'
 import { Tray, Application } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Player } from 'zeo-core'
@@ -11,6 +11,8 @@ import playWinPng from '../../../resources/tray/play-win.png'
 import playSvg from '../../../resources/tray/play.svg'
 import type { PlayerStore } from '../../stores/player'
 import type { SettingsStore } from '../../stores/settings'
+
+import { createTrayClickHandler } from './trayClick'
 
 export function setupTray(
   player: PlayerStore,
@@ -52,6 +54,18 @@ export function setupTray(
         a.locale === b.locale,
     },
   )
+  const { onClick, cancel } = createTrayClickHandler({
+    enabled: () => untracked(config).tray_double_click,
+    onSingle: toggle,
+    onDouble: showWindow,
+  })
+  effect(() => {
+    if (!config().tray_double_click) {
+      cancel()
+    }
+  })
+  cleanup(cancel)
+
   effect(() => {
     const { title, artist, playing, hasTrack } = trayKey()
     const [play, pause] = config().colored_tray_icon ? [playPng, pausePng] : [playSvg, pauseSvg]
@@ -77,7 +91,7 @@ export function setupTray(
         { label: t('tray.show'), onSelect: showWindow },
         { label: t('tray.quit'), onSelect: () => Application.quit() },
       ],
-      onClick: toggle,
+      onClick,
     })
   })
 
