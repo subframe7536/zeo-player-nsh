@@ -138,7 +138,12 @@ fn seed(options: &BootOptions) -> Option<String> {
 /// Process-wide one-time startup work: see [`Boot::startup`].
 fn startup_once() -> Option<String> {
     use zeo_library::config::library_store;
-    std::thread::spawn(zeo_metadata::covers::remove_legacy_thumbnails);
+    if zeo_db::user_version().is_some_and(|v| v < 2) {
+        std::thread::spawn(|| {
+            zeo_metadata::covers::migrate_cache();
+            zeo_db::complete_migration(2);
+        });
+    }
     let lib = library_store();
     let player = zeo_engine::Player::global();
     zeo_library::provider::local::watcher::sync();

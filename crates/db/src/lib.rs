@@ -13,7 +13,9 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
-pub use conn::{flush, later, shrink_memory};
+pub use conn::{
+    complete_migration, flush, later, optimize, optimize_throttled, shrink_memory, user_version,
+};
 pub use history::*;
 pub use meta::*;
 pub use playlists::*;

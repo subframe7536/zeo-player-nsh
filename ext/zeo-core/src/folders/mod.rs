@@ -172,9 +172,7 @@ pub(crate) fn remove_records(paths: &[String]) {
     {
         player.stop();
     }
-    for p in paths {
-        zeo_metadata::covers::evict(Path::new(p));
-    }
+    zeo_metadata::covers::evict_many(paths.iter().map(Path::new));
     zeo_metadata::MetaCache::global().remove_batch(paths);
     let db_paths = paths.to_vec();
     zeo_db::later(move || zeo_db::remove_meta_batch(&db_paths));
@@ -437,7 +435,15 @@ impl Folders {
     pub async fn delete_dir(path: String) -> bool {
         blocking(move || {
             stop_if_playing_under(&path);
-            let permanent = library_store().delete_permanently();
+            let lib = library_store();
+            let trimmed = path.trim_end_matches(SEP);
+            let under = format!("{trimmed}{SEP}");
+            for t in lib.tracks().iter() {
+                if t.has_art && (t.path == trimmed || t.path.starts_with(&under)) {
+                    zeo_metadata::covers::evict(Path::new(&t.path));
+                }
+            }
+            let permanent = lib.delete_permanently();
             let dir = Path::new(&path);
             let gone = retry_delete(dir, || {
                 zeo_library::provider::local::delete_dir(dir, permanent)

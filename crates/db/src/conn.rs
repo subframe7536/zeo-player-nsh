@@ -1,19 +1,23 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 /// Current schema version (`PRAGMA user_version`). The beta baseline is 1; when changing tables
 /// increment it and append an `if version < N` step in [`migrate`] (never edit [`SCHEMA`] in place).
-pub(crate) const SCHEMA_VERSION: i32 = 1;
+pub(crate) const SCHEMA_VERSION: i32 = 2;
+
+/// SQL schema baseline version (v1 = all tables; v2 = flat cover cache migration completed).
+pub(crate) const SQL_BASELINE_VERSION: i32 = 1;
 
 /// Last schema version of the pre-beta builds (0.0.x). Its tables are identical to [`SCHEMA`].
 const LEGACY_FINAL: i32 = 12;
 
 /// `PRAGMA application_id` stamped on beta-baseline DBs ("ZEO1"). Pre-beta DBs left it 0, which
 /// keeps their `user_version` (1..=12) from being confused with beta versions.
-const APP_ID: i32 = 0x5A45_4F31;
+pub(crate) const APP_ID: i32 = 0x5A45_4F31;
 
 /// Full baseline schema (beta v1). Idempotent (`IF NOT EXISTS`).
 pub(crate) const SCHEMA: &str = "
@@ -139,16 +143,21 @@ pub(crate) const COLUMNS: &str = "path, stamp, size, modified, title, artist, al
     album_artists, composers, art_hue, art_sat, rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, \
     conductor, lyricist, publisher, copyright, comment, rating, lyrics";
 
+fn db_path() -> Option<PathBuf> {
+    // Unit tests must not touch the real data directory (except tests that explicitly set ZEO_PLAYER_DATA_DIR).
+    if cfg!(test) && std::env::var_os("ZEO_PLAYER_DATA_DIR").is_none() {
+        return None;
+    }
+    Some(zeo_types::config::data_dir().join("zeo-player.db"))
+}
+
 pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
     static DB: OnceLock<Option<Mutex<Connection>>> = OnceLock::new();
     DB.get_or_init(|| {
-        // Unit tests must not touch the real data directory (except tests that explicitly set ZEO_PLAYER_DATA_DIR).
-        if cfg!(test) && std::env::var_os("ZEO_PLAYER_DATA_DIR").is_none() {
-            return None;
-        }
-        let dir = zeo_types::config::data_dir();
-        let _ = std::fs::create_dir_all(&dir);
-        match open(&dir.join("zeo-player.db")) {
+        let path = db_path()?;
+        let dir = path.parent()?;
+        let _ = std::fs::create_dir_all(dir);
+        match open(&path) {
             Ok(conn) => {
                 crate::playlists::import_json_once(&conn, &dir.join("playlists.json"));
                 Some(Mutex::new(conn))
@@ -160,6 +169,28 @@ pub(crate) fn db() -> Option<&'static Mutex<Connection>> {
         }
     })
     .as_ref()
+}
+
+/// Current database schema version (`PRAGMA user_version`), or `None` if no DB is available.
+pub fn user_version() -> Option<i32> {
+    with("read user_version", |conn| {
+        conn.pragma_query_value(None, "user_version", |row| row.get(0))
+    })
+}
+
+pub(crate) fn complete_migration_on(conn: &Connection, target: i32) -> rusqlite::Result<()> {
+    let current: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if current < target {
+        conn.pragma_update(None, "user_version", target)?;
+    }
+    Ok(())
+}
+
+/// Record completion of an app-level migration step up to `target` (never downgrades).
+pub fn complete_migration(target: i32) {
+    with("complete migration", |conn| {
+        complete_migration_on(conn, target)
+    });
 }
 
 pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
@@ -174,7 +205,9 @@ pub(crate) fn open(path: &Path) -> rusqlite::Result<Connection> {
 
 pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     let app_id: i32 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
-    let mut version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let orig_version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let is_fresh = app_id == 0 && orig_version == 0;
+    let mut version = orig_version;
     if app_id != APP_ID && version > 0 {
         // Pre-beta DB: bring it to the beta baseline.
         if version < LEGACY_FINAL {
@@ -188,9 +221,16 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(SCHEMA)?;
         conn.pragma_update(None, "application_id", APP_ID)?;
     }
-    // Future schema changes: `if version < 2 { ... }` etc.
-    if version < SCHEMA_VERSION {
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    // Fresh DBs have no legacy files to migrate and jump straight to SCHEMA_VERSION;
+    // existing pre-v2 DBs stay at version 1 until startup finishes `covers::migrate_cache`
+    // and calls `complete_migration(2)`.
+    let target = if is_fresh {
+        SCHEMA_VERSION
+    } else {
+        SQL_BASELINE_VERSION
+    };
+    if version < target {
+        conn.pragma_update(None, "user_version", target)?;
     }
     Ok(())
 }
@@ -249,6 +289,70 @@ pub fn shrink_memory() {
             conn.execute_batch("PRAGMA shrink_memory")
         });
     });
+}
+
+pub(crate) fn optimize_file(path: &Path) -> rusqlite::Result<()> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    conn.busy_timeout(Duration::from_secs(2))?;
+    conn.execute_batch(
+        "PRAGMA analysis_limit = 400; PRAGMA optimize(0x10002); PRAGMA wal_checkpoint(PASSIVE);",
+    )
+}
+
+static LAST_OPTIMIZE: Mutex<Option<Instant>> = Mutex::new(None);
+static OPTIMIZING: AtomicBool = AtomicBool::new(false);
+const OPTIMIZE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn record_optimize() {
+    *LAST_OPTIMIZE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+}
+
+fn spawn_optimize() {
+    let Some(path) = db_path().filter(|p| p.is_file()) else {
+        return;
+    };
+    if OPTIMIZING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let res = std::thread::Builder::new()
+        .name("zeo-player-db-opt".into())
+        .spawn(move || {
+            struct Reset;
+            impl Drop for Reset {
+                fn drop(&mut self) {
+                    OPTIMIZING.store(false, Ordering::Release);
+                }
+            }
+            let _reset = Reset;
+            if let Err(err) = optimize_file(&path) {
+                eprintln!("zeo-player: database optimize failed: {err}");
+            }
+        });
+    if res.is_err() {
+        OPTIMIZING.store(false, Ordering::Release);
+    }
+}
+
+/// Offload bounded `PRAGMA optimize` to a background thread with a separate connection
+/// (never blocks the main thread or holds the shared DB mutex). Called after library scans.
+pub fn optimize() {
+    record_optimize();
+    spawn_optimize();
+}
+
+/// Offload bounded `PRAGMA optimize` at most once every 24 hours (called when hiding to tray).
+pub fn optimize_throttled() {
+    {
+        let mut last = LAST_OPTIMIZE.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        if let Some(prev) = *last
+            && now.duration_since(prev) < OPTIMIZE_INTERVAL
+        {
+            return;
+        }
+        *last = Some(now);
+    }
+    spawn_optimize();
 }
 
 pub(crate) fn list(raw: String) -> Vec<String> {

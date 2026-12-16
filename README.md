@@ -42,6 +42,8 @@ Download from [GitHub Releases](https://github.com/subframe7536/zeo-player-nsh/r
 - **macOS**: Apple Silicon, macOS 12+ (`.dmg`)
 - **Windows**: x64, Windows 10 / 11 (`.exe`)
 
+**Portable mode**: Create a `data` directory next to `ZeoPlayer.exe` (Windows) or next to `ZeoPlayer.app` (macOS) before launching to store all settings, the database, and the cover cache locally instead of the system data directory.
+
 ## Not Yet Supported
 
 Word-by-word (karaoke) lyrics, Linux builds.

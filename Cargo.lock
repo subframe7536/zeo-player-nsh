@@ -4752,7 +4752,6 @@ dependencies = [
  "encoding_rs",
  "image",
  "lofty",
- "walkdir",
  "zeo-codec",
  "zeo-db",
  "zeo-types",

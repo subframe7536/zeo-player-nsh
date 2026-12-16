@@ -42,6 +42,8 @@
 - **macOS**：Apple Silicon，macOS 12+（`.dmg`）
 - **Windows**：x64，Windows 10 / 11（`.exe`）
 
+**便携模式**：在启动前，于 `ZeoPlayer.exe` 同级目录（Windows）或 `ZeoPlayer.app` 同级目录（macOS）创建 `data` 文件夹，即可将全部设置、数据库与封面缓存保存在该目录中，而不使用系统默认数据目录。
+
 ## 尚未支持
 
 逐字歌词、Linux 版。

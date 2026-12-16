@@ -57,11 +57,16 @@ impl LibraryStore {
             .iter()
             .any(|t| t.path == trimmed || t.path.starts_with(&under))
         {
-            let kept: Vec<TrackEntry> = current
-                .iter()
-                .filter(|t| t.path != trimmed && !t.path.starts_with(&under))
-                .cloned()
-                .collect();
+            let mut kept = Vec::with_capacity(current.len());
+            for t in current.iter() {
+                if t.path == trimmed || t.path.starts_with(&under) {
+                    if t.has_art {
+                        zeo_metadata::covers::evict(Path::new(&t.path));
+                    }
+                } else {
+                    kept.push(t.clone());
+                }
+            }
             *self.tracks.write().unwrap() = Arc::new(kept);
         }
         let current_dirs = self.dirs();

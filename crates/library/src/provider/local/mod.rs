@@ -134,6 +134,7 @@ pub(crate) fn scan(store: &LibraryStore) -> usize {
     let paths: Vec<String> = entries.iter().map(|t| t.path.clone()).collect();
     let now = crate::config::unix_now();
     zeo_db::later(move || zeo_db::reconcile_added(&paths, now));
+    zeo_db::optimize();
     *store.tracks.write().unwrap() = Arc::new(entries);
     store.current.lock().unwrap().clear();
     store.scanning.store(false, Ordering::Release);

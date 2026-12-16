@@ -1,4 +1,4 @@
-use crate::conn::{SCHEMA, SCHEMA_VERSION, migrate};
+use crate::conn::{SCHEMA, SCHEMA_VERSION, SQL_BASELINE_VERSION, complete_migration_on, migrate};
 use crate::meta::*;
 use crate::stats::*;
 use rusqlite::{Connection, params};
@@ -47,6 +47,8 @@ fn legacy_final_db_keeps_everything() {
     track(&conn, "a.flac", "X");
     record_play_on(&conn, "a.flac", 1, 10.0).unwrap();
     migrate(&conn).unwrap();
+    assert_eq!(version(&conn), SQL_BASELINE_VERSION);
+    complete_migration_on(&conn, SCHEMA_VERSION).unwrap();
     assert_eq!(version(&conn), SCHEMA_VERSION);
     let n: i64 = conn
         .query_row("SELECT count(*) FROM tracks", [], |r| r.get(0))
@@ -70,6 +72,8 @@ fn old_legacy_db_rebuilds_cache_keeps_user_data() {
     )
     .unwrap();
     migrate(&conn).unwrap();
+    assert_eq!(version(&conn), SQL_BASELINE_VERSION);
+    complete_migration_on(&conn, SCHEMA_VERSION).unwrap();
     assert_eq!(version(&conn), SCHEMA_VERSION);
     assert!(columns(&conn).iter().any(|c| c == "rating"));
     let n: i64 = conn
@@ -587,4 +591,59 @@ fn playlist_rows_replace_and_parse() {
     crate::playlists::replace_in(&mut conn, &lists).unwrap();
     assert_eq!(crate::playlists::load(&conn).unwrap(), lists);
     assert!(crate::playlists::parse_json(br#"{"playlists":[{"id":1}]}"#).is_none());
+}
+
+#[test]
+fn wal_db_optimize_on_separate_connection() {
+    let dir = std::env::temp_dir().join(format!("zeo-db-opt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("zeo-player.db");
+    let conn = crate::conn::open(&db_path).unwrap();
+    for i in 0..50 {
+        record_play_on(&conn, &format!("/m/track-{i}.flac"), i, 120.0).unwrap();
+    }
+
+    // Optimize via a separate connection while the main connection remains open.
+    crate::conn::optimize_file(&db_path).unwrap();
+
+    let stat_rows: i64 = conn
+        .query_row("SELECT count(*) FROM sqlite_stat1", [], |r| r.get(0))
+        .unwrap();
+    assert!(stat_rows > 0, "sqlite_stat1 should be populated");
+    assert_eq!(play_stats_on(&conn, 0, 0, 0, 100).unwrap().total, 50);
+
+    drop(conn);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn migrate_keeps_upgraded_dbs_pending_until_completed() {
+    // Fresh DB jumps straight to SCHEMA_VERSION (no legacy cover cache to migrate).
+    let fresh = Connection::open_in_memory().unwrap();
+    migrate(&fresh).unwrap();
+    assert_eq!(version(&fresh), SCHEMA_VERSION);
+
+    // Existing beta v1 DB stays at 1 until cover migration calls complete_migration(2).
+    let v1 = Connection::open_in_memory().unwrap();
+    v1.execute_batch(SCHEMA).unwrap();
+    v1.pragma_update(None, "application_id", crate::conn::APP_ID)
+        .unwrap();
+    v1.pragma_update(None, "user_version", 1).unwrap();
+    migrate(&v1).unwrap();
+    assert_eq!(version(&v1), SQL_BASELINE_VERSION);
+    complete_migration_on(&v1, SCHEMA_VERSION).unwrap();
+    assert_eq!(version(&v1), SCHEMA_VERSION);
+    // Never downgrades.
+    complete_migration_on(&v1, 1).unwrap();
+    assert_eq!(version(&v1), SCHEMA_VERSION);
+
+    // Pre-beta DB (application_id = 0, user_version = 12) also lands at 1 until completed.
+    let legacy = Connection::open_in_memory().unwrap();
+    legacy.execute_batch(SCHEMA).unwrap();
+    legacy.pragma_update(None, "user_version", 12).unwrap();
+    migrate(&legacy).unwrap();
+    assert_eq!(version(&legacy), SQL_BASELINE_VERSION);
+    complete_migration_on(&legacy, SCHEMA_VERSION).unwrap();
+    assert_eq!(version(&legacy), SCHEMA_VERSION);
 }

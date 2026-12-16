@@ -78,6 +78,7 @@ fn originals_follow_source_and_replace_old_versions() {
     let (bytes, _) = crate::read_artwork(&track).unwrap();
     assert_eq!(files::resolve(&track, true).unwrap(), local);
     let original = files::resolve(&track, false).unwrap();
+    assert_eq!(original.parent(), Some(cache_dir().as_path()));
     assert_eq!(fs::read(&original).unwrap(), bytes);
     assert_eq!(embedded_cover_file(&track).unwrap(), original);
     fs::remove_file(&local).unwrap();
@@ -91,10 +92,54 @@ fn originals_follow_source_and_replace_old_versions() {
         .unwrap();
     let updated = embedded_cover_file(&track).unwrap();
     assert_ne!(original, updated);
+    assert!(updated.exists());
+    assert_eq!(updated.parent(), Some(cache_dir().as_path()));
+    let stem = updated.file_stem().and_then(|s| s.to_str()).unwrap();
+    assert_eq!(stem.len(), 16);
+    assert!(stem.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(fs::read(&updated).unwrap(), bytes);
-    assert_eq!(fs::read_dir(updated.parent().unwrap()).unwrap().count(), 1);
     evict(&track);
     assert!(!updated.exists());
+    let _ = fs::remove_file(&original);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// Migration collapses nested `<id>/<stamp>.<ext>` dirs into single-layer `<hash>.<ext>`,
+/// drops legacy thumbnails and markers, and is idempotent.
+#[test]
+fn migrate_cache_flattens_subdirs_and_drops_legacy_thumbnails() {
+    let dir = std::env::temp_dir().join(format!("zeo-migrate-cache-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let id1 = 0x0123_4567_89ab_cdef_u64;
+    let stamp1 = 0xfedc_ba98_7654_3210_u64;
+
+    let sub = dir.join(format!("{id1:016x}"));
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(sub.join(format!("{stamp1:016x}.jpg")), b"cover-bytes").unwrap();
+    fs::write(sub.join(".writing"), b"partial").unwrap();
+
+    fs::write(dir.join("1111222233334444-96.jpg"), b"thumb").unwrap();
+    fs::write(dir.join("0027291ef4d8acec-224.jpg"), b"thumb-224").unwrap();
+    fs::write(dir.join("07c25b865260ca48-160.jpg"), b"thumb-160").unwrap();
+    fs::write(dir.join(".originals"), b"").unwrap();
+    let already_single = dir.join("9999888877776666.webp");
+    fs::write(&already_single, b"keep-me").unwrap();
+
+    migrate_cache_in(&dir);
+
+    let single1 = dir.join(format!("{:016x}.jpg", cover_hash(id1, stamp1)));
+    assert_eq!(fs::read(&single1).unwrap(), b"cover-bytes");
+    assert!(!sub.exists());
+    assert!(!dir.join("1111222233334444-96.jpg").exists());
+    assert!(!dir.join("0027291ef4d8acec-224.jpg").exists());
+    assert!(!dir.join("07c25b865260ca48-160.jpg").exists());
+    assert!(!dir.join(".originals").exists());
+    assert!(!dir.join(".flat").exists());
+    assert_eq!(fs::read(&already_single).unwrap(), b"keep-me");
+
+    // Idempotent rerun: does not fail or touch migrated single-layer files.
+    migrate_cache_in(&dir);
+    assert_eq!(fs::read(&single1).unwrap(), b"cover-bytes");
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -119,4 +164,62 @@ fn subscribe_done_broadcasts_to_all_subscribers() {
     };
     assert_eq!(wait(&rx1), (target.to_owned(), None));
     assert_eq!(wait(&rx2), (target.to_owned(), None));
+}
+
+#[test]
+fn prune_removes_orphans_and_stale_stamps() {
+    use std::collections::HashSet;
+
+    let dir = std::env::temp_dir().join(format!("zeo-prune-cache-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let keep_hash1 = 0x1111_2222_3333_4444_u64;
+    let keep_hash2 = 0x5555_6666_7777_8888_u64;
+    let orphan_hash = 0xffff_eeee_dddd_cccc_u64;
+
+    let keep_file = dir.join("keep.txt");
+    let keep_exact = dir.join(format!("{keep_hash1:016x}.jpg"));
+    let keep_cue = dir.join(format!("{keep_hash2:016x}.png"));
+    let orphan = dir.join(format!("{orphan_hash:016x}.webp"));
+    let fresh_tmp = dir.join(".writing-0123456789abcdef");
+
+    for p in [&keep_file, &keep_exact, &keep_cue, &orphan, &fresh_tmp] {
+        fs::write(p, b"x").unwrap();
+    }
+
+    let valid: HashSet<u64> = [keep_hash1, keep_hash2].into_iter().collect();
+    prune_in(&dir, &valid);
+
+    assert!(keep_file.exists());
+    assert!(keep_exact.exists());
+    assert!(keep_cue.exists());
+    assert!(!orphan.exists());
+    assert!(fresh_tmp.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn evict_with_stamp_removes_single_layer_cover() {
+    let corpus = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.nsh/tmp/zeo-player-test-music/sine.flac"
+    ));
+    if !corpus.is_file() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("zeo-evict-stamp-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let track = dir.join("track.flac");
+    fs::copy(corpus, &track).unwrap();
+    let (stamp, _) = crate::cue::stamp(&track).unwrap();
+    let extracted = embedded_cover_file(&track).unwrap();
+    assert!(extracted.exists());
+
+    // Even after the source file is gone, evict_with_stamp removes its single-layer cover.
+    fs::remove_file(&track).unwrap();
+    evict_with_stamp(&track, stamp);
+    assert!(!extracted.exists());
+    fs::remove_dir_all(dir).unwrap();
 }

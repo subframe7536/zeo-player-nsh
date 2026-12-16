@@ -615,15 +615,16 @@ impl Library {
     }
 
     /// Adds a root directory (returns the updated list); does not scan.
-    pub fn add_root(path: String) -> Result<Vec<String>, String> {
+    pub fn add_root(path: String, _cx: &mut ModuleCx) -> Result<Vec<String>, String> {
         let roots = library_store().add_root(&path)?;
         refresh_now();
         Ok(roots)
     }
 
-    /// Removes a root directory (returns the updated list).
-    pub fn remove_root(path: String) -> Vec<String> {
+    /// Removes a root directory (returns the updated list) and drops its indexed records and cached covers.
+    pub fn remove_root(path: String, _cx: &mut ModuleCx) -> Vec<String> {
         let roots = library_store().remove_root(&path);
+        library_store().remove_under(&path);
         refresh_now();
         roots
     }

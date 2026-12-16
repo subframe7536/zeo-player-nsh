@@ -97,14 +97,32 @@ impl MetaCache {
         let sep = std::path::MAIN_SEPARATOR;
         let trimmed = path.trim_end_matches(sep);
         let under = format!("{trimmed}{sep}");
-        self.entries
-            .lock()
-            .unwrap()
-            .retain(|p, _| p != trimmed && !p.starts_with(&under));
+        let (removed, removed_cue): (Vec<(String, u64)>, Vec<String>) = {
+            let mut entries = self.entries.lock().unwrap();
+            let mut removed = Vec::new();
+            let mut removed_cue = Vec::new();
+            for (p, e) in entries.iter() {
+                if (*p == trimmed || p.starts_with(&under)) && e.value.has_art {
+                    if crate::cue::split(Path::new(p)).is_some() {
+                        removed_cue.push(p.clone());
+                    } else {
+                        removed.push((p.clone(), e.stamp));
+                    }
+                }
+            }
+            entries.retain(|p, _| p != trimmed && !p.starts_with(&under));
+            (removed, removed_cue)
+        };
         self.pending
             .lock()
             .unwrap()
             .retain(|(p, _)| p != trimmed && !p.starts_with(&under));
+        for (p, stamp) in removed {
+            crate::covers::evict_with_stamp(Path::new(&p), stamp);
+        }
+        for p in removed_cue {
+            crate::covers::evict(Path::new(&p));
+        }
         zeo_db::remove_meta_under(trimmed);
     }
 
@@ -118,19 +136,23 @@ impl MetaCache {
         // Flush pending old keys first: DB will UPDATE to new keys afterwards; otherwise pending
         // old keys would be flushed later as dead rows.
         self.flush();
-        // A renamed file will be extracted lazily under its new path and stamp.
-        for (old, _, _, _) in rows {
-            crate::covers::evict(Path::new(old));
-        }
+        let mut evicted = Vec::new();
         {
             let mut entries = self.entries.lock().unwrap();
             for (old, new, stamp, modified) in rows {
                 if let Some(mut e) = entries.remove(old) {
+                    if e.value.has_art && crate::cue::split(Path::new(old)).is_none() {
+                        evicted.push((old.clone(), e.stamp));
+                    }
                     e.stamp = *stamp;
                     e.modified = *modified;
                     entries.insert(new.clone(), e);
                 }
             }
+        }
+        // A renamed file will be extracted lazily under its new path and stamp.
+        for (old, old_stamp) in evicted {
+            crate::covers::evict_with_stamp(Path::new(&old), old_stamp);
         }
         // Also update matching paths in pending so the next flush doesn't write dead rows at old paths.
         let mut pending = self.pending.lock().unwrap();
@@ -148,10 +170,34 @@ impl MetaCache {
     /// Keep only paths in `keep` (prune deleted files after scan).
     pub fn retain(&self, keep: &HashSet<String>) {
         self.flush();
-        self.entries
-            .lock()
-            .unwrap()
-            .retain(|path, _| keep.contains(path));
+        let valid: HashSet<u64> = {
+            let mut entries = self.entries.lock().unwrap();
+            entries.retain(|path, _| keep.contains(path));
+            let mut valid = HashSet::with_capacity(entries.len());
+            let mut cue_stamps: HashMap<std::path::PathBuf, Option<u64>> = HashMap::new();
+            for (path, entry) in entries.iter() {
+                if !entry.value.has_art {
+                    continue;
+                }
+                let p = Path::new(path);
+                if crate::cue::split(p).is_some() {
+                    if let Some(r) = crate::cue::resolve(p) {
+                        let stamp = *cue_stamps
+                            .entry(r.audio.clone())
+                            .or_insert_with(|| crate::cue::stamp(&r.audio).map(|(s, _)| s));
+                        if let Some(stamp) = stamp {
+                            let id = crate::covers::fnv(r.audio.to_string_lossy().as_bytes());
+                            valid.insert(crate::covers::cover_hash(id, stamp));
+                        }
+                    }
+                } else {
+                    let id = crate::covers::fnv(path.as_bytes());
+                    valid.insert(crate::covers::cover_hash(id, entry.stamp));
+                }
+            }
+            valid
+        };
+        crate::covers::prune(&valid);
         zeo_db::retain_meta(keep);
     }
 

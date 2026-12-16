@@ -58,6 +58,7 @@ impl Shell {
         zeo_engine::Meta::clear_lyrics();
         zeo_waveform::clear();
         zeo_metadata::MetaCache::global().drop_in_memory();
+        zeo_db::optimize_throttled();
         zeo_db::shrink_memory();
     }
 

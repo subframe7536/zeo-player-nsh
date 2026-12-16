@@ -72,29 +72,63 @@ pub(crate) fn cache_dir() -> PathBuf {
     zeo_types::config::data_dir().join("covers")
 }
 
-/// One-time migration: only remove legacy, flat `<hash>-<size>.jpg` files.
-pub fn remove_legacy_thumbnails() {
-    let dir = cache_dir();
-    let marker = dir.join(".originals");
-    if marker.exists() || fs::create_dir_all(&dir).is_err() {
+/// One-time migration: collapse legacy `<id>/<stamp>.<ext>` subdirectories into single-layer
+/// `<hash>.<ext>`, and drop all legacy thumbnails and marker files. Gated by DB schema migration (`user_version < 2`).
+pub fn migrate_cache() {
+    migrate_cache_in(&cache_dir());
+}
+
+fn parse_hex16(s: &str) -> Option<u64> {
+    if s.len() != 16 {
+        return None;
+    }
+    u64::from_str_radix(s, 16).ok()
+}
+
+pub(crate) fn migrate_cache_in(dir: &Path) {
+    if !dir.is_dir() {
         return;
     }
-    let Ok(entries) = fs::read_dir(&dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some((hash, suffix)) = name.to_str().and_then(|s| s.split_once('-')) else {
+        let Some(name_str) = name.to_str() else {
             continue;
         };
-        if hash.len() == 16
-            && hash.bytes().all(|b| b.is_ascii_hexdigit())
-            && matches!(suffix, "96.jpg" | "400.jpg" | "720.jpg" | "bg64.jpg")
-        {
-            let _ = fs::remove_file(entry.path());
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            if let Some(id) = parse_hex16(name_str)
+                && let Ok(sub_entries) = fs::read_dir(&path)
+            {
+                for sub in sub_entries.flatten() {
+                    let sub_name = sub.file_name();
+                    let Some(sub_str) = sub_name.to_str() else {
+                        continue;
+                    };
+                    if sub_str.starts_with('.') || !sub.file_type().is_ok_and(|t| t.is_file()) {
+                        continue;
+                    }
+                    if let Some((stamp_hex, ext)) = sub_str.split_once('.')
+                        && let Some(stamp) = parse_hex16(stamp_hex)
+                        && !ext.is_empty()
+                    {
+                        let dest = dir.join(format!("{:016x}.{ext}", cover_hash(id, stamp)));
+                        if !dest.exists() {
+                            let _ = fs::rename(sub.path(), dest);
+                        }
+                    }
+                }
+            }
+            let _ = fs::remove_dir_all(path);
+            continue;
         }
+        if name_str.starts_with(".writing-") || files::parse_flat_cover(name_str).is_some() {
+            continue;
+        }
+        let _ = fs::remove_file(path);
     }
-    let _ = fs::write(marker, []);
 }
 
 /// Delete all extracted images (library rebuild).
@@ -102,9 +136,19 @@ pub fn clear_cache() {
     let _ = std::fs::remove_dir_all(cache_dir());
 }
 
+/// Continue FNV-1a from an existing hash state.
+pub(crate) fn fnv_with(h: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(h, |acc, b| {
+        (acc ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
 /// FNV-1a (stable filenames across versions).
 pub(crate) fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3)
-    })
+    fnv_with(0xcbf2_9ce4_8422_2325, bytes)
+}
+
+/// Single-layer cache key combining path hash `id` and file fingerprint `stamp`.
+pub(crate) fn cover_hash(id: u64, stamp: u64) -> u64 {
+    fnv_with(id, &stamp.to_le_bytes())
 }
