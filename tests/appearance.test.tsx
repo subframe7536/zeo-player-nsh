@@ -42,7 +42,7 @@ test(
   () =>
     // Writes global theme color: hold lock for the whole test (welcome tests assert the default).
     withPlayLock(async () => {
-      const app = await start()
+      const app = await start({ platform: 'windows' })
       await app.press('设置')
       await app.press('id:settings-nav >> role:button[外观]')
       await app.waitFor('id:settings-content >> text:主题色')
@@ -75,6 +75,14 @@ test(
       // theme_color should be "cover".
       await saved('cover')
       expect(TestKit.themeColor()).toBe('cover')
+      // Tab back from the font input to the selected card, then move both ways.
+      await app.press('id:settings-content >> label:字体')
+      await app.keyboard.press('escape')
+      await app.keyboard.press('shift+tab')
+      await app.keyboard.press('left')
+      await app.waitUntil(() => selected(app, radio('黑白')), { timeout: 2000 })
+      await app.keyboard.press('right')
+      await app.waitUntil(() => selected(app, radio('封面')), { timeout: 2000 })
     }),
   60_000,
 )

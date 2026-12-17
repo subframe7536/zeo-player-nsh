@@ -154,7 +154,7 @@ export function BackdropSection() {
             paddingHorizontal: 12,
             paddingVertical: 8,
             borderRadius: 8,
-            backgroundColor: muted(),
+            backgroundColor: alpha(primary(), 0.08),
           }}
         >
           <Text style={{ flex: 1, fontSize: 12, lineHeight: 16, color: mutedFg() }}>

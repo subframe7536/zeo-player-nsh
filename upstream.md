@@ -9,6 +9,7 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## 引擎与控件（nsh-core / nsh-base）
 
+- **`RadioGroup` 挂载时在子组件内写入父级信号。** NSH 0.10.0 的 `Radio` 调用 `roving.rs::register_memos` 更新组内的 `changed`，调试版每组报一次 `a signal was written in a component body`。`src/components/ui/Radio.tsx` 保留原生 `Radio`，用普通数组记录固定顺序，在组获得焦点时绑定方向键。上游修复注册逻辑后可恢复原生 `RadioGroup`。
 - **`DataTable` 表头不响应横向滚轮。** `data_table/view.rs` 的 `on_wheel` 只绑定在表体上，`DataTableRef` 也没有按横向偏移量滚动的方法。`src/pages/metadata/Table.tsx` 在表头累积横向滚动量，经 `scrollToColumn` 按列平移，表体继续使用原生滚动。上游支持表头原生横滚后可移除此逻辑。
 - **自定义表头不随列集变化重渲染。** `data_table/view.rs` 的 `title_content` 在 `dynamic` 里经 `RefCell`（`st.borrow().defs.get(def)`、`title(def)`）取 key / 标题，只订阅渲染器、排序与选中——`columns` 换了一组（显示列增删）后，已有位置的表头格仍是旧 key / 标题，新列插在中间时标题错位、末列重复。应用侧（`src/pages/metadata/Table.tsx` 的 `HeadCell`）按 `cell.column` 从可见列响应式推出当前列、只重建该格。希望上游让 `defs` 变化通知该 `dynamic`。
 - **`DataTable` 列宽调整逐像素触发全局重排，且没有全高竖线导轨。** 上游 `data_table::controller.rs` 在 `resize_move` 时每一微小像素位移均直接 `set_width` 并 `bump_layout`，导致当前视口内全部行与列单元格在拖拽期间每帧重新计算 `left`/`w`/`app_class` 并重算文本（数万单元格密集计算导致拖拽卡顿）；此外 `classes.resize_handle` 仅作用于表头单元格内（36pt 高度），在表头溢出裁剪下无法穿透至表体呈现贯穿全表的全高竖线。ZeoPlayer 在应用侧通过 `resizableColumns={false}` 屏蔽上游实时拖拽，改由表头单元格（`src/pages/metadata/Table.tsx` 的 `HeadCellFor`）右缘挂载手势把手：拖拽期间仅响应式更新跨越全表的绝对定位竖向导轨位置（`guideX`，零表体重排重绘，120 FPS 顺滑无阻），鼠标松开时才统一计算最终列宽并一次性更新 `metaColWidths`（支持双击把手还原默认宽度，列宽下限 50pt）。导轨位置由把手右缘反推（`e.pageX + (14 - e.locationX)`——把手 14pt 宽贴表头单元格右缘即列线，落点在把手内的坐标随抓握点变，须用 location 校正而非直接取指针 x；把手内 2pt 指示条设 `pointerEvents: "none"` 保证落点 target 恒为把手）。
