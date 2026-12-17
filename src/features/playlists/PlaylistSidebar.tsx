@@ -1,21 +1,37 @@
-import { View, Scroll, untracked, Text } from 'nsh'
-import { Menu, ContextMenu } from 'nsh/base'
+import { View, Scroll, untracked, Text, signal, keymap, inputModality } from 'nsh'
+import type { ViewRef } from 'nsh'
+import { Popover, ContextMenu, MenuItem } from 'nsh/base'
 import { t } from 'nsh/i18n'
 
 import { Icon } from '../../components/icons/Icon'
 import { NavRow } from '../../components/layout/NavRow'
-import { popupStyle, Item, Separator } from '../../components/menu/MenuParts'
+import { popupStyle, Item, RowContent, Separator } from '../../components/menu/MenuParts'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import { alpha, primary, faint } from '../../styles/theme'
 
 import { usePlaylistEditor } from './editorState'
 
-/** "New Playlist" menu (popover for "+" in the sidebar playlists header). */
+/** Use a popover to avoid Menu's close-time signal write (see upstream.md). */
 export function AddPlaylistButton() {
   const { newPlaylist } = usePlaylistEditor()
+  const open = signal(false)
+  let first: ViewRef | undefined
+  const choose = (smart: boolean) => {
+    open.set(false)
+    newPlaylist(smart)
+  }
   return (
-    <Menu
+    <Popover
+      open={open()}
+      onOpenChange={(e) => open.set(e.open)}
+      onOpen={() => {
+        if (inputModality() === 'keyboard') {
+          first?.focus()
+        }
+      }}
+      placement="bottom"
+      align="start"
       offset={4}
       popupClass="shadow-lg"
       popupStyle={popupStyle(200)}
@@ -38,13 +54,49 @@ export function AddPlaylistButton() {
         </View>
       }
     >
-      <Item
-        label={t('playlistsView.newManual')}
-        glyph="playlist"
-        onSelect={() => newPlaylist(false)}
-      />
-      <Item label={t('playlistsView.newSmart')} glyph="smart" onSelect={() => newPlaylist(true)} />
-    </Menu>
+      <PlaylistChoices choose={choose} first={(ref) => (first = ref)} />
+    </Popover>
+  )
+}
+
+/** Arrow bindings live only as long as the popup. */
+function PlaylistChoices(props: {
+  choose: (smart: boolean) => void
+  first: (ref: ViewRef) => void
+}) {
+  const refs: Array<ViewRef> = []
+  let focused = -1
+  const move = (step: number) => refs[focused < 0 ? (step > 0 ? 0 : 1) : 1 - focused]?.focus()
+  keymap.bind(
+    {
+      up: () => move(-1),
+      down: () => move(1),
+      home: () => refs[0]?.focus(),
+      end: () => refs[1]?.focus(),
+    },
+    { forFocus: true, repeat: true },
+  )
+  const choice = (index: number, label: string) => (
+    <MenuItem
+      ref={(ref) => {
+        refs[index] = ref
+        if (index === 0) {
+          props.first(ref)
+        }
+      }}
+      accessibilityLabel={label}
+      class="focus-visible:bg-hover rounded-md"
+      onFocusIn={() => (focused = index)}
+      onSelect={() => props.choose(index === 1)}
+    >
+      <RowContent glyph={index === 1 ? 'smart' : 'playlist'} label={label} />
+    </MenuItem>
+  )
+  return (
+    <View role="menu">
+      {choice(0, t('playlistsView.newManual'))}
+      {choice(1, t('playlistsView.newSmart'))}
+    </View>
   )
 }
 

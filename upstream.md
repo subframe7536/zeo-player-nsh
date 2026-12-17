@@ -9,6 +9,7 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## 引擎与控件（nsh-core / nsh-base）
 
+- **新建智能歌单时的 `Menu` / `Tabs` 信号写入告警。** NSH 0.10.0 中，关闭侧栏新建菜单（仅按 Esc 也能复现）会触发一次 effect 写入告警；`Tabs` 为「全部 / 任一」注册选项时还会触发组件体写入告警。`src/features/playlists/PlaylistSidebar.tsx` 使用受控 `Popover` 和独立 `MenuItem`，`Editor.tsx` 用两个独立的 `TabTrigger` 保留原有双按钮布局。上游解决后可恢复原生菜单和标签组。
 - **`RadioGroup` 挂载时在子组件内写入父级信号。** NSH 0.10.0 的 `Radio` 调用 `roving.rs::register_memos` 更新组内的 `changed`，调试版每组报一次 `a signal was written in a component body`。`src/components/ui/Radio.tsx` 保留原生 `Radio`，用普通数组记录固定顺序，在组获得焦点时绑定方向键。上游修复注册逻辑后可恢复原生 `RadioGroup`。
 - **`DataTable` 表头不响应横向滚轮。** `data_table/view.rs` 的 `on_wheel` 只绑定在表体上，`DataTableRef` 也没有按横向偏移量滚动的方法。`src/pages/metadata/Table.tsx` 在表头累积横向滚动量，经 `scrollToColumn` 按列平移，表体继续使用原生滚动。上游支持表头原生横滚后可移除此逻辑。
 - **自定义表头不随列集变化重渲染。** `data_table/view.rs` 的 `title_content` 在 `dynamic` 里经 `RefCell`（`st.borrow().defs.get(def)`、`title(def)`）取 key / 标题，只订阅渲染器、排序与选中——`columns` 换了一组（显示列增删）后，已有位置的表头格仍是旧 key / 标题，新列插在中间时标题错位、末列重复。应用侧（`src/pages/metadata/Table.tsx` 的 `HeadCell`）按 `cell.column` 从可见列响应式推出当前列、只重建该格。希望上游让 `defs` 变化通知该 `dynamic`。
