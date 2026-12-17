@@ -155,20 +155,21 @@ for (const platform of ['macos', 'windows'] as const) {
               { timeout: 2000 },
             )
 
-          await app.press(radio('Acrylic'))
-          await app.waitUntil(() => selected(app, radio('Acrylic')), { timeout: 2000 })
+          const [sidebar, soft, frosted] =
+            platform === 'windows'
+              ? ['Mica', 'Mica Alt', 'Acrylic']
+              : ['原生边栏', '柔和通透', '磨砂玻璃']
+
+          await app.press(radio(frosted))
+          await app.waitUntil(() => selected(app, radio(frosted)), { timeout: 2000 })
           await saved('acrylic')
 
-          if (platform === 'windows') {
-            await app.press(radio('Mica Alt'))
-            await app.waitUntil(() => selected(app, radio('Mica Alt')), { timeout: 2000 })
-            await saved('mica_alt')
-          } else {
-            expect(app.layout(radio('Mica Alt'))).toBeNull()
-          }
-          const mica = platform === 'windows' ? 'Mica' : '毛玻璃'
-          await app.press(radio(mica))
-          await app.waitUntil(() => selected(app, radio(mica)), { timeout: 2000 })
+          await app.press(radio(soft))
+          await app.waitUntil(() => selected(app, radio(soft)), { timeout: 2000 })
+          await saved('mica_alt')
+
+          await app.press(radio(sidebar))
+          await app.waitUntil(() => selected(app, radio(sidebar)), { timeout: 2000 })
           await saved('mica')
 
           await app.press(radio('无'))

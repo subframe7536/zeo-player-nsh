@@ -41,7 +41,7 @@ export function MetadataPage() {
   }
 
   const app = useApp()
-  const { backdropActive } = app.appearance
+  const { contentTranslucent } = app.appearance
   const { libraryVersion, libraryEmpty } = app.library
   const { metaSort, metaFilter, metaSelected, metaTool, metaAnchor, clearMetaSelection } =
     useMetadataWorkspace()
@@ -224,7 +224,7 @@ export function MetadataPage() {
                 borderRadius: 12,
                 borderWidth: 1,
                 borderColor: border(),
-                backgroundColor: backdropActive() ? alpha(card(), 0.72) : card(),
+                backgroundColor: contentTranslucent() ? alpha(card(), 0.82) : card(),
                 overflow: 'hidden',
               }}
             >
@@ -270,7 +270,7 @@ export function MetadataPage() {
  * batch editor, keyed by "single path / batch set" so drafts survive when the selection
  * set hasn't changed. */
 function Panel(props: { paths: () => Array<string> }) {
-  const { backdropActive } = useApp().appearance
+  const { contentTranslucent } = useApp().appearance
   const { metaSelected, metaReload, clearMetaSelection } = useMetadataWorkspace()
   const single = computed(() => {
     const set = metaSelected()
@@ -290,7 +290,7 @@ function Panel(props: { paths: () => Array<string> }) {
         borderRadius: 12,
         borderWidth: 1,
         borderColor: border(),
-        backgroundColor: backdropActive() ? alpha(card(), 0.72) : card(),
+        backgroundColor: contentTranslucent() ? alpha(card(), 0.82) : card(),
         overflow: 'hidden',
       }}
     >

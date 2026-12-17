@@ -110,12 +110,12 @@ pub enum WindowBackdrop {
     /// Solid opaque window background.
     #[default]
     None,
-    /// Mica on Windows 11 (`Backdrop::Window`); sidebar vibrancy on macOS (`Backdrop::Sidebar`).
+    /// Mica on Windows 11 (`Backdrop::Window`); Native Sidebar on macOS (per-view `NSVisualEffectMaterial::Sidebar` on sidebar only, opaque content).
     Mica,
-    /// Mica Alt on Windows 11 (`Backdrop::Sidebar`).
+    /// Mica Alt on Windows 11 (`Backdrop::Sidebar`); Soft Translucent on macOS (per-view `Sidebar` + `UnderWindowBackground`).
     #[serde(rename = "mica_alt")]
     MicaAlt,
-    /// Acrylic on Windows 11 (`Backdrop::Popover`); popover vibrancy on macOS (`Backdrop::Popover`).
+    /// Acrylic on Windows 11 (`Backdrop::Popover`); Frosted on macOS (per-view `NSVisualEffectMaterial::HudWindow`, active when unfocused).
     Acrylic,
 }
 

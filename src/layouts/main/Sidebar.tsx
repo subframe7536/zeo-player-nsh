@@ -52,11 +52,12 @@ function useSidebarHint() {
 }
 
 export function Sidebar() {
-  const { backdropActive, backdropTint, effectiveBackdrop } = useApp().appearance
+  const { backdropActive, backdropTint, effectiveBackdrop, macBackdrop } = useApp().appearance
   const windows = platform.os === 'windows'
   return (
     <View
       class="transition-colors duration-300"
+      macos={macBackdrop().sidebar ? { backdrop: macBackdrop().sidebar } : undefined}
       style={{
         width: SIDEBAR,
         flexShrink: 0,
