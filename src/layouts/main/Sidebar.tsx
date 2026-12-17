@@ -213,7 +213,8 @@ function RescanButton() {
   return (
     <View
       role="button"
-      accessibilityLabel={t('nav.rescan')}
+      accessibilityLabel={t('settings.library.scanUpdate')}
+      tooltip={t('settings.library.scanUpdate')}
       desktop={{ windowDrag: false }}
       onPress={() => {
         if (!scanning()) {

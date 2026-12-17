@@ -177,7 +177,7 @@ export function FoldersPage() {
                 <IconButton
                   name="refresh"
                   size={16}
-                  label={t('nav.rescan')}
+                  label={t('settings.library.scanUpdate')}
                   tint={mutedFg()}
                   disabled={progress().scanning}
                   onPress={scan}
