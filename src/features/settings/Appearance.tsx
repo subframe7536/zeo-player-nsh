@@ -109,12 +109,14 @@ export function AppearanceSection() {
   )
 }
 
-/** Window Material: None / Mica (Vibrancy on macOS) / Acrylic. */
+/** Window Material: None / Mica (Vibrancy on macOS) / Mica Alt (Windows) / Acrylic. */
 export function BackdropSection() {
   const app = useApp()
   const { windowBackdrop } = app.settings
   const { backdropSupported, needsBackdropRestart } = app.appearance
-  const cur = () => windowBackdrop()
+  const windows = platform.os === 'windows'
+  const cardStyle = windows ? { minWidth: '46%' as const } : undefined
+  const cur = () => (!windows && windowBackdrop() === 'mica_alt' ? 'mica' : windowBackdrop())
   const pick = (mode: WindowBackdrop) => setConfig('window_backdrop', mode)
   return (
     <SettingSection
@@ -123,12 +125,14 @@ export function BackdropSection() {
     >
       <RadioGroupCards>
         <RadioCard
+          style={cardStyle}
           on={cur() === 'none'}
           label={t('settings.appearance.backdropNone')}
           hint={t('settings.appearance.backdropNoneHint')}
           pick={() => pick('none')}
         />
         <RadioCard
+          style={cardStyle}
           on={cur() === 'mica'}
           label={
             platform.os === 'macos'
@@ -138,7 +142,17 @@ export function BackdropSection() {
           hint={t('settings.appearance.backdropMicaHint')}
           pick={() => pick('mica')}
         />
+        <If when={windows}>
+          <RadioCard
+            style={cardStyle}
+            on={cur() === 'mica_alt'}
+            label={t('settings.appearance.backdropMicaAlt')}
+            hint={t('settings.appearance.backdropMicaAltHint')}
+            pick={() => pick('mica_alt')}
+          />
+        </If>
         <RadioCard
+          style={cardStyle}
           on={cur() === 'acrylic'}
           label={t('settings.appearance.backdropAcrylic')}
           hint={t('settings.appearance.backdropAcrylicHint')}

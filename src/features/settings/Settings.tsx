@@ -236,7 +236,7 @@ const SECTIONS: Array<Section> = [
   {
     pane: 'appearance',
     title: () => t('settings.appearance.backdropTitle'),
-    keys: 'window material backdrop mica acrylic vibrancy translucent blur 窗口 材质 毛玻璃 亚克力 半透明 背景 主题',
+    keys: 'window material backdrop mica alt acrylic vibrancy translucent blur 窗口 材质 毛玻璃 亚克力 半透明 背景 主题',
     build: BackdropSection,
   },
   {

@@ -21,6 +21,7 @@ import {
   sidebar,
   sidebarBorder,
   sidebarFg,
+  blackA,
   topInset,
   border,
   bg,
@@ -77,6 +78,10 @@ function Body() {
   const { backdropActive, effectiveBackdrop } = useApp().appearance
   const acrylic = () => platform.os === 'windows' && effectiveBackdrop() === 'acrylic'
   const hint = useSidebarHint()
+  const mica = () =>
+    platform.os === 'windows' &&
+    (effectiveBackdrop() === 'mica' || effectiveBackdrop() === 'mica_alt')
+  const searchHint = () => (mica() ? blackA(0.62) : hint())
   const { setSearchOpen, nav, navigate, settingsOpen, setSettingsOpen } = useWindowUi()
   const shortcutHint = platform.os === 'macos' ? '⌘K' : 'Ctrl K'
   return (
@@ -96,10 +101,10 @@ function Body() {
             cursor: 'pointer',
             borderWidth: 1,
             borderColor: acrylic() ? 'transparent' : border(),
-            backgroundColor: backdropActive() ? alpha(bg(), 0.6) : bg(),
+            backgroundColor: mica() ? '#ffffff' : backdropActive() ? alpha(bg(), 0.6) : bg(),
           }}
           hoverStyle={{
-            backgroundColor: alpha(primary(), 0.06),
+            backgroundColor: mica() ? '#ffffff' : alpha(primary(), 0.06),
             borderColor: alpha(primary(), 0.3),
           }}
           activeStyle={{ opacity: 0.7 }}
@@ -107,7 +112,7 @@ function Body() {
           <View
             style={{ width: 28, height: '100%', alignItems: 'center', justifyContent: 'center' }}
           >
-            <Icon name="search" size={14} color={hint()} />
+            <Icon name="search" size={14} color={searchHint()} />
           </View>
           <View
             style={{
@@ -128,7 +133,7 @@ function Body() {
                 numberOfLines: 1,
                 fontSize: 13,
                 lineHeight: 13,
-                color: hint(),
+                color: searchHint(),
               }}
             >
               {t('nav.searchPlaceholder')}
@@ -139,12 +144,16 @@ function Body() {
                 fontSize: 10,
                 lineHeight: 10,
                 fontWeight: '500',
-                color: hint(),
+                color: searchHint(),
                 paddingHorizontal: 5,
                 paddingVertical: 2,
                 borderRadius: 4,
                 borderWidth: 1,
-                borderColor: acrylic() ? 'transparent' : alpha(border(), 0.5),
+                borderColor: mica()
+                  ? blackA(0.12)
+                  : acrylic()
+                    ? 'transparent'
+                    : alpha(border(), 0.5),
               }}
             >
               {shortcutHint}

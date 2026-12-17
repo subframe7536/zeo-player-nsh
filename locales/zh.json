@@ -725,6 +725,8 @@
       "backdropMica": "Mica",
       "backdropVibrancy": "毛玻璃",
       "backdropMicaHint": "透出桌面壁纸色调",
+      "backdropMicaAlt": "Mica Alt",
+      "backdropMicaAltHint": "更明显地呈现壁纸色调",
       "backdropAcrylic": "Acrylic",
       "backdropAcrylicHint": "模糊窗口背后的内容",
       "backdropRestartHint": "窗口材质已更改，重启应用后生效。",

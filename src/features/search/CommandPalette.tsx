@@ -20,8 +20,9 @@ import {
   fg,
   mutedFg,
   blackA,
-  card,
-  muted,
+  bg,
+  sidebar,
+  sidebarFg,
 } from '../../styles/theme'
 import { useShortcuts } from '../shortcuts/bindings'
 
@@ -172,7 +173,7 @@ function ShortcutPill(props: { k: string; label: string }) {
           paddingVertical: 2,
           borderRadius: 3,
           borderWidth: 1,
-          borderColor: alpha(border(), 0.5),
+          borderColor: border(),
         }}
       >
         {props.k}
@@ -195,7 +196,7 @@ function IconTile(props: { glyph: IconName }) {
         flexShrink: 0,
       }}
     >
-      <Icon name={props.glyph} size={14} color={faint()} />
+      <Icon name={props.glyph} size={14} color={primary()} />
     </View>
   )
 }
@@ -259,7 +260,7 @@ function ItemView(props: { entry: CommandEntry }) {
           fontSize: 13,
           lineHeight: 13,
           fontWeight: '500',
-          color: fg(),
+          color: sidebarFg(),
         }}
       >
         {e.label}
@@ -272,11 +273,11 @@ function ItemView(props: { entry: CommandEntry }) {
               style={{
                 fontSize: 10,
                 lineHeight: 10,
-                color: faint(),
+                color: mutedFg(),
                 paddingHorizontal: 5,
                 paddingVertical: 2,
                 borderRadius: 4,
-                backgroundColor: alpha(primary(), 0.06),
+                backgroundColor: alpha(primary(), 0.08),
               }}
             >
               {badge}
@@ -293,7 +294,7 @@ function ItemView(props: { entry: CommandEntry }) {
               paddingVertical: 2,
               borderRadius: 4,
               borderWidth: 1,
-              borderColor: alpha(border(), 0.5),
+              borderColor: border(),
             }}
           >
             {e.shortcutLabel}
@@ -404,7 +405,7 @@ export function CommandPalette() {
         }}
       >
         <View
-          class="shadow-xl"
+          class="shadow-lg transition-colors duration-300"
           onPress={() => {}}
           style={{
             width: 580,
@@ -413,7 +414,7 @@ export function CommandPalette() {
             borderRadius: 12,
             borderWidth: 1,
             borderColor: border(),
-            backgroundColor: card(),
+            backgroundColor: bg(),
             overflow: 'hidden',
           }}
         >
@@ -432,7 +433,6 @@ export function CommandPalette() {
               alignItems: 'center',
               borderBottomWidth: 1,
               borderBottomColor: border(),
-              backgroundColor: card(),
             }}
             searchStyle={{
               flex: 1,
@@ -443,7 +443,7 @@ export function CommandPalette() {
               color: fg(),
             }}
             listStyle={{ maxHeight: 360, padding: 6 }}
-            itemClass="focus:bg-primary/10 rounded-lg"
+            itemClass="hover:bg-app-primary/8 focus:bg-app-primary/12 rounded-lg"
             itemStyle={{
               paddingHorizontal: 8,
               paddingVertical: 6,
@@ -459,7 +459,7 @@ export function CommandPalette() {
               color: faint(),
               fontWeight: '600',
             }}
-            separatorStyle={{ height: 1, marginVertical: 4, backgroundColor: alpha(border(), 0.5) }}
+            separatorStyle={{ height: 1, marginVertical: 4, backgroundColor: border() }}
             filterable={false}
             items={items()}
             onQueryChange={(e) => query.set(e.query)}
@@ -491,7 +491,7 @@ export function CommandPalette() {
                   paddingHorizontal: 14,
                   borderTopWidth: 1,
                   borderTopColor: border(),
-                  backgroundColor: alpha(muted(), 0.2),
+                  backgroundColor: sidebar(),
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',

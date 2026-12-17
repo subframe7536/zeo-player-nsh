@@ -112,6 +112,9 @@ pub enum WindowBackdrop {
     None,
     /// Mica on Windows 11 (`Backdrop::Window`); sidebar vibrancy on macOS (`Backdrop::Sidebar`).
     Mica,
+    /// Mica Alt on Windows 11 (`Backdrop::Sidebar`).
+    #[serde(rename = "mica_alt")]
+    MicaAlt,
     /// Acrylic on Windows 11 (`Backdrop::Popover`); popover vibrancy on macOS (`Backdrop::Popover`).
     Acrylic,
 }

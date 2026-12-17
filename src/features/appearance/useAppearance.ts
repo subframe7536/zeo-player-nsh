@@ -36,6 +36,8 @@ export function nshBackdrop(mode: WindowBackdrop): Backdrop {
   switch (mode) {
     case 'mica':
       return platform.os === 'macos' ? 'sidebar' : 'window'
+    case 'mica_alt':
+      return 'sidebar'
     case 'acrylic':
       return 'popover'
     default:
@@ -67,7 +69,9 @@ export function createAppearanceStore(
         case 'none':
           return { sidebar: 1, content: 1 }
         case 'mica':
-          return { sidebar: 0, content: 1 }
+          return { sidebar: 0.2, content: 0.9 }
+        case 'mica_alt':
+          return { sidebar: 0.4, content: 0.8 }
         case 'acrylic':
           return { sidebar: 0.62, content: 0.75 }
       }

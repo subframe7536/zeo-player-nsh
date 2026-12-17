@@ -15,7 +15,7 @@ export type LyricsAlign = 'left' | 'center' | 'right'
 
 export type SidebarSection = 'playlists' | 'tags' | 'folders'
 
-export type WindowBackdrop = 'none' | 'mica' | 'acrylic'
+export type WindowBackdrop = 'none' | 'mica' | 'mica_alt' | 'acrylic'
 
 /** `"neutral"` / `"cover"` / preset name (`"red"`, ...) / `"#rrggbb"`. */
 export type ThemeColorValue = string
@@ -153,7 +153,7 @@ export function createSettingsStore() {
   const waveformProgress = computed(() => config().waveform_progress)
   /** UI font (`"system-ui"` = system font). */
   const fontFamily = computed(() => config().font ?? 'system-ui')
-  /** Configured window backdrop material (`"none"` / `"mica"` / `"acrylic"`). */
+  /** Configured window backdrop material. */
   const windowBackdrop = computed(() => config().window_backdrop ?? 'none')
 
   /** Currently persisted match preferences. */

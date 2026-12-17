@@ -725,6 +725,8 @@
       "backdropMica": "Mica",
       "backdropVibrancy": "Vibrancy",
       "backdropMicaHint": "Tinted by desktop wallpaper",
+      "backdropMicaAlt": "Mica Alt",
+      "backdropMicaAltHint": "Stronger wallpaper tint",
       "backdropAcrylic": "Acrylic",
       "backdropAcrylicHint": "Blurs content behind window",
       "backdropRestartHint": "Window material changed; restart to take effect.",
