@@ -19,7 +19,7 @@ import { TitleBar } from './TitleBar'
 /** Main chrome and resources released together when the window is hidden. */
 export function MainLayout(props: { queueOpen: Signal<boolean> }) {
   const app = useApp()
-  const { backdropActive } = app.appearance
+  const { backdropActive, backdropTint } = app.appearance
   const { setFullScreen } = useWindowUi()
   const nowPlaying = createNowPlaying(app.player, app.settings)
   const { fullCovered } = nowPlaying
@@ -44,7 +44,7 @@ export function MainLayout(props: { queueOpen: Signal<boolean> }) {
             style={{
               flex: 1,
               minWidth: 0,
-              backgroundColor: backdropActive() ? alpha(bg(), 0.62) : undefined,
+              backgroundColor: backdropActive() ? alpha(bg(), backdropTint().content) : undefined,
             }}
           >
             <View style={{ height: topInset(), flexShrink: 0 }} />

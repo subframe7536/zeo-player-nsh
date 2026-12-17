@@ -20,6 +20,7 @@ import {
   SIDEBAR,
   sidebar,
   sidebarBorder,
+  sidebarFg,
   topInset,
   border,
   bg,
@@ -44,8 +45,14 @@ const SEARCH_H = 28
 const sectionLabel = (s: SidebarSection) =>
   s === 'playlists' ? t('nav.playlists') : s === 'tags' ? t('nav.tags') : t('nav.folders')
 
-export function Sidebar() {
+function useSidebarHint() {
   const { backdropActive } = useApp().appearance
+  return () => (platform.os === 'windows' && backdropActive() ? alpha(sidebarFg(), 0.68) : faint())
+}
+
+export function Sidebar() {
+  const { backdropActive, backdropTint, effectiveBackdrop } = useApp().appearance
+  const windows = platform.os === 'windows'
   return (
     <View
       class="transition-colors duration-300"
@@ -53,9 +60,10 @@ export function Sidebar() {
         width: SIDEBAR,
         flexShrink: 0,
         overflow: 'hidden',
-        backgroundColor: backdropActive() ? alpha(sidebar(), 0.36) : sidebar(),
+        backgroundColor: backdropActive() ? alpha(sidebar(), backdropTint().sidebar) : sidebar(),
         borderRightWidth: 1,
-        borderRightColor: sidebarBorder(),
+        borderRightColor:
+          windows && effectiveBackdrop() === 'acrylic' ? 'transparent' : sidebarBorder(),
       }}
     >
       {/* Reserve space for title bar (sidebar background extends to top edge behind traffic lights). */}
@@ -66,7 +74,9 @@ export function Sidebar() {
 }
 
 function Body() {
-  const { backdropActive } = useApp().appearance
+  const { backdropActive, effectiveBackdrop } = useApp().appearance
+  const acrylic = () => platform.os === 'windows' && effectiveBackdrop() === 'acrylic'
+  const hint = useSidebarHint()
   const { setSearchOpen, nav, navigate, settingsOpen, setSettingsOpen } = useWindowUi()
   const shortcutHint = platform.os === 'macos' ? '⌘K' : 'Ctrl K'
   return (
@@ -85,7 +95,7 @@ function Body() {
             borderRadius: SEARCH_H / 2,
             cursor: 'pointer',
             borderWidth: 1,
-            borderColor: border(),
+            borderColor: acrylic() ? 'transparent' : border(),
             backgroundColor: backdropActive() ? alpha(bg(), 0.6) : bg(),
           }}
           hoverStyle={{
@@ -97,7 +107,7 @@ function Body() {
           <View
             style={{ width: 28, height: '100%', alignItems: 'center', justifyContent: 'center' }}
           >
-            <Icon name="search" size={14} color={faint()} />
+            <Icon name="search" size={14} color={hint()} />
           </View>
           <View
             style={{
@@ -118,7 +128,7 @@ function Body() {
                 numberOfLines: 1,
                 fontSize: 13,
                 lineHeight: 13,
-                color: faint(),
+                color: hint(),
               }}
             >
               {t('nav.searchPlaceholder')}
@@ -129,12 +139,12 @@ function Body() {
                 fontSize: 10,
                 lineHeight: 10,
                 fontWeight: '500',
-                color: faint(),
+                color: hint(),
                 paddingHorizontal: 5,
                 paddingVertical: 2,
                 borderRadius: 4,
                 borderWidth: 1,
-                borderColor: alpha(border(), 0.5),
+                borderColor: acrylic() ? 'transparent' : alpha(border(), 0.5),
               }}
             >
               {shortcutHint}
@@ -150,7 +160,7 @@ function Body() {
               lineHeight: 11,
               fontWeight: '600',
               letterSpacing: 0.6,
-              color: faint(),
+              color: hint(),
               paddingHorizontal: 10,
               paddingTop: 16,
               paddingBottom: 6,
@@ -181,7 +191,7 @@ function Body() {
           paddingTop: 12,
           paddingBottom: 12,
           borderTopWidth: 1,
-          borderTopColor: sidebarBorder(),
+          borderTopColor: acrylic() ? 'transparent' : sidebarBorder(),
         }}
       >
         <NavRow
@@ -197,6 +207,7 @@ function Body() {
 }
 
 function RescanButton() {
+  const hint = useSidebarHint()
   const { progress } = useApp().library
   const scanning = () => progress().scanning
   return (
@@ -220,12 +231,13 @@ function RescanButton() {
       hoverStyle={scanning() ? undefined : { backgroundColor: alpha(primary(), 0.08) }}
       activeStyle={scanning() ? undefined : { opacity: 0.6 }}
     >
-      <Icon name="refresh" size={14} color={faint()} />
+      <Icon name="refresh" size={14} color={hint()} />
     </View>
   )
 }
 
 function LowerSection() {
+  const hint = useSidebarHint()
   const app = useApp()
   const { nav, setSidebarSection, navigate, sidebarSection } = useWindowUi()
   const { playlists } = app.playlists
@@ -281,12 +293,12 @@ function LowerSection() {
           lineHeight: 11,
           fontWeight: '600',
           letterSpacing: 0.6,
-          color: faint(),
+          color: hint(),
         }}
       >
         {sectionLabel(sidebarSection())}
       </Text>
-      <Icon name="chevronDown" size={10} color={faint()} />
+      <Icon name="chevronDown" size={10} color={hint()} />
     </View>
   )
 

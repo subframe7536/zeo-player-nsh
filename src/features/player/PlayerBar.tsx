@@ -1,4 +1,4 @@
-import { computed, View, Text, untracked } from 'nsh'
+import { computed, platform, View, Text, untracked } from 'nsh'
 // Bottom floating player bar: cover & title, playback controls & progress, volume & expand (formerly ui-frame's bar.rs).
 import type { Signal } from 'nsh'
 import { Button } from 'nsh/base'
@@ -102,6 +102,23 @@ export function PlayerBar(props: PlayerBarProps) {
           borderColor: border(),
         }}
       >
+        {/* A second pass after the tint softens residual text on transparent Windows
+            surfaces (see upstream.md). Paint it before any player controls. */}
+        <If when={platform.os === 'windows' && app.appearance.backdropActive()}>
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              backgroundColor: bar(),
+              right: 0,
+              bottom: 0,
+              left: 0,
+              borderRadius: 16,
+              backdropFilter: 'blur(8px)',
+              pointerEvents: 'none',
+            }}
+          />
+        </If>
         {/* Current track */}
         <View
           style={{

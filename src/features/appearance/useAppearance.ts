@@ -60,6 +60,20 @@ export function createAppearanceStore(
     return windowBackdrop()
   })
   const backdropActive = computed(() => effectiveBackdrop() !== 'none')
+  // Mica already has a subtle wallpaper tint; acrylic needs more contrast over other windows.
+  const backdropTint = computed(() => {
+    if (platform.os === 'windows') {
+      switch (effectiveBackdrop()) {
+        case 'none':
+          return { sidebar: 1, content: 1 }
+        case 'mica':
+          return { sidebar: 0, content: 1 }
+        case 'acrylic':
+          return { sidebar: 0.62, content: 0.75 }
+      }
+    }
+    return { sidebar: 0.36, content: 0.62 }
+  })
   const needsBackdropRestart = computed(
     () =>
       platform.os === 'windows' &&
@@ -144,6 +158,7 @@ export function createAppearanceStore(
     backdropSupported,
     effectiveBackdrop,
     backdropActive,
+    backdropTint,
     needsBackdropRestart,
   }
 }
