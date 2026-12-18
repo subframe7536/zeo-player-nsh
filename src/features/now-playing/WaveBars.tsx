@@ -1,5 +1,5 @@
 import {
-  linkedSignal,
+  signal,
   createAnimatedValue,
   effect,
   untracked,
@@ -19,29 +19,32 @@ export function WaveBars(props: { fraction: number }) {
   const { currentPath } = useApp().player
   const floor = waveformFloor()
   const fallback = new Array<number>(waveformBarCount()).fill(floor)
-  const samples = linkedSignal(() => {
-    currentPath()
-    return fallback
-  })
-  const grow = createAnimatedValue(1)
+  const samples = signal(fallback)
+  const grow = createAnimatedValue(0)
   const head = createAnimatedValue(0)
 
   effect(() => {
     const path = currentPath()
-    grow.set(1)
-    if (!path) {
-      return
-    }
+    const animate = !untracked(reduceMotion)
+    const shrink = animate && untracked(samples) !== fallback
+      ? grow.timing(0, { duration: 180, easing: 'easeOut' })
+      : grow.set(0)
     let active = true
-    void loadWaveform(path).then((bars) => {
-      if (!active || !bars?.length) {
+    // Load in parallel, but keep the previous samples until the bars reach the floor.
+    const next = path ? loadWaveform(path).catch(() => null) : null
+    void Promise.all([next, shrink]).then(([bars]) => {
+      if (!active) {
         return
       }
-      const animate = !untracked(reduceMotion)
-      grow.set(animate ? 0 : 1)
+      if (!bars?.length) {
+        samples.set(fallback)
+        return
+      }
       samples.set(bars)
       if (animate) {
         void grow.timing(1, { duration: 450, easing: Easing.bezier(0.33, 1, 0.68, 1) })
+      } else {
+        grow.set(1)
       }
     })
     return () => {

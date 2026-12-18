@@ -1,5 +1,6 @@
 import {
   Easing,
+  LayoutAnimation,
   computed,
   linkedSignal,
   untracked,
@@ -49,7 +50,7 @@ function useLyricsShown() {
   const { currentPath } = app.player
   const { currentLyrics } = useNowPlaying()
   let last = true
-  return computed(() => {
+  const shown = computed(() => {
     if (currentPath() === null || currentPath() === undefined) {
       last = false
       return false
@@ -60,6 +61,27 @@ function useLyricsShown() {
     }
     return last
   })
+  let previousPath = untracked(currentPath)
+  let previousShown = untracked(shown)
+  effect(() => {
+    const path = currentPath()
+    const visible = shown()
+    if (path && !currentLyrics()) {
+      return
+    }
+    const switched = path && previousPath && path !== previousPath
+    if (switched && visible !== previousShown && !untracked(reduceMotion)) {
+      LayoutAnimation.configureNext({
+        duration: 420,
+        update: { type: 'bezier', bezier: [0.22, 1, 0.36, 1] },
+        create: { type: 'easeOut', property: 'opacity', duration: 260 },
+        delete: { type: 'easeOut', property: 'opacity', duration: 160 },
+      })
+    }
+    previousPath = path
+    previousShown = visible
+  })
+  return shown
 }
 
 /** Full-screen player host: fades in/out with `fullScreen`; marks window covered once fade-in completes. */

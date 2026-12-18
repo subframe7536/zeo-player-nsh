@@ -20,7 +20,7 @@ import { TitleBar } from './TitleBar'
 export function MainLayout(props: { queueOpen: Signal<boolean> }) {
   const app = useApp()
   const { backdropActive, backdropTint, macBackdrop } = app.appearance
-  const { setFullScreen } = useWindowUi()
+  const { fullScreen, setFullScreen } = useWindowUi()
   const nowPlaying = createNowPlaying(app.player, app.settings)
   const { fullCovered } = nowPlaying
   const folderDrag = createFolderDrag(useFolders())
@@ -36,7 +36,7 @@ export function MainLayout(props: { queueOpen: Signal<boolean> }) {
           style={{
             flex: 1,
             flexDirection: 'row',
-            visibility: fullCovered() ? 'hidden' : 'visible',
+            visibility: fullScreen() && fullCovered() ? 'hidden' : 'visible',
           }}
         >
           <Sidebar />

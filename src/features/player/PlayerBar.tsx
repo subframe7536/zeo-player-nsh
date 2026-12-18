@@ -12,6 +12,7 @@ import { Cover } from '../../components/media/Cover'
 import { RADIUS_MD, IconButton, ButtonShell } from '../../components/ui/Button'
 import { Slider, SliderStyle } from '../../components/ui/Slider'
 import { useApp } from '../../hooks/useApp'
+import { useWindowUi } from '../../hooks/useWindowUi'
 import { formatTime } from '../../lib/format'
 import {
   layoutWidth,
@@ -51,6 +52,7 @@ export interface PlayerBarProps {
 
 export function PlayerBar(props: PlayerBarProps) {
   const app = useApp()
+  const { fullScreen } = useWindowUi()
   const {
     currentPath,
     playback,
@@ -136,17 +138,21 @@ export function PlayerBar(props: PlayerBarProps) {
             onPress={() => props.onExpand()}
           >
             {/* Cover hover: dark translucent overlay with centered expand icon (overlay ignores pointer events). */}
-            <View class="group">
-              <Cover
-                class="shadow-sm"
-                src={
-                  currentPath() !== null && currentPath() !== undefined
-                    ? coverForAlways(currentPath()!)
-                    : null
-                }
-                size={48}
-                radius={RADIUS_MD}
-              />
+            <View class="group" style={{ width: 48, height: 48 }}>
+              <If when={!fullScreen()}>
+                <Cover
+                  sharedBounds="now-playing-cover"
+                  sharedTransition={{ type: 'easeInEaseOut', duration: 240 }}
+                  class="shadow-sm"
+                  src={
+                    currentPath() !== null && currentPath() !== undefined
+                      ? coverForAlways(currentPath()!)
+                      : null
+                  }
+                  size={48}
+                  radius={RADIUS_MD}
+                />
+              </If>
               <View
                 class="opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                 style={{
