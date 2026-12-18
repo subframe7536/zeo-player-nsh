@@ -1,8 +1,8 @@
 {
   "name": "ZeoPlayer",
   "id": "dev.subf.zeo-player",
-  "version": "0.2.2",
-  "build": 20,
+  "version": "0.2.3",
+  "build": 21,
   "entry": "index.tsx",
   "theme": {
     "cssVars": {
