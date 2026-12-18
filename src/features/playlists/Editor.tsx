@@ -1,17 +1,6 @@
-import {
-  signal,
-  untracked,
-  computed,
-  View,
-  Text,
-  Scroll,
-  cleanup,
-  keymap,
-  colorScheme,
-  token,
-} from 'nsh'
+import { signal, untracked, computed, View, Text, Scroll } from 'nsh'
 // New/Edit Playlist dialog and smart playlist condition editor (formerly ui-view-playlists's editor.rs).
-import type { Signal, ViewRef } from 'nsh'
+import type { Signal } from 'nsh'
 import { Select as BaseSelect } from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { Browse, Library } from 'zeo-core'
@@ -20,7 +9,7 @@ import { Select, SelectTrigger } from '../../components/forms/Select'
 import type { SelectOption } from '../../components/forms/Select'
 import { TextButton, IconButton } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
-import { TabTrigger } from '../../components/ui/Tabs'
+import { TabList, TabTrigger } from '../../components/ui/Tabs'
 import { TextInput } from '../../components/ui/TextInput'
 import { useApp } from '../../hooks/useApp'
 import {
@@ -38,9 +27,7 @@ import {
   opLabel,
 } from '../../lib/playlists'
 import type { Rule, Condition } from '../../lib/playlists'
-import { RADIUS_LG } from '../../styles/control'
 import {
-  muted,
   mutedFg,
   primary,
   border,
@@ -117,66 +104,18 @@ function RuleEditor(props: { draft: Signal<Draft> }) {
     libraryVersion()
     return Browse.ruleCount(JSON.stringify(ruleToJson(rule())))
   })
-  // Keep the two tabs independent: native Tabs writes group signals on mount (see upstream.md).
-  const tabs: Array<ViewRef> = []
   const select = (all: boolean) => change((r) => ({ ...r, match_all: all }))
-  const focus = (all: boolean) => {
-    select(all)
-    tabs[all ? 0 : 1]?.focus()
-  }
-  const toggle = () => focus(!rule().match_all)
-  let unbind: (() => void) | undefined
-  const blur = () => {
-    unbind?.()
-    unbind = undefined
-  }
-  cleanup(blur)
   const chip = (label: string, all: boolean) => (
-    <TabTrigger
-      ref={(ref) => (tabs[all ? 0 : 1] = ref)}
-      focusable={rule().match_all === all}
-      class="selected:shadow-sm"
-      selectedStyle={{
-        borderWidth: 1,
-        borderColor: border(),
-        backgroundColor: colorScheme() === 'dark' ? token('input') : token('card'),
-      }}
-      on={rule().match_all === all}
-      label={label}
-      press={() => select(all)}
-    />
+    <TabTrigger on={rule().match_all === all} label={label} press={() => select(all)} />
   )
   return (
     <View style={{ gap: 12, flexShrink: 1, minHeight: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={{ ...MUTED_14, color: mutedFg() }}>{t('folders.matchPrefix')}</Text>
-        <View
-          role="tablist"
-          style={{
-            flexDirection: 'row',
-            height: 36,
-            padding: 3,
-            borderRadius: RADIUS_LG,
-            backgroundColor: muted(),
-          }}
-          onFocusIn={() => {
-            unbind = keymap.bind(
-              {
-                left: toggle,
-                right: toggle,
-                up: toggle,
-                down: toggle,
-                home: () => focus(true),
-                end: () => focus(false),
-              },
-              { forFocus: true, repeat: true },
-            )
-          }}
-          onFocusOut={blur}
-        >
+        <TabList>
           {chip(t('folders.matchAll'), true)}
           {chip(t('folders.matchAny'), false)}
-        </View>
+        </TabList>
         <Text style={{ ...MUTED_14, color: mutedFg() }}>{t('folders.matchSuffix')}</Text>
         <TextButton
           variant="ghost"
