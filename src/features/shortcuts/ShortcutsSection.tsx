@@ -1,5 +1,4 @@
 import { untracked, Text, View, signal, cleanup } from 'nsh'
-import type { ViewRef } from 'nsh'
 import { Button, AlertDialog } from 'nsh/base'
 import { t } from 'nsh/i18n'
 
@@ -125,6 +124,7 @@ function KeyPill(props: { scope: BindScope; action: KeyAction; conflicted: boole
 }
 
 function ActionRow(props: { scope: BindScope; action: KeyAction; conflicted: boolean }) {
+  const { keyCapture } = useWindowUi()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', height: 32, gap: 12 }}>
       <Text
@@ -140,6 +140,9 @@ function ActionRow(props: { scope: BindScope; action: KeyAction; conflicted: boo
         {actionTitle(props.action)}
       </Text>
       <KeyPill scope={props.scope} action={props.action} conflicted={props.conflicted} />
+      <If when={keyCapture()?.[0] === props.scope && keyCapture()?.[1] === props.action}>
+        <KeyRecorder />
+      </If>
     </View>
   )
 }
@@ -155,58 +158,53 @@ const GroupHead = (props: { name: string }) => (
 /** Key recorder view: mounted only while capturing or recording; grabs focus to receive the next key
  * (`captureKeys: all` suppresses platform defaults like Esc). Esc cancels; plain Backspace/Delete unbinds
  * (or clears search in recording mode); keys outside the capture table are ignored. */
-function KeyRecorder(props: { setQuery: (q: string) => void }) {
+function KeyRecorder(props: { setQuery?: (q: string) => void }) {
   const { keyCapture, keyRecording } = useWindowUi()
   const table = captureTable()
   return (
-    <If when={(keyCapture() !== null && keyCapture() !== undefined) || keyRecording()}>
-      {(() => {
-        let ref: ViewRef | undefined
-        setTimeout(() => ref?.focus(), 16)
-        return (
-          <View
-            ref={(r) => (ref = r)}
-            focusable
-            accessibilityLabel={t('settings.shortcuts.recordLabel')}
-            captureKeys="all"
-            style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
-            onKeyDown={(e) => {
-              if (e.repeat) {
-                return
-              }
-              const stroke = strokeOfKeyEvent(e)
-              if (stroke === null || stroke === undefined) {
-                return
-              }
-              const plain = isPlain(stroke.modifiers)
-              const clear = plain && (stroke.key === 'backspace' || stroke.key === 'delete')
-              const cancel = plain && stroke.key === 'escape'
-              const text = cancel ? undefined : lookupCapture(table, stroke)
-              const cap = untracked(keyCapture)
-              if (cap !== null && cap !== undefined) {
-                if (clear) {
-                  setBind(cap[0], cap[1], '')
-                } else if (text !== null && text !== undefined) {
-                  setBind(cap[0], cap[1], text)
-                } else if (!cancel) {
-                  return
-                }
-                keyCapture.set(null)
-              } else if (untracked(keyRecording)) {
-                if (clear) {
-                  props.setQuery('')
-                } else if (text !== null && text !== undefined) {
-                  props.setQuery(`"${keyLabel(text)}"`)
-                } else if (!cancel) {
-                  return
-                }
-                keyRecording.set(false)
-              }
-            }}
-          />
-        )
-      })()}
-    </If>
+    <View
+      ref={(ref) => {
+        const timer = setTimeout(() => ref.focus(), 16)
+        cleanup(() => clearTimeout(timer))
+      }}
+      focusable
+      accessibilityLabel={t('settings.shortcuts.recordLabel')}
+      captureKeys="all"
+      style={{ position: 'absolute', width: 1, height: 1 }}
+      onKeyDown={(e) => {
+        if (e.repeat) {
+          return
+        }
+        const stroke = strokeOfKeyEvent(e)
+        if (stroke === null || stroke === undefined) {
+          return
+        }
+        const plain = isPlain(stroke.modifiers)
+        const clear = plain && (stroke.key === 'backspace' || stroke.key === 'delete')
+        const cancel = plain && stroke.key === 'escape'
+        const text = cancel ? undefined : lookupCapture(table, stroke)
+        const cap = untracked(keyCapture)
+        if (cap !== null && cap !== undefined) {
+          if (clear) {
+            setBind(cap[0], cap[1], '')
+          } else if (text !== null && text !== undefined) {
+            setBind(cap[0], cap[1], text)
+          } else if (!cancel) {
+            return
+          }
+          keyCapture.set(null)
+        } else if (untracked(keyRecording)) {
+          if (clear) {
+            props.setQuery?.('')
+          } else if (text !== null && text !== undefined) {
+            props.setQuery?.(`"${keyLabel(text)}"`)
+          } else if (!cancel) {
+            return
+          }
+          keyRecording.set(false)
+        }
+      }}
+    />
   )
 }
 
@@ -338,7 +336,9 @@ export function ShortcutsSection() {
           </Text>
         </If>
       </View>
-      <KeyRecorder setQuery={setQuery} />
+      <If when={keyRecording()}>
+        <KeyRecorder setQuery={setQuery} />
+      </If>
     </View>
   )
 }

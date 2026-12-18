@@ -400,6 +400,16 @@ test(
         // Pill shows "未绑定".
         await label('未绑定')
 
+        // Switching rows while recording must transfer keyboard focus to the global row.
+        const globalPill = 'label:重绑「页面：元数据」 >> nth=1'
+        await app.press(pill)
+        await settleFocus(app)
+        await app.press(globalPill)
+        await app.waitFor(`${globalPill} >> text:按下新快捷键…`)
+        await settleFocus(app)
+        await app.keyboard.press('escape')
+        await app.waitFor(`${globalPill} >> text:未绑定`, { timeout: 2000 })
+
         // "按键搜索": writes recorded shortcut back to search box.
         await app.press('label:按键搜索')
         await settleFocus(app)
