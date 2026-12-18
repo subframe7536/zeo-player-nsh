@@ -742,7 +742,6 @@
       "fontPlaceholder": "Search or enter font",
       "fontReset": "Reset to System Font",
       "fontPreview": "%{font} · Preview Aa あ",
-      "fontLoading": "Loading fonts…",
       "fontEmpty": "No matching fonts"
     },
     "library": {

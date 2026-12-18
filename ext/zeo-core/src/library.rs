@@ -528,6 +528,7 @@ impl Library {
             }
             "window_placement" => {
                 let v: nsh_core::desktop::WindowPlacement = parse(&key, &value)?;
+                let v = serde_json::to_value(v).map_err(|e| e.to_string())?;
                 // Fired every frame while dragging/resizing: update memory only and defer disk write to the saver thread.
                 if lib().remember_frame() && lib().set_window_placement_mem(v) {
                     lib().save_soon();

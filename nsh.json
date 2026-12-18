@@ -99,6 +99,7 @@
   "dependencies": {
     "zeo-core": { "path": "ext/zeo-core" },
     "zeo-matcher": { "path": "ext/zeo-matcher" },
-    "zeo-desktop": { "path": "ext/zeo-desktop" }
+    "zeo-desktop": { "path": "ext/zeo-desktop" },
+    "nsh-fonts": { "github": "AkaraChen/nsh-fonts", "version": "^0.3.0" }
   }
 }

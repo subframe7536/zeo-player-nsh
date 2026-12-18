@@ -742,7 +742,6 @@
       "fontPlaceholder": "搜索或输入字体",
       "fontReset": "重置为系统字体",
       "fontPreview": "%{font} · 歌词 Aa あ",
-      "fontLoading": "正在读取字体…",
       "fontEmpty": "没有匹配的字体"
     },
     "library": {

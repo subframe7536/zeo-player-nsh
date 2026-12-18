@@ -2,7 +2,7 @@ import { platform, setColorScheme, signal, untracked, View, Text } from 'nsh'
 import { Popover, ColorPicker, ColorArea, ColorSlider, ColorField, Combobox } from 'nsh/base'
 import { Application } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
-import { Shell } from 'zeo-desktop'
+import { Fonts } from 'nsh-fonts'
 
 import { SelectWithTrigger, SelectTrigger, TriggerChevron } from '../../components/forms/Select'
 import { SettingSection } from '../../components/forms/SettingSection'
@@ -412,8 +412,8 @@ export function FontSection() {
           offset={4}
           margin={8}
           onOpen={() => {
-            if (untracked(installed) === null || untracked(installed) === undefined) {
-              void Shell.fonts().then((l) => installed.set(l))
+            if (untracked(installed) === null) {
+              installed.set(Fonts.families().filter((name) => !name.startsWith('.')))
             }
           }}
           onChange={(e) => {
@@ -471,9 +471,7 @@ export function FontSection() {
           empty={
             <View style={{ height: 64, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                {installed() === null || installed() === undefined
-                  ? t('settings.appearance.fontLoading')
-                  : t('settings.appearance.fontEmpty')}
+                {t('settings.appearance.fontEmpty')}
               </Text>
             </View>
           }

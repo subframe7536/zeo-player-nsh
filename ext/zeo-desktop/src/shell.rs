@@ -1,6 +1,6 @@
 //! TSX bindings for the platform shell (`zeo_shell`): Windows platform hooks
 //! (media keys, system media session window), memory trimming, file-manager
-//! reveal through NSH's `reveal_path`, and system fonts. The window and its
+//! reveal through NSH's `reveal_path`. The window and its
 //! lifecycle are NSH's (`nsh/desktop`): `src/App.tsx` declares `<Window>` and
 //! `src/features/window/index.ts` owns the close / hide-to-tray policy, so this module
 //! only exposes what the app itself does to the process.
@@ -94,12 +94,6 @@ impl Shell {
         }
     }
 
-    /// Installed system font families (deduplicated, sorted case-insensitively,
-    /// excluding `.`-prefixed private fonts).
-    pub async fn fonts() -> Vec<String> {
-        blocking(installed_families).await.unwrap_or_default()
-    }
-
     /// Process memory usage (for benchmark scripts; 0 on release builds and unsupported platforms).
     pub fn memory_usage() -> MemoryUsage {
         #[cfg(debug_assertions)]
@@ -112,36 +106,5 @@ impl Shell {
         }
         #[cfg(not(debug_assertions))]
         MemoryUsage::default()
-    }
-}
-
-/// System font families (font-enumeration: macOS CoreText, Windows DirectWrite,
-/// Linux fontconfig): sorted, deduplicated, excluding `.`-prefixed private
-/// fonts. Called on a background thread.
-fn installed_families() -> Vec<String> {
-    let Ok(collection) = font_enumeration::Collection::new() else {
-        return Vec::new();
-    };
-    let mut list: Vec<String> = collection
-        .take()
-        .into_iter()
-        .map(|f| f.family_name)
-        .filter(|n| !n.trim().is_empty() && !n.starts_with('.'))
-        .collect();
-    list.sort_by_key(|n| n.to_lowercase());
-    list.dedup();
-    list
-}
-
-#[cfg(test)]
-mod font_tests {
-    #[test]
-    fn lists_installed_families() {
-        let list = super::installed_families();
-        // macOS and Windows both ship with Arial.
-        if cfg!(any(target_os = "macos", target_os = "windows")) {
-            assert!(list.iter().any(|n| n == "Arial"), "{} families", list.len());
-        }
-        assert!(list.windows(2).all(|w| w[0] != w[1]), "deduplicated");
     }
 }

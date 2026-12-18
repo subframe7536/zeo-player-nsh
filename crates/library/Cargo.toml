@@ -8,7 +8,6 @@ publish = false
 serde.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
-nsh-core.workspace = true
 walkdir = "2"
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 dunce.workspace = true

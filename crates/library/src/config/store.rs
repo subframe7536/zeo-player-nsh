@@ -351,12 +351,12 @@ impl LibraryStore {
     }
 
     /// Last saved window placement (meaningful only when `remember_frame` is on).
-    pub fn window_placement(&self) -> Option<nsh_core::desktop::WindowPlacement> {
-        self.config().window_placement
+    pub fn window_placement(&self) -> Option<serde_json::Value> {
+        self.config().window_placement.clone()
     }
 
     /// Record current window placement (called by the UI's window-state effect).
-    pub fn set_window_placement(&self, placement: nsh_core::desktop::WindowPlacement) {
+    pub fn set_window_placement(&self, placement: serde_json::Value) {
         if self.set_window_placement_mem(placement) {
             self.save();
         }
@@ -364,9 +364,9 @@ impl LibraryStore {
 
     /// Update only the in-memory window placement without synchronous disk write
     /// (paired with debounced `save()`).
-    pub fn set_window_placement_mem(&self, placement: nsh_core::desktop::WindowPlacement) -> bool {
+    pub fn set_window_placement_mem(&self, placement: serde_json::Value) -> bool {
         let mut guard = self.config.lock().unwrap();
-        if !guard.remember_frame || guard.window_placement == Some(placement) {
+        if !guard.remember_frame || guard.window_placement.as_ref() == Some(&placement) {
             return false;
         }
         let mut config = (**guard).clone();

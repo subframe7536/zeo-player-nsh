@@ -125,7 +125,7 @@ pub struct LibraryConfig {
     /// bounds in points; validated against current monitors on restore via `WindowRef::set_placement`).
     /// Legacy `window_frame` field is ignored when reading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub window_placement: Option<nsh_core::desktop::WindowPlacement>,
+    pub window_placement: Option<serde_json::Value>,
     /// Shortcut overrides: action id -> key text (`nsh/keymap` format, e.g. `"mod+right"`);
     /// only entries differing from defaults are persisted; empty string means explicitly unbound (does not fall back to default).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]

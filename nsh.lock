@@ -2,6 +2,14 @@
   "version": 2,
   "packages": [
     {
+      "name": "nsh-fonts",
+      "version": "0.3.0",
+      "source": "git+https://github.com/AkaraChen/nsh-fonts",
+      "commit": "e23f9d546ec3f8d936401604661d0b9a86c51e57",
+      "dir": "github.com/AkaraChen/nsh-fonts/0.3.0",
+      "module": "nsh-fonts"
+    },
+    {
       "name": "zeo-core",
       "version": "0.0.0",
       "path": "ext/zeo-core",

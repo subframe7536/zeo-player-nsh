@@ -18,4 +18,3 @@ zeo-library.workspace = true
 zeo-engine.workspace = true
 zeo-metadata.workspace = true
 zeo-waveform.workspace = true
-font-enumeration = "0.9"
