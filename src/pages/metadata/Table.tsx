@@ -1,7 +1,13 @@
-import { signal, computed, View, untracked, Text, Scroll } from 'nsh'
-import type { WheelEvent } from 'nsh'
+import { cleanup, platform, signal, computed, View, untracked, Text, Scroll } from 'nsh'
+import type { MouseEvent, ViewRef, WheelEvent } from 'nsh'
 import { DataTable, Popover } from 'nsh/base'
-import type { DataTableAlign, DataTableColumn, DataTablePress, DataTableRef } from 'nsh/base'
+import type {
+  DataTableAlign,
+  DataTableCell,
+  DataTableColumn,
+  DataTablePress,
+  DataTableRef,
+} from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { MetaTable } from 'zeo-core'
 
@@ -85,7 +91,8 @@ export function defaultColumns(): Array<string> {
 
 const COL_BY_KEY = new Map(COLUMNS.map((c) => [c[0], c]))
 const HEADER_HEIGHT = 36
-const HEADER_WHEEL_STEP = 36
+const ROW_HEIGHT = 36
+const WHEEL_STEP = 36
 
 const titleOf = (key: string) => {
   const k = COL_BY_KEY.get(key)?.[1]
@@ -168,8 +175,53 @@ export function MetaDataTable(props: TableProps) {
       .map((p) => (set.has(p) ? 'bg-primary/10' : 'bg-card'))
   })
 
-  function scrollHeader(e: WheelEvent) {
-    if (e.position.y < 0 || e.position.y >= HEADER_HEIGHT || e.modifiers.control) {
+  // Windows reports modifier changes as mouse moves even with a stationary pointer.
+  const shiftBody = signal(false)
+  function trackShift(e: MouseEvent) {
+    if (platform.os === 'windows' && !e.pressedButton) {
+      shiftBody.set(e.modifiers.shift && !e.modifiers.control && e.position.y >= HEADER_HEIGHT)
+    }
+  }
+
+  // The wheel layer also receives Shift-clicks. Measure one mounted cell to account
+  // for a partially scrolled first row. Keep native text rendering outside Shift mode.
+  const cells = new Map<ViewRef, number>()
+  function shiftCell(cell: DataTableCell) {
+    const align = alignOf(cell.key)
+    return (
+      <Text
+        ref={(ref) => {
+          cells.set(ref, cell.row)
+          cleanup(() => cells.delete(ref))
+        }}
+        style={{
+          width: '100%',
+          height: '100%',
+          numberOfLines: 1,
+          fontSize: 13,
+          lineHeight: ROW_HEIGHT,
+          textAlign: align === 'end' ? 'right' : align === 'center' ? 'center' : 'left',
+        }}
+      >
+        {cell.text}
+      </Text>
+    )
+  }
+  async function shiftPress(pageY: number) {
+    const anchor = cells.entries().next().value
+    if (!anchor) {
+      return
+    }
+    const [ref, index] = anchor
+    const frame = await ref.measure()
+    if (frame) {
+      const row = index + Math.floor((pageY - frame.pagePosition.y) / ROW_HEIGHT)
+      applyRowPress(untracked(props.paths), row, true, false)
+    }
+  }
+
+  function scrollColumns(e: WheelEvent) {
+    if (e.modifiers.control) {
       return
     }
     const delta = e.delta.x || (e.modifiers.shift ? e.delta.y : 0)
@@ -179,13 +231,13 @@ export function MetaDataTable(props: TableProps) {
     if (Math.sign(wheelDistance) !== Math.sign(delta)) {
       wheelDistance = 0
     }
-    // DataTable has no header wheel handler or horizontal offset API (see upstream.md).
-    wheelDistance += delta * (e.deltaMode === 'lines' ? HEADER_WHEEL_STEP : 1)
-    const steps = Math.trunc(wheelDistance / HEADER_WHEEL_STEP)
+    // DataTable has no horizontal offset API (see upstream.md).
+    wheelDistance += delta * (e.deltaMode === 'lines' ? WHEEL_STEP : 1)
+    const steps = Math.trunc(wheelDistance / WHEEL_STEP)
     if (steps === 0) {
       return
     }
-    wheelDistance -= steps * HEADER_WHEEL_STEP
+    wheelDistance -= steps * WHEEL_STEP
     const list = untracked(columns)
     const first = list[0]?.fixed ? 1 : 0
     const current = Math.max(first, firstVisibleColumn)
@@ -197,8 +249,17 @@ export function MetaDataTable(props: TableProps) {
 
   return (
     <View
-      onWheel={scrollHeader}
-      onMouseLeave={() => (wheelDistance = 0)}
+      onWheel={(e) => {
+        if (e.position.y >= 0 && e.position.y < HEADER_HEIGHT) {
+          scrollColumns(e)
+        }
+      }}
+      onMouseEnter={trackShift}
+      onMouseMove={trackShift}
+      onMouseLeave={() => {
+        wheelDistance = 0
+        shiftBody.set(false)
+      }}
       style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
     >
       <DataTable
@@ -217,7 +278,8 @@ export function MetaDataTable(props: TableProps) {
         rowCount={props.ids().length}
         dataStart={range()[0]}
         data={data()}
-        rowHeight={36}
+        rowHeight={ROW_HEIGHT}
+        renderCell={shiftBody() ? shiftCell : undefined}
         headerHeight={HEADER_HEIGHT}
         fontSize={13}
         stripe={false}
@@ -251,6 +313,13 @@ export function MetaDataTable(props: TableProps) {
         }
         onSortChange={(e) => metaSort.set(e.sort)}
       />
+      <If when={shiftBody()}>
+        <View
+          style={{ position: 'absolute', top: HEADER_HEIGHT, bottom: 0, left: 0, right: 0 }}
+          onWheel={scrollColumns}
+          onPress={(e) => void shiftPress(e.pagePosition.y)}
+        />
+      </If>
       <If when={guideX() !== null && guideX() !== undefined}>
         <View
           style={{

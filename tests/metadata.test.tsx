@@ -41,6 +41,33 @@ test('Parent folder collapses even when subfolder is selected', async () => {
   await app.waitFor('role:link[sub]')
 }, 60_000)
 
+test('Windows metadata body scrolls horizontally with Shift + wheel', async () => {
+  const app = await start({ width: 1100, height: 800, platform: 'windows' })
+  if (!hasCorpus()) {
+    return
+  }
+  await app.press('元数据')
+  const file = 'text:sine.flac'
+  const title = 'text:测试歌曲'
+  await app.waitFor(file)
+  const x = app.layout(title)!.x
+  const y = app.layout(file)!.y
+  await app.keyboard.down('shift')
+  try {
+    await app.hover(file)
+    await app.wheel(file, { y: 36 })
+    await app.waitUntil(() => (app.layout(title)?.x ?? 0) < x)
+    expect(app.layout(file)!.y).toBe(y)
+    await app.wheel(file, { y: -36 })
+    await app.waitUntil(() => app.layout(title)?.x === x)
+    await app.press(file)
+    await app.waitFor('label:标题')
+    expect(app.value('label:标题')).toBe('测试歌曲')
+  } finally {
+    await app.keyboard.up('shift')
+  }
+})
+
 // Metadata page: entering via sidebar shows track table; header "全选" checkbox opens
 // batch edit panel, pressing again deselects and hides panel.
 test('Metadata Select All toggles batch panel', async () => {
