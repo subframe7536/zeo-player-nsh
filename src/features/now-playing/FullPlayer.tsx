@@ -269,9 +269,26 @@ function FullPlayer(props: { fade: Animated; onClose: () => void }) {
       </View>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <View
-          style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}
+          style={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 36,
+            paddingVertical: 222,
+          }}
         >
-          <LeftColumn swap={swap} lyricsShown={lyricsShown} />
+          {/* Size the column from the space left after reserving room for controls and margins. */}
+          <View
+            style={{
+              height: '100%',
+              minHeight: 140,
+              aspectRatio: 1,
+              maxWidth: '100%',
+              justifyContent: 'center',
+            }}
+          >
+            <LeftColumn swap={swap} />
+          </View>
         </View>
         <If when={lyricsShown()}>
           <View

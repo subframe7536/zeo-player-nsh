@@ -1,4 +1,4 @@
-import { windowSize, computed, View, Image, Text, untracked, signal, Clipboard } from 'nsh'
+import { computed, View, Image, Text, untracked, signal, Clipboard } from 'nsh'
 import { Menu } from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { Library, Player } from 'zeo-core'
@@ -22,15 +22,6 @@ import { revealLabel } from '../appearance/locale'
 import { useNowPlaying } from './useNowPlaying'
 import type { useSwap } from './useTrackTransition'
 import { WaveBars } from './WaveBars'
-
-/** Max width of the left column (= cover side length). */
-const COLUMN = 326
-
-/** Left column width scales with window: half width when lyrics are shown, shrinks cover on short windows. */
-function columnSize(lyricsShown: () => boolean): number {
-  const share = lyricsShown() ? windowSize().width / 2 : windowSize().width
-  return Math.min(Math.max(Math.min(share - 72, windowSize().height - 380), 140), COLUMN)
-}
 
 /** Audio info line below the seekbar: 24-bit / 96kHz / 2304kbps / Stereo. */
 function audioLine(meta: MetaInfoJs | null): string {
@@ -100,10 +91,7 @@ function tagList(meta: MetaInfoJs | null, genres: Array<string>): Array<[string,
   return out
 }
 
-export function LeftColumn(props: {
-  swap: ReturnType<typeof useSwap>
-  lyricsShown: () => boolean
-}) {
+export function LeftColumn(props: { swap: ReturnType<typeof useSwap> }) {
   const app = useApp()
   const {
     currentArtist,
@@ -118,7 +106,6 @@ export function LeftColumn(props: {
   const { toggleLikeCurrent, currentLiked } = app.playlists
   const { currentMeta } = useNowPlaying()
   const { genreSeparators } = app.settings
-  const size = () => columnSize(props.lyricsShown)
   const artistNames = computed(() => Library.splitArtists(currentArtist()))
   const skip = (glyph: IconName, label: string, press: () => void) => (
     <OnDarkButton side={44} accessibilityLabel={label} tip={label} onPress={press}>
@@ -128,14 +115,14 @@ export function LeftColumn(props: {
   const modeIcon = (): IconName =>
     loopMode() === 'single' ? 'repeatOne' : loopMode() === 'random' ? 'shuffle' : 'repeat'
   return (
-    <View style={{ width: size(), flexShrink: 0 }}>
+    <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center', flexShrink: 0 }}>
       {/* On track switch, cover and info fade in and slide from switch direction; progress and controls stay still. */}
       <View style={{ opacity: props.swap.content, transform: [{ translateX: props.swap.shift }] }}>
         <View
           class="shadow-xl"
           style={{
-            width: size(),
-            height: size(),
+            width: '100%',
+            aspectRatio: 1,
             borderRadius: 10,
             overflow: 'hidden',
             backgroundColor: whiteA(0.08),
