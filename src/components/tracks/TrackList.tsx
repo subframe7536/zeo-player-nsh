@@ -1,7 +1,7 @@
 // Virtualized track list, detail page hero header, and empty library state (formerly ui-views-base's lib.rs).
 
 import { List, untracked, signal, computed, View } from 'nsh'
-import type { JSX, ListRef } from 'nsh'
+import type { JSX, ListRef, StyleProp, ViewStyle } from 'nsh'
 import { t } from 'nsh/i18n'
 import { Library } from 'zeo-core'
 
@@ -25,6 +25,8 @@ export interface TrackListProps {
   listRef?: (ref: ListRef) => void
   /** Visible row index range in the viewport. */
   onViewable?: (first: number, last: number) => void
+  /** Optional style applied to each track row (e.g. detail transition opacity/offset). */
+  rowStyle?: StyleProp<ViewStyle>
   /** Shown when the list is empty. */
   empty?: JSX.Element
 }
@@ -57,17 +59,19 @@ export function TrackList(props: TrackListProps) {
         const track = trackRow(id)
         const play = () => playList(untracked(props.ids), untracked(index))
         return (
-          <TrackMenu path={() => track()?.path ?? null} from={props.from} play={play}>
-            <TrackRowView
-              track={track}
-              number={() =>
-                props.cols.number ? String(track()?.track ?? '') : String(index() + 1)
-              }
-              cols={props.cols}
-              onPlay={play}
-              style={{ marginHorizontal: 20 }}
-            />
-          </TrackMenu>
+          <View style={props.rowStyle}>
+            <TrackMenu path={() => track()?.path ?? null} from={props.from} play={play}>
+              <TrackRowView
+                track={track}
+                number={() =>
+                  props.cols.number ? String(track()?.track ?? '') : String(index() + 1)
+                }
+                cols={props.cols}
+                onPlay={play}
+                style={{ marginHorizontal: 20 }}
+              />
+            </TrackMenu>
+          </View>
         )
       }}
     </List>

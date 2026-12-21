@@ -1,5 +1,5 @@
 import { View, Text } from 'nsh'
-import type { JSX } from 'nsh'
+import type { JSX, StyleProp, ViewStyle } from 'nsh'
 import { Button } from 'nsh/base'
 import { t } from 'nsh/i18n'
 
@@ -16,6 +16,9 @@ export interface HeroProps {
   meta: string
   onBack: () => void
   onPlay: () => void
+  /** Style applied to non-art header elements (back button, text column, children)
+   * so a `sharedElement` cover in `art` stays at full opacity during transitions. */
+  contentStyle?: StyleProp<ViewStyle>
   /** Below the header (column headers). */
   children?: JSX.Element
 }
@@ -27,7 +30,10 @@ export function Hero(props: HeroProps) {
       desktop={{ windowDrag: true }}
       style={{ paddingHorizontal: PAGE_X, paddingBottom: PAGE_HEADER_PB, gap: 16 }}
     >
-      <View desktop={{ windowDrag: false }} style={{ alignSelf: 'flex-start', marginLeft: -8 }}>
+      <View
+        desktop={{ windowDrag: false }}
+        style={[{ alignSelf: 'flex-start', marginLeft: -8 }, props.contentStyle]}
+      >
         <Button
           accessibilityLabel={t('common.back')}
           onPress={() => props.onBack()}
@@ -49,7 +55,7 @@ export function Hero(props: HeroProps) {
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 24 }}>
         {props.art}
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={[{ flex: 1, minWidth: 0 }, props.contentStyle]}>
           <Text
             class="transition-colors duration-300"
             style={{
@@ -98,7 +104,9 @@ export function Hero(props: HeroProps) {
           </View>
         </View>
       </View>
-      {props.children}
+      <If when={props.children !== undefined}>
+        <View style={props.contentStyle}>{props.children}</View>
+      </If>
     </View>
   )
 }

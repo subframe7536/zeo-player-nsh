@@ -29,7 +29,6 @@ export function GridCard(props: { label: string; onPress: () => void; children: 
       accessibilityLabel={props.label}
       onPress={() => props.onPress()}
       hoverStyle={{ backgroundColor: hover() }}
-      activeStyle={{ opacity: 0.75 }}
       style={{ padding: CARD_PAD, gap: CARD_ART_GAP, borderRadius: CARD_RADIUS }}
     >
       {props.children as never}

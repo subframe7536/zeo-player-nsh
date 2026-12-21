@@ -70,9 +70,7 @@ test('Rename template and fix encoding dialogs', async () => {
   await app.waitFor('label:模板', { state: 'gone', timeout: 5000 })
 
   await app.press('label:乱码修复')
-  await app.waitFor(
-    'text:尽力识别 GBK / Big5 / Shift-JIS 等被误读的标签文本（含歌词、注释），认不准的保持原样。',
-  )
+  await app.waitFor('label:关闭乱码修复')
   await app.press('取消')
   await app.waitFor('label:关闭乱码修复', { state: 'gone', timeout: 5000 })
 }, 60_000)

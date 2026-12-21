@@ -1,8 +1,15 @@
 import { cleanup, View, untracked, signal, computed } from 'nsh'
+import type { StyleProp, ViewStyle } from 'nsh'
 import { t } from 'nsh/i18n'
 import { Browse } from 'zeo-core'
 
 import { Hero } from '../../components/layout/Hero'
+import {
+  createDrillState,
+  SHARED_IN,
+  SHARED_OUT,
+  sharedCoverKey,
+} from '../../components/layout/PageTransition'
 import { Cover, CoverInitial } from '../../components/media/Cover'
 import { GroupGrid, GridCard, CardText } from '../../components/media/GroupGrid'
 import { COLUMNS_ALBUM } from '../../components/tracks/columns'
@@ -20,7 +27,7 @@ import { CARD_ART_RADIUS } from '../../styles/theme'
 
 // --- Albums ---------------------------------------------------------------------
 
-/** Albums grid; shows album detail when selected. */
+/** Albums grid; overlays album detail when selected so shared covers animate both ways. */
 export function AlbumsPage() {
   cleanup(() => setBenchGrid(null))
   const { libraryEmpty } = useApp().library
@@ -29,12 +36,20 @@ export function AlbumsPage() {
   const { coversOn } = app.settings
   const { coverForAlways } = app.covers
   const groups = useGroups('albums')
+  const drill = createDrillState(albumSel)
   return (
     <View style={{ flex: 1 }}>
       <If when={!libraryEmpty()} else={<NoLibrary />}>
-        <If
-          when={albumSel() !== null && albumSel() !== undefined}
-          else={
+        <View style={{ flex: 1 }}>
+          {/* Keep grid mounted as one single animated layer to preserve scroll position and avoid per-card layer churn. */}
+          <View
+            style={{
+              flex: 1,
+              opacity: drill.gridOpacity,
+              visibility: drill.gridHidden() ? 'hidden' : 'visible',
+              pointerEvents: (albumSel() ?? null) !== null ? 'none' : 'auto',
+            }}
+          >
             <GroupGrid
               gridRef={setBenchGrid}
               groups={groups}
@@ -42,39 +57,76 @@ export function AlbumsPage() {
               subtitle={t('browse.albumsCount', { count: groups().length })}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setAlbumSel(untracked(g).key)}>
-                  <If
-                    when={coversOn()}
-                    else={<Cover class="shadow-md" src={null} radius={CARD_ART_RADIUS} />}
-                  >
-                    <CoverInitial
-                      class="shadow-md"
-                      src={
-                        g().cover !== null && g().cover !== undefined
-                          ? coverForAlways(g().cover!)
-                          : null
-                      }
-                      letter={Array.from(g().title)[0] ?? ''}
-                      radius={CARD_ART_RADIUS}
-                    />
-                  </If>
+                  <View style={{ width: '100%', aspectRatio: 1 }}>
+                    <If when={albumSel() !== g().key}>
+                      <If
+                        when={coversOn()}
+                        else={
+                          <Cover
+                            class="shadow-md"
+                            src={null}
+                            radius={CARD_ART_RADIUS}
+                            sharedElement={sharedCoverKey(`album-cover:${g().key}`)}
+                            sharedTransition={SHARED_OUT}
+                          />
+                        }
+                      >
+                        <CoverInitial
+                          class="shadow-md"
+                          src={
+                            g().cover !== null && g().cover !== undefined
+                              ? coverForAlways(g().cover!)
+                              : null
+                          }
+                          letter={Array.from(g().title)[0] ?? ''}
+                          radius={CARD_ART_RADIUS}
+                          sharedElement={sharedCoverKey(`album-cover:${g().key}`)}
+                          sharedTransition={SHARED_OUT}
+                        />
+                      </If>
+                    </If>
+                  </View>
                   <CardText title={g().title} subtitle={g().subtitle} />
                 </GridCard>
               )}
             />
-          }
-        >
-          <Each of={albumSel() !== null && albumSel() !== undefined ? [albumSel()!] : []}>
-            {(key) => <AlbumDetail groupKey={key()} />}
+          </View>
+          <Each of={drill.renderedKey() !== null ? [drill.renderedKey()!] : []}>
+            {(key) => (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  left: 0,
+                  pointerEvents: (albumSel() ?? null) === null ? 'none' : 'auto',
+                }}
+              >
+                <AlbumDetail
+                  groupKey={key()}
+                  contentStyle={{
+                    opacity: drill.detailOpacity,
+                    transform: [{ translateY: drill.detailShift }],
+                  }}
+                  rowStyle={{ opacity: drill.detailOpacity }}
+                />
+              </View>
+            )}
           </Each>
-        </If>
+        </View>
       </If>
     </View>
   )
 }
 
-function AlbumDetail(props: { groupKey: string }) {
+function AlbumDetail(props: {
+  groupKey: string
+  contentStyle?: StyleProp<ViewStyle>
+  rowStyle?: StyleProp<ViewStyle>
+}) {
   const app = useApp()
-  const { setAlbumSel } = useWindowUi()
+  const { albumSel, setAlbumSel } = useWindowUi()
   const { libraryVersion } = app.library
   const { coversOn } = app.settings
   const { coverForAlways } = app.covers
@@ -97,30 +149,46 @@ function AlbumDetail(props: { groupKey: string }) {
   ]
     .filter((x) => x !== null && x !== undefined)
     .join(' · ')
+  const coverKey = sharedCoverKey(`album-cover:${group.key}`)
   return (
     <View style={{ flex: 1 }}>
       <TrackList
         ids={ids}
         cols={COLUMNS_ALBUM}
+        rowStyle={props.rowStyle}
         header={
           <Hero
             eyebrow={t('browse.albumEyebrow')}
+            contentStyle={props.contentStyle}
             art={
-              coversOn() ? (
-                <CoverInitial
-                  class="shadow-xl"
-                  src={
-                    group.cover !== null && group.cover !== undefined
-                      ? coverForAlways(group.cover)
-                      : null
-                  }
-                  letter={Array.from(group.title)[0] ?? ''}
-                  size={200}
-                  radius={12}
-                />
-              ) : (
-                <Cover class="shadow-xl" src={null} size={200} radius={12} />
-              )
+              <View style={{ width: 200, height: 200 }}>
+                <If when={albumSel() === group.key}>
+                  {coversOn() ? (
+                    <CoverInitial
+                      class="shadow-xl"
+                      src={
+                        group.cover !== null && group.cover !== undefined
+                          ? coverForAlways(group.cover)
+                          : null
+                      }
+                      letter={Array.from(group.title)[0] ?? ''}
+                      size={200}
+                      radius={12}
+                      sharedElement={coverKey}
+                      sharedTransition={SHARED_IN}
+                    />
+                  ) : (
+                    <Cover
+                      class="shadow-xl"
+                      src={null}
+                      size={200}
+                      radius={12}
+                      sharedElement={coverKey}
+                      sharedTransition={SHARED_IN}
+                    />
+                  )}
+                </If>
+              </View>
             }
             title={group.title}
             subtitle={group.subtitle}

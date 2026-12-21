@@ -13,7 +13,7 @@ import { useWindowUi } from '../../hooks/useWindowUi'
 import { alpha, hover, mutedFg, fg, faint } from '../../styles/theme'
 import { Icon } from '../icons/Icon'
 import type { IconName } from '../icons/Icon'
-import { Item, Separator, popupStyle } from '../menu/MenuParts'
+import { Item, menuMotion, Separator, popupStyle } from '../menu/MenuParts'
 
 function TrackSubmenu(props: { glyph: IconName; label: string; children: JSX.Element }) {
   const open = signal(false)
@@ -151,8 +151,16 @@ export function TrackMenu(props: TrackMenuProps) {
     }
     return single !== null && single !== undefined ? [single] : []
   }
+  const motion = menuMotion()
   return (
-    <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(220)} trigger={props.children}>
+    <ContextMenu
+      popupClass={motion.popupClass()}
+      popupStartingClass={motion.popupStartingClass()}
+      popupEndingClass={motion.popupEndingClass()}
+      onPosition={motion.onPosition}
+      popupStyle={popupStyle(220)}
+      trigger={props.children}
+    >
       <Item label={t('common.play')} glyph="play" onSelect={() => props.play()} />
       <Separator />
       <AddToSubmenu paths={multi} />

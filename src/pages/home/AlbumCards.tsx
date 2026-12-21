@@ -124,7 +124,7 @@ export function FeaturedCard(props: { featured: Accessor<Array<number>>; onRerol
               </Text>
             </View>
             <IconButton
-              name="shuffle"
+              name="refresh"
               size={12}
               label={t('home.reroll')}
               tint={mutedFg()}

@@ -5,6 +5,7 @@ import { t } from 'nsh/i18n'
 import { Browse } from 'zeo-core'
 
 import { Icon } from '../../components/icons/Icon'
+import { createDialogMotion } from '../../components/ui/Dialog'
 import type { IconName } from '../../components/icons/Icon'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
@@ -389,34 +390,52 @@ export function CommandPalette() {
     close()
   }
   const win = () => windowSize()
+  const motion = createDialogMotion()
+  const requestClose = () => motion.close(close)
   return (
-    <Dialog animation="fade" style={{ flex: 1 }} onCancel={close}>
+    <Dialog animation="fade" style={{ flex: 1 }} onCancel={requestClose}>
       <View
-        onPress={close}
+        onPress={requestClose}
         style={{
           position: 'absolute',
           top: 0,
           right: 0,
           bottom: 0,
           left: 0,
-          backgroundColor: blackA(0.5),
           alignItems: 'center',
           paddingTop: 80,
         }}
       >
         <View
+          style={[
+            {
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundColor: blackA(0.5),
+              pointerEvents: 'none',
+            },
+            motion.backdropStyle,
+          ]}
+        />
+        <View
           class="shadow-lg transition-colors duration-300"
           onPress={() => {}}
-          style={{
-            width: 580,
-            maxWidth: Math.max(240, win().width - 32),
-            maxHeight: Math.max(240, win().height - 120),
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: border(),
-            backgroundColor: bg(),
-            overflow: 'hidden',
-          }}
+          style={[
+            {
+              width: 580,
+              maxWidth: Math.max(240, win().width - 32),
+              maxHeight: Math.max(240, win().height - 120),
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: border(),
+              backgroundColor: bg(),
+              overflow: 'hidden',
+            },
+            motion.panelStyle,
+          ]}
         >
           <Command
             autoFocus

@@ -5,7 +5,13 @@ import { t } from 'nsh/i18n'
 
 import { Icon } from '../../components/icons/Icon'
 import { NavRow } from '../../components/layout/NavRow'
-import { popupStyle, Item, RowContent, Separator } from '../../components/menu/MenuParts'
+import {
+  menuMotion,
+  popupStyle,
+  Item,
+  RowContent,
+  Separator,
+} from '../../components/menu/MenuParts'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import { alpha, primary, faint } from '../../styles/theme'
@@ -130,8 +136,16 @@ export function PlaylistsSidebarList() {
             if (favorite) {
               return row
             }
+            const motion = menuMotion()
             return (
-              <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(180)} trigger={row}>
+              <ContextMenu
+                popupClass={motion.popupClass()}
+                popupStartingClass={motion.popupStartingClass()}
+                popupEndingClass={motion.popupEndingClass()}
+                onPosition={motion.onPosition}
+                popupStyle={popupStyle(180)}
+                trigger={row}
+              >
                 <Item
                   label={
                     kind === 'smart'

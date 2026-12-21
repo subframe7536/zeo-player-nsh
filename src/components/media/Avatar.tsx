@@ -1,4 +1,5 @@
 import { View, Text, Image, computed, linkedSignal } from 'nsh'
+import type { ViewProps } from 'nsh'
 
 import { useApp } from '../../hooks/useApp'
 import { muted, mutedFg } from '../../styles/theme'
@@ -11,6 +12,9 @@ export function Avatar(props: {
   name: string
   size?: number | null
   class?: string
+  sharedElement?: string
+  sharedBounds?: string
+  sharedTransition?: ViewProps['sharedTransition']
 }) {
   const { coverForAlways } = useApp().covers
   const glyph = () => (props.size !== null && props.size !== undefined ? props.size * 0.4 : 64)
@@ -26,6 +30,9 @@ export function Avatar(props: {
   return (
     <View
       class={props.class}
+      sharedElement={props.sharedElement}
+      sharedBounds={props.sharedBounds}
+      sharedTransition={props.sharedTransition}
       style={[
         {
           borderRadius: 9999,

@@ -3,12 +3,76 @@
 // spacing, and radii match shadcn, with theme colors (light/dark).
 // Text inputs live in `./TextInput` (`TextInput` / `TextArea`).
 
-import { split, View, windowSize, Text, keymap } from 'nsh'
+import {
+  cleanup,
+  createAnimatedValue,
+  Easing,
+  keymap,
+  reduceMotion,
+  split,
+  Text,
+  untracked,
+  View,
+  windowSize,
+} from 'nsh'
 import type { ViewProps, JSX } from 'nsh'
 import { Dialog } from 'nsh/base'
 
 import { cx, RADIUS_LG } from '../../styles/control'
 import { border, bg, fg, mutedFg, blackA } from '../../styles/theme'
+
+// --- Dialog animation -------------------------------------------------------
+const MODAL_IN_MS = 220
+const MODAL_OUT_MS = 150
+const MODAL_SHIFT = 14
+const MODAL_IN_EASE = Easing.bezier(0.22, 1.0, 0.36, 1.0)
+const MODAL_OUT_EASE = Easing.bezier(0.4, 0.0, 1.0, 1.0)
+
+/** Shared shadcn-style dialog motion: backdrop fades and panel moves up + fades in on open,
+ * reversing smoothly on close (backdrop click / Esc). Respects `reduceMotion`. */
+export function createDialogMotion() {
+  const reduced = untracked(reduceMotion)
+  const backdrop = createAnimatedValue(reduced ? 1 : 0)
+  const opacity = createAnimatedValue(reduced ? 1 : 0)
+  const shift = createAnimatedValue(reduced ? 0 : MODAL_SHIFT)
+  let active = true
+  let closing = false
+  cleanup(() => {
+    active = false
+  })
+  if (!reduced) {
+    queueMicrotask(() => {
+      if (!active || closing) {
+        return
+      }
+      void backdrop.timing(1, { duration: MODAL_IN_MS, easing: 'easeOut' })
+      void opacity.timing(1, { duration: MODAL_IN_MS, easing: 'easeOut' })
+      void shift.timing(0, { duration: MODAL_IN_MS, easing: MODAL_IN_EASE })
+    })
+  }
+  const close = (done: () => void) => {
+    if (closing) {
+      return
+    }
+    closing = true
+    if (untracked(reduceMotion)) {
+      done()
+      return
+    }
+    void backdrop.timing(0, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE })
+    void shift.timing(MODAL_SHIFT, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE })
+    void opacity.timing(0, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE }).then(() => {
+      if (active) {
+        done()
+      }
+    })
+  }
+  return {
+    backdropStyle: { opacity: backdrop },
+    panelStyle: { opacity, transform: [{ translateY: shift }] },
+    close,
+  }
+}
 
 // --- Dialog -----------------------------------------------------------------
 export interface DialogContentProps extends ViewProps {
@@ -105,10 +169,19 @@ export function Modal(props: ModalProps) {
   // (see upstream.md). Empty handler: `onCancel` handles closing and lower
   // listeners (like key recording) still receive the key. Cleaned up on unmount.
   keymap.bind('escape', () => {}, { passThrough: true, overFocused: true })
+  const motion = createDialogMotion()
+  const requestClose = () => motion.close(() => props.onClose())
   return (
-    <Dialog animation="fade" style={{ flex: 1 }} onCancel={() => props.onClose()}>
-      <View style={[BACKDROP, { backgroundColor: blackA(0.5) }]} onPress={() => props.onClose()}>
-        {props.children}
+    <Dialog animation="fade" style={{ flex: 1 }} onCancel={requestClose}>
+      <View style={BACKDROP} onPress={requestClose}>
+        <View
+          style={[
+            BACKDROP,
+            { backgroundColor: blackA(0.5), pointerEvents: 'none' },
+            motion.backdropStyle,
+          ]}
+        />
+        <View style={motion.panelStyle}>{props.children}</View>
       </View>
     </Dialog>
   )
@@ -118,6 +191,7 @@ export function Modal(props: ModalProps) {
  * neither Esc nor backdrop press can dismiss it — alerts require an explicit choice
  * via buttons that clear its mount condition. */
 export function AlertDialog(props: { children?: JSX.Element }) {
+  const motion = createDialogMotion()
   return (
     <Dialog
       animation="fade"
@@ -126,8 +200,15 @@ export function AlertDialog(props: { children?: JSX.Element }) {
       closeOnBackdropPress={false}
       style={{ flex: 1 }}
     >
-      <View style={[BACKDROP, { backgroundColor: blackA(0.5) }]} onPress={() => {}}>
-        {props.children}
+      <View style={BACKDROP} onPress={() => {}}>
+        <View
+          style={[
+            BACKDROP,
+            { backgroundColor: blackA(0.5), pointerEvents: 'none' },
+            motion.backdropStyle,
+          ]}
+        />
+        <View style={motion.panelStyle}>{props.children}</View>
       </View>
     </Dialog>
   )

@@ -6,7 +6,7 @@ import { Shell } from 'zeo-desktop'
 
 import { Icon } from '../../components/icons/Icon'
 import { EmptyState } from '../../components/layout/Page'
-import { popupStyle, Item, Separator } from '../../components/menu/MenuParts'
+import { menuMotion, popupStyle, Item, Separator } from '../../components/menu/MenuParts'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import { BAR_SPACE, primary, sidebarFg, alpha, hover, fg, mutedFg, faint } from '../../styles/theme'
 import { revealLabel } from '../appearance/locale'
@@ -155,8 +155,16 @@ function TreeCell(props: { row: () => TreeRowJs }) {
   // Root rows are library roots (managed in Settings): disallow rename/delete, offer "Remove from library" instead.
   const isRoot = untracked(r).depth === 0
   const path = () => untracked(r).path
+  const motion = menuMotion()
   return (
-    <ContextMenu popupClass="shadow-lg" popupStyle={popupStyle(200)} trigger={cell}>
+    <ContextMenu
+      popupClass={motion.popupClass()}
+      popupStartingClass={motion.popupStartingClass()}
+      popupEndingClass={motion.popupEndingClass()}
+      onPosition={motion.onPosition}
+      popupStyle={popupStyle(200)}
+      trigger={cell}
+    >
       <Item
         label={t('folders.newSubfolder')}
         glyph="plus"
