@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use zeo_types::config::MatchSource;
 
 use crate::model::MatchCandidate;
-use crate::provider::{MetadataProvider, year_from_unix_ms};
+use crate::provider::{MetadataProvider, merge_translation_lrc, year_from_unix_ms};
 
 const EAPI_KEY: &[u8; 16] = b"e82ckenh8dichen8";
 const EAPI_DOMAIN: &str = "https://interfacepc.music.163.com";
@@ -485,12 +485,23 @@ pub(crate) fn parse_lyric_response(body: &str) -> Result<Option<String>, String>
     let v: Value =
         serde_json::from_str(body).map_err(|e| format!("Failed to parse NCM lyric JSON: {e}"))?;
     check_business_status(200, &v)?;
-    let lrc = v
+    let Some(lrc) = v
         .pointer("/lrc/lyric")
         .and_then(Value::as_str)
         .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(None);
+    };
+    let trans = v
+        .pointer("/tlyric/lyric")
+        .and_then(Value::as_str)
+        .map(str::trim)
         .filter(|s| !s.is_empty());
-    Ok(lrc.map(str::to_owned))
+    Ok(Some(match trans {
+        Some(t) => merge_translation_lrc(lrc, t),
+        None => lrc.to_owned(),
+    }))
 }
 
 #[cfg(test)]
@@ -590,5 +601,12 @@ mod tests {
         let fixture = r#"{"code":200,"lrc":{"lyric":"[00:00.00]晴天"}}"#;
         let lrc = parse_lyric_response(fixture).unwrap();
         assert_eq!(lrc.as_deref(), Some("[00:00.00]晴天"));
+
+        let bilingual = r#"{"code":200,"lrc":{"lyric":"[00:01.00]Hello\n[00:05.00]World"},"tlyric":{"lyric":"[00:01.00]你好\n[00:05.00]世界"}}"#;
+        let merged = parse_lyric_response(bilingual).unwrap();
+        assert_eq!(
+            merged.as_deref(),
+            Some("[00:01.00]Hello\n[00:01.00]你好\n[00:05.00]World\n[00:05.00]世界")
+        );
     }
 }

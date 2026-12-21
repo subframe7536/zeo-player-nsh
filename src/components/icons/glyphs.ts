@@ -10,6 +10,8 @@ import copy from '../../assets/icons/copy.svg'
 import disc from '../../assets/icons/disc.svg'
 import edit from '../../assets/icons/edit.svg'
 import expand from '../../assets/icons/expand.svg'
+import foldHorizontal from '../../assets/icons/foldHorizontal.svg'
+import unfoldHorizontal from '../../assets/icons/unfoldHorizontal.svg'
 import fileRename from '../../assets/icons/fileRename.svg'
 import folder from '../../assets/icons/folder.svg'
 import folderOpen from '../../assets/icons/folderOpen.svg'
@@ -68,6 +70,8 @@ export const GLYPHS = {
   chevronLeft,
   close,
   expand,
+  foldHorizontal,
+  unfoldHorizontal,
   note,
   plus,
   minus,

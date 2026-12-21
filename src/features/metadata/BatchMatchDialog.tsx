@@ -71,15 +71,16 @@ export function CandidateRow(props: {
   c: CandidateJs
   selected?: boolean
   thumb: () => string | null
-  onPress: () => void
+  onPress?: () => void
 }) {
   const c = props.c
+  const interactive = Boolean(props.onPress)
   return (
     <View
-      role="button"
-      accessibilityLabel={t('meta.matchDialog.selectCandidate', { title: c.title })}
+      role={interactive ? 'button' : undefined}
+      accessibilityLabel={interactive ? t('meta.matchDialog.selectCandidate', { title: c.title }) : undefined}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: hover() }}
+      hoverStyle={interactive ? { backgroundColor: hover() } : undefined}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

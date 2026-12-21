@@ -1,6 +1,6 @@
-import { signal, untracked, View, Scroll, Text, cleanup, computed } from 'nsh'
+import { signal, untracked, View, Scroll, Text, cleanup, computed, LayoutAnimation } from 'nsh'
 import type { Signal, JSX } from 'nsh'
-import { Button, Collapsible } from 'nsh/base'
+import { Button, Collapsible, Popover } from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { MetaTools, Tags } from 'zeo-core'
 import { Matcher } from 'zeo-matcher'
@@ -9,8 +9,10 @@ import type { CandidateJs } from 'zeo-matcher'
 import { SOURCES } from '../../components/forms/MatchPreferences'
 import { Select } from '../../components/forms/Select'
 import { Icon } from '../../components/icons/Icon'
+import type { IconName } from '../../components/icons/Icon'
 import { CueBadge } from '../../components/media/Badges'
 import { Cover } from '../../components/media/Cover'
+import { popupStyle } from '../../components/menu/MenuParts'
 import { IconButton, TextButton, Tip } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
 import { TextArea, TextAreaHeight, TextInput } from '../../components/ui/TextInput'
@@ -18,13 +20,24 @@ import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import { techSummary } from '../../lib/format'
 import { FIELD_IDS, isCuePath, cueEditable } from '../../lib/metadata/rules'
-import { mutedFg, destructive, alpha, primary, faint, border, muted, fg } from '../../styles/theme'
+import {
+  mutedFg,
+  destructive,
+  alpha,
+  primary,
+  faint,
+  border,
+  muted,
+  fg,
+  hover,
+} from '../../styles/theme'
 
 import { CandidateRow } from './BatchMatchDialog'
 import { GenreInput } from './GenreInput'
 import { allValid, diffFieldEdits, coverEditJson, pickLyricsText } from './SinglePanel'
 import type { Fields, CoverChange } from './SinglePanel'
 import { RemoveCoverButton } from './widgets'
+import { RADIUS_MD } from '../../components/ui/Button'
 
 type MatchAsset = 'cover' | 'lyrics'
 type PendingAssets = Record<MatchAsset, number | null>
@@ -137,6 +150,20 @@ export function EditInfoDialog(props: { path: string }) {
   const formGen = signal(0)
   const lyricsGen = signal(0)
   const pendingAssets = signal<PendingAssets>({ cover: null, lyrics: null })
+  const split = signal(false)
+  const setSplit = (next: boolean) => {
+    if (next === untracked(split)) {
+      return
+    }
+    LayoutAnimation.configureNext(
+      LayoutAnimation.create(
+        280,
+        LayoutAnimation.Types.easeInEaseOut,
+        LayoutAnimation.Properties.opacity,
+      ),
+    )
+    split.set(next)
+  }
   const close = () => closeEditInfo()
   const save = () => {
     const d = untracked(draft)
@@ -153,11 +180,21 @@ export function EditInfoDialog(props: { path: string }) {
   }
   return (
     <Modal onClose={close}>
-      <DialogContent width={580}>
+      <DialogContent width={split() ? 960 : 580}>
         <View
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <DialogHeader title={t('meta.editInfo.title')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <DialogHeader title={t('meta.editInfo.title')} />
+            <IconButton
+              name={split() ? 'foldHorizontal' : 'unfoldHorizontal'}
+              size={15}
+              label={split() ? t('meta.editInfo.collapseLayout') : t('meta.editInfo.expandLayout')}
+              tint={mutedFg()}
+              tip={split() ? t('meta.editInfo.collapseLayout') : t('meta.editInfo.expandLayout')}
+              onPress={() => setSplit(!untracked(split))}
+            />
+          </View>
           <IconButton
             name="close"
             size={16}
@@ -166,46 +203,58 @@ export function EditInfoDialog(props: { path: string }) {
             onPress={close}
           />
         </View>
-        {/* Single scrollable form: fixed 560pt tall, shrinks on short windows; 4pt inner padding prevents focus-ring clipping. */}
-        <Scroll style={{ height: 560, minHeight: 160, flexShrink: 1 }}>
-          <View style={{ padding: 4, gap: 20 }}>
-            <FileCard draft={draft} info={info} />
-            <If when={cue}>
-              <Text style={{ fontSize: 12, lineHeight: 16, color: mutedFg() }}>
-                {t('meta.editInfo.cueHint')}
-              </Text>
-            </If>
-            <MatchCard
-              draft={draft}
-              formGen={formGen}
-              lyricsGen={lyricsGen}
-              pending={pendingAssets}
-            />
-            <Each of={[formGen()]}>{() => <FieldsForm draft={draft} formGen={formGen} />}</Each>
-            <LyricsBlock draft={draft} remount={lyricsGen} />
-            <Labeled
-              draft={draft}
-              label={t('meta.fields.comment')}
-              dirty={() => fieldDirty(draft(), 'Comment')}
-              reset={() => {
-                draft.update((d) => resetFields(d, ['Comment']))
-                formGen.update((g) => g + 1)
-              }}
-            >
-              <Each of={[formGen()]}>
-                {() => (
-                  <TextArea
-                    height={TextAreaHeight.Fixed(100)}
-                    accessibilityLabel={t('meta.fields.comment')}
-                    defaultValue={untracked(draft).values.Comment ?? ''}
-                    readonly={draft().saving}
-                    onChange={(e) =>
-                      draft.update((d) => ({ ...d, values: { ...d.values, Comment: e.value } }))
-                    }
-                  />
-                )}
-              </Each>
-            </Labeled>
+        {/* Persistent left/right columns inside one scroll view so LayoutAnimation smoothly slides every element on toggle. */}
+        <Scroll style={{ height: split() ? 660 : 560, minHeight: 160, flexShrink: 1 }}>
+          <View
+            style={{
+              padding: 6,
+              flexDirection: split() ? 'row' : 'column',
+              alignItems: split() ? 'flex-start' : 'stretch',
+              gap: 20,
+            }}
+          >
+            <View style={{ flex: split() ? 1 : undefined, minWidth: 0, gap: 16 }}>
+              <FileCard draft={draft} info={info} />
+              <If when={cue}>
+                <Text style={{ fontSize: 12, lineHeight: 16, color: mutedFg() }}>
+                  {t('meta.editInfo.cueHint')}
+                </Text>
+              </If>
+              <MatchCard
+                draft={draft}
+                formGen={formGen}
+                lyricsGen={lyricsGen}
+                pending={pendingAssets}
+                onSplitChange={setSplit}
+              />
+            </View>
+            <View style={{ flex: split() ? 1 : undefined, minWidth: 0, gap: 20 }}>
+              <Each of={[formGen()]}>{() => <FieldsForm draft={draft} formGen={formGen} />}</Each>
+              <LyricsBlock draft={draft} remount={lyricsGen} />
+              <Labeled
+                draft={draft}
+                label={t('meta.fields.comment')}
+                dirty={() => fieldDirty(draft(), 'Comment')}
+                reset={() => {
+                  draft.update((d) => resetFields(d, ['Comment']))
+                  formGen.update((g) => g + 1)
+                }}
+              >
+                <Each of={[formGen()]}>
+                  {() => (
+                    <TextArea
+                      height={TextAreaHeight.Fixed(80)}
+                      accessibilityLabel={t('meta.fields.comment')}
+                      defaultValue={untracked(draft).values.Comment ?? ''}
+                      readonly={draft().saving}
+                      onChange={(e) =>
+                        draft.update((d) => ({ ...d, values: { ...d.values, Comment: e.value } }))
+                      }
+                    />
+                  )}
+                </Each>
+              </Labeled>
+            </View>
           </View>
         </Scroll>
         <If when={draft().error !== null && draft().error !== undefined}>
@@ -691,6 +740,7 @@ function MatchCard(props: {
   formGen: Signal<number>
   lyricsGen: Signal<number>
   pending: Signal<PendingAssets>
+  onSplitChange: (on: boolean) => void
 }) {
   const { matchPrefs, updateMatchPrefs } = useApp().settings
   const draft = props.draft
@@ -705,6 +755,15 @@ function MatchCard(props: {
   const expanded = signal(false)
   const status = signal<string | null>(null)
   const thumbs = signal<Record<string, string>>({})
+  const pendingKey = signal<{ cover: string | null; lyrics: string | null }>({
+    cover: null,
+    lyrics: null,
+  })
+  const appliedKey = signal<{ tags: string | null; cover: string | null; lyrics: string | null }>({
+    tags: null,
+    cover: null,
+    lyrics: null,
+  })
   const assetLabel = (asset: MatchAsset) =>
     t(asset === 'cover' ? 'matchPrefs.fields.cover' : 'matchPrefs.fields.lyrics')
   let searchToken = 0
@@ -722,6 +781,8 @@ function MatchCard(props: {
     const tok = ++searchToken
     searching.set(true)
     status.set(null)
+    appliedKey.set({ tags: null, cover: null, lyrics: null })
+    pendingKey.set({ cover: null, lyrics: null })
     const d = untracked(draft)
     Matcher.search(
       untracked(source),
@@ -739,6 +800,7 @@ function MatchCard(props: {
         if (list.length === 0) {
           candidates.set([])
           expanded.set(false)
+          props.onSplitChange(false)
           status.set(t('meta.editInfo.noOnlineMatch'))
           return
         }
@@ -758,6 +820,7 @@ function MatchCard(props: {
         }
         candidates.set(list)
         expanded.set(true)
+        props.onSplitChange(true)
       },
       (error) => {
         if (!alive || tok !== searchToken) {
@@ -779,6 +842,7 @@ function MatchCard(props: {
       return { ...d, values, error: null }
     })
     props.formGen.update((g) => g + 1)
+    appliedKey.update((k) => ({ ...k, tags: c.key }))
     status.set(t('meta.editInfo.filledTags', { source: fill.sourceLabel }))
   }
   const applyAsset = async (asset: MatchAsset, c: CandidateJs) => {
@@ -794,6 +858,7 @@ function MatchCard(props: {
       asset === 'cover' ? (target ? d.coverFile : d.cover) : target ? d.lrcText : d.values.Lyrics
     const token = ++assetToken
     props.pending.update((p) => ({ ...p, [asset]: token }))
+    pendingKey.update((k) => ({ ...k, [asset]: c.key }))
     const result = await (
       asset === 'cover' && url
         ? Matcher.download(url, `cover-${c.key}-${token}`).then((d) => d?.path)
@@ -803,6 +868,7 @@ function MatchCard(props: {
       return
     }
     props.pending.update((p) => ({ ...p, [asset]: null }))
+    pendingKey.update((k) => ({ ...k, [asset]: null }))
     if (!result?.trim()) {
       status.set(t('meta.editInfo.assetUnavailable', { field }))
       return
@@ -826,11 +892,26 @@ function MatchCard(props: {
       )
       props.lyricsGen.update((g) => g + 1)
     }
+    appliedKey.update((k) => ({ ...k, [asset]: c.key }))
     status.set(t('meta.editInfo.filledAsset', { field, source: c.fill.sourceLabel }))
+  }
+  const applyAll = (c: CandidateJs) => {
+    if (untracked(draft).saving) {
+      return
+    }
+    applyTags(c)
+    if (c.fill.coverUrl) {
+      void applyAsset('cover', c)
+    }
+    if (!cue) {
+      void applyAsset('lyrics', c)
+    }
   }
   const reset = () => {
     // Discard pending results so they cannot overwrite the reset draft.
     props.pending.set({ cover: null, lyrics: null })
+    pendingKey.set({ cover: null, lyrics: null })
+    appliedKey.set({ tags: null, cover: null, lyrics: null })
     draft.update((d) => ({
       ...d,
       values: { ...d.original },
@@ -916,37 +997,44 @@ function MatchCard(props: {
               <Scroll style={{ maxHeight: 220 }}>
                 <View style={{ gap: 2 }}>
                   <Each of={candidates()} key={(c) => c.key}>
-                    {(c) => (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <CandidateRow
+                    {(c) => {
+                      const rowApplied = () =>
+                        appliedKey().tags === c().key ||
+                        appliedKey().cover === c().key ||
+                        appliedKey().lyrics === c().key
+                      return (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 6,
+                            paddingRight: 6,
+                            borderRadius: RADIUS_MD,
+                            backgroundColor: rowApplied() ? alpha(primary(), 0.08) : undefined,
+                          }}
+                        >
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <CandidateRow
+                              c={untracked(c)}
+                              thumb={() => thumbs()[untracked(c).key] ?? null}
+                            />
+                          </View>
+                          <CandidateUseButton
                             c={untracked(c)}
-                            thumb={() => thumbs()[untracked(c).key] ?? null}
-                            onPress={() => applyTags(untracked(c))}
+                            cue={cue}
+                            saving={() => draft().saving}
+                            fetching={() =>
+                              pendingKey().cover === c().key || pendingKey().lyrics === c().key
+                            }
+                            applied={rowApplied}
+                            onUseAll={() => applyAll(untracked(c))}
+                            onCancel={reset}
+                            onUseCover={() => void applyAsset('cover', untracked(c))}
+                            onUseLyrics={() => void applyAsset('lyrics', untracked(c))}
                           />
                         </View>
-                        <TextButton
-                          size="compact"
-                          variant="outline"
-                          label={t('meta.editInfo.useCover')}
-                          accessibilityLabel={t('meta.editInfo.useCandidateCover', {
-                            title: c().title,
-                          })}
-                          disabled={draft().saving || !c().fill.coverUrl}
-                          onPress={() => void applyAsset('cover', untracked(c))}
-                        />
-                        <TextButton
-                          size="compact"
-                          variant="outline"
-                          label={t('meta.editInfo.useLyrics')}
-                          accessibilityLabel={t('meta.editInfo.useCandidateLyrics', {
-                            title: c().title,
-                          })}
-                          disabled={draft().saving || cue}
-                          onPress={() => void applyAsset('lyrics', untracked(c))}
-                        />
-                      </View>
-                    )}
+                      )
+                    }}
                   </Each>
                 </View>
               </Scroll>
@@ -996,13 +1084,175 @@ function MatchCard(props: {
                       ? t('meta.editInfo.collapseCandidates')
                       : t('meta.editInfo.expandCandidates')
                   }
-                  onPress={() => expanded.update((e) => !e)}
+                  onPress={() => {
+                    const next = !untracked(expanded)
+                    expanded.set(next)
+                    props.onSplitChange(next && untracked(candidates).length > 0)
+                  }}
                 />
               </View>
             </If>
           </View>
         </Collapsible>
       </If>
+    </View>
+  )
+}
+
+/** Split button for a candidate row: main "Use" applies all (switches to "Undo" once applied), chevron opens cover/lyrics menu. */
+function CandidateUseButton(props: {
+  c: CandidateJs
+  cue: boolean
+  saving: () => boolean
+  fetching: () => boolean
+  applied: () => boolean
+  onUseAll: () => void
+  onCancel: () => void
+  onUseCover: () => void
+  onUseLyrics: () => void
+}) {
+  const open = signal(false)
+  const hasCover = Boolean(props.c.fill.coverUrl)
+  const disabled = () => props.saving() || props.fetching()
+  const menuItem = (item: {
+    glyph: IconName
+    label: string
+    accessibilityLabel: string
+    disabled: boolean
+    onPress: () => void
+  }) => (
+    <View
+      role="button"
+      accessibilityLabel={item.accessibilityLabel}
+      disabled={item.disabled}
+      onPress={() => {
+        if (item.disabled) {
+          return
+        }
+        open.set(false)
+        item.onPress()
+      }}
+      hoverStyle={item.disabled ? undefined : { backgroundColor: hover() }}
+      activeStyle={item.disabled ? undefined : { backgroundColor: hover() }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 6,
+        opacity: item.disabled ? 0.4 : 1,
+      }}
+    >
+      <Icon name={item.glyph} size={14} color={mutedFg()} />
+      <Text style={{ numberOfLines: 1, fontSize: 13, lineHeight: 14, color: fg() }}>
+        {item.label}
+      </Text>
+    </View>
+  )
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 26,
+        borderRadius: 6,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: border(),
+        opacity: disabled() ? 0.55 : 1,
+      }}
+    >
+      <View
+        role="button"
+        accessibilityLabel={
+          props.applied()
+            ? t('meta.editInfo.cancelCandidateUse', { title: props.c.title })
+            : t('meta.editInfo.useCandidateAll', { title: props.c.title })
+        }
+        disabled={disabled()}
+        onPress={() => {
+          if (disabled()) {
+            return
+          }
+          if (props.applied()) {
+            props.onCancel()
+          } else {
+            props.onUseAll()
+          }
+        }}
+        hoverStyle={disabled() ? undefined : { backgroundColor: hover() }}
+        style={{
+          height: '100%',
+          paddingHorizontal: 10,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 12,
+            lineHeight: 12,
+            fontWeight: '500',
+            color: fg(),
+          }}
+        >
+          {props.fetching()
+            ? t('meta.editInfo.fetchingBtn')
+            : props.applied()
+              ? t('meta.editInfo.cancelUse')
+              : t('meta.editInfo.useAll')}
+        </Text>
+      </View>
+      <View
+        style={{
+          width: 1,
+          height: 14,
+          backgroundColor: border(),
+        }}
+      />
+      <Popover
+        open={open()}
+        onOpenChange={(e) => open.set(e.open)}
+        placement="bottom"
+        align="end"
+        offset={4}
+        popupClass="shadow-lg"
+        popupStyle={popupStyle(0)}
+        trigger={
+          <View
+            role="button"
+            accessibilityLabel={t('meta.editInfo.useMore', { title: props.c.title })}
+            disabled={disabled()}
+            hoverStyle={disabled() ? undefined : { backgroundColor: hover() }}
+            style={{
+              width: 24,
+              height: '100%',
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <Icon name="chevronDown" size={12} color={mutedFg()} />
+          </View>
+        }
+      >
+        <View style={{ gap: 2 }}>
+          {menuItem({
+            glyph: 'disc',
+            label: t('meta.editInfo.useCover'),
+            accessibilityLabel: t('meta.editInfo.useCandidateCover', { title: props.c.title }),
+            disabled: props.saving() || !hasCover,
+            onPress: props.onUseCover,
+          })}
+          {menuItem({
+            glyph: 'note',
+            label: t('meta.editInfo.useLyrics'),
+            accessibilityLabel: t('meta.editInfo.useCandidateLyrics', { title: props.c.title }),
+            disabled: props.saving() || props.cue,
+            onPress: props.onUseLyrics,
+          })}
+        </View>
+      </Popover>
     </View>
   )
 }

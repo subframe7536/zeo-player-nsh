@@ -133,3 +133,166 @@ pub fn download_cover_bytes(agent: &ureq::Agent, url: &str) -> Result<(Vec<u8>, 
         .ok_or_else(|| "Downloaded cover is not a valid image format".to_owned())?;
     Ok((bytes, mime.to_owned()))
 }
+
+/// Extract all leading `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps from an LRC line.
+/// Returns `((raw_tag, ms) list, remaining_body)`.
+fn split_lrc_timestamps(line: &str) -> (Vec<(&str, u64)>, &str) {
+    let mut times = Vec::new();
+    let mut rest = line;
+    while rest.starts_with('[') {
+        let Some(tag_end) = rest.find(']') else {
+            break;
+        };
+        if tag_end < 2 {
+            break;
+        }
+        let tag = &rest[..=tag_end];
+        let inner = &rest[1..tag_end];
+        let Some(ms) = parse_lrc_time_ms(inner) else {
+            break;
+        };
+        times.push((tag, ms));
+        rest = &rest[tag_end + 1..];
+    }
+    (times, rest)
+}
+
+/// Parse `mm:ss`, `mm:ss.x`, `mm:ss.xx`, or `mm:ss.xxx` into milliseconds.
+fn parse_lrc_time_ms(inner: &str) -> Option<u64> {
+    let (mins, secs) = inner.split_once(':')?;
+    if mins.is_empty() || mins.len() > 3 || !mins.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (int, frac) = match secs.split_once('.') {
+        Some((int, frac)) => (int, Some(frac)),
+        None => (secs, None),
+    };
+    if int.len() != 2 || !int.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let frac_ms = match frac {
+        Some(f) if !f.is_empty() && f.len() <= 3 && f.bytes().all(|b| b.is_ascii_digit()) => {
+            let val: u64 = f.parse().ok()?;
+            match f.len() {
+                1 => val * 100,
+                2 => val * 10,
+                _ => val,
+            }
+        }
+        Some(_) => return None,
+        None => 0,
+    };
+    let minutes: u64 = mins.parse().ok()?;
+    let seconds: u64 = int.parse().ok()?;
+    Some(minutes * 60_000 + seconds * 1000 + frac_ms)
+}
+
+/// Merge translated LRC lines into original LRC lines using identical timestamps.
+///
+/// The emitted translation line reuses the original line's exact timestamp tag so
+/// `zeo_metadata::lyrics::parse_lyric` (exact `f64` equality) always pairs them.
+/// Matches exact millisecond timestamps first, then falls back to the nearest
+/// translation within 50 ms to handle centisecond/millisecond rounding differences.
+pub fn merge_translation_lrc(origin: &str, trans: &str) -> String {
+    use std::collections::BTreeMap;
+
+    let mut trans_map: BTreeMap<u64, String> = BTreeMap::new();
+    for line in trans.lines() {
+        let line = line.trim_end_matches(['\r', '\n']);
+        let (times, body) = split_lrc_timestamps(line);
+        if times.is_empty() {
+            continue;
+        }
+        let text = body.trim();
+        // Skip empty lines and QQ Music "//" untranslated placeholders.
+        if text.is_empty() || text == "//" {
+            continue;
+        }
+        for (_, ms) in times {
+            trans_map.entry(ms).or_insert_with(|| text.to_owned());
+        }
+    }
+    if trans_map.is_empty() {
+        return origin.to_owned();
+    }
+
+    let lookup = |ms: u64, orig_text: &str| -> Option<&str> {
+        let found = trans_map.get(&ms).or_else(|| {
+            const TOLERANCE_MS: u64 = 50;
+            let lo = ms.saturating_sub(TOLERANCE_MS);
+            let hi = ms.saturating_add(TOLERANCE_MS);
+            trans_map
+                .range(lo..=hi)
+                .min_by_key(|(t, _)| t.abs_diff(ms))
+                .map(|(_, v)| v)
+        })?;
+        let trimmed = found.trim();
+        if trimmed.is_empty() || trimmed == orig_text {
+            None
+        } else {
+            Some(trimmed)
+        }
+    };
+
+    let mut out = String::with_capacity(origin.len() + trans.len());
+    for line in origin.lines() {
+        let line = line.trim_end_matches(['\r', '\n']);
+        let (times, body) = split_lrc_timestamps(line);
+        let orig_text = body.trim();
+        if times.is_empty() || orig_text.is_empty() {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if times.len() == 1 {
+            let (tag, ms) = times[0];
+            out.push_str(line);
+            out.push('\n');
+            if let Some(tr) = lookup(ms, orig_text) {
+                out.push_str(tag);
+                out.push_str(tr);
+                out.push('\n');
+            }
+        } else {
+            // Split multi-timestamp lines so each occurrence pairs with its translation.
+            for (tag, ms) in times {
+                out.push_str(tag);
+                out.push_str(orig_text);
+                out.push('\n');
+                if let Some(tr) = lookup(ms, orig_text) {
+                    out.push_str(tag);
+                    out.push_str(tr);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+    out.trim_end_matches('\n').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merges_exact_and_near_timestamps() {
+        let origin = "[ti:Song]\n[00:01.00]Hello\n[00:05.12]World\n[00:10.00]Same";
+        let trans = "[00:01.00]你好\n[00:05.125]世界\n[00:10.00]Same";
+        let merged = merge_translation_lrc(origin, trans);
+        assert_eq!(
+            merged,
+            "[ti:Song]\n[00:01.00]Hello\n[00:01.00]你好\n[00:05.12]World\n[00:05.12]世界\n[00:10.00]Same"
+        );
+    }
+
+    #[test]
+    fn skips_qq_placeholders_and_handles_multi_timestamps() {
+        let origin = "[00:01.00][00:20.00]Chorus\n[00:05.00]Solo";
+        let trans = "[00:01.00]副歌\n[00:20.00]副歌\n[00:05.00]//";
+        let merged = merge_translation_lrc(origin, trans);
+        assert_eq!(
+            merged,
+            "[00:01.00]Chorus\n[00:01.00]副歌\n[00:20.00]Chorus\n[00:20.00]副歌\n[00:05.00]Solo"
+        );
+    }
+}

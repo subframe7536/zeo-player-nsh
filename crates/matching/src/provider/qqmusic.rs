@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use zeo_types::config::MatchSource;
 
 use crate::model::MatchCandidate;
-use crate::provider::{MetadataProvider, encode_uri, extract_year};
+use crate::provider::{MetadataProvider, encode_uri, extract_year, merge_translation_lrc};
 
 pub struct QQMusicProvider {
     agent: ureq::Agent,
@@ -202,10 +202,20 @@ pub(crate) fn parse_lyric_response(body: &str) -> Result<Option<String>, String>
         .map_err(|e| format!("Failed to Base64-decode QM lyric: {e}"))?;
     let text = String::from_utf8_lossy(&decoded).trim().to_owned();
     if text.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(text))
+        return Ok(None);
     }
+    let trans = v
+        .get("trans")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|enc| base64::engine::general_purpose::STANDARD.decode(enc).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
+        .filter(|s| !s.is_empty());
+    Ok(Some(match trans {
+        Some(t) => merge_translation_lrc(&text, &t),
+        None => text,
+    }))
 }
 
 #[cfg(test)]
@@ -258,5 +268,16 @@ mod tests {
         let fixture = format!(r#"{{"lyric":"{b64}"}}"#);
         let lrc = parse_lyric_response(&fixture).unwrap();
         assert_eq!(lrc.as_deref(), Some("[00:00.00]晴天"));
+
+        let orig = base64::engine::general_purpose::STANDARD
+            .encode("[00:01.00]Hello\n[00:05.00]Instrumental");
+        let trans =
+            base64::engine::general_purpose::STANDARD.encode("[00:01.00]你好\n[00:05.00]//");
+        let bilingual = format!(r#"{{"lyric":"{orig}","trans":"{trans}"}}"#);
+        let merged = parse_lyric_response(&bilingual).unwrap();
+        assert_eq!(
+            merged.as_deref(),
+            Some("[00:01.00]Hello\n[00:01.00]你好\n[00:05.00]Instrumental")
+        );
     }
 }
