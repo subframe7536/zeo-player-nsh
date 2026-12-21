@@ -40,6 +40,8 @@ jobs:
   # When TSX UI (`index.tsx` / `src` / `tests`) or its native modules change,
   # also run `nsh check .` (type check) and `nsh test` (headless UI tests).
   scope:
+    # Skip CI on release commits created by `pnpm release` ("Release v{version}").
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release v')
     runs-on: ubuntu-latest
     outputs:
       test: ${{ steps.scope.outputs.TEST_PKGS }}
