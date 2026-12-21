@@ -1,4 +1,4 @@
-import { signal, untracked, View, Text, cleanup, computed, Scroll } from 'nsh'
+import { signal, untracked, View, Text, cleanup, computed, Scroll, windowSize } from 'nsh'
 import { Tab, Collapsible } from 'nsh/base'
 import { t } from 'nsh/i18n'
 import { Matcher } from 'zeo-matcher'
@@ -16,7 +16,6 @@ import { RADIUS_MD, TextButton, IconButton } from '../../components/ui/Button'
 import { Checkbox } from '../../components/ui/Checkbox'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
 import { TabList } from '../../components/ui/Tabs'
-import { CornerClose } from '../../components/ui/ToolButton'
 import { useApp } from '../../hooks/useApp'
 import {
   hover,
@@ -320,13 +319,20 @@ export function BatchMatchDialog(props: { paths: Array<string>; onClose: () => v
   )
   return (
     <Modal onClose={close}>
-      <DialogContent width={680} style={{ gap: 12 }}>
-        <CornerClose label={t('meta.matchDialog.close')} onPress={close} />
-        <DialogHeader
-          title={t('meta.matchDialog.title')}
-          description={t('meta.matchDialog.description')}
-        />
-        <View style={{ gap: 10 }}>
+      <DialogContent width={680}>
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <DialogHeader title={t('meta.matchDialog.title')} />
+          <IconButton
+            name="close"
+            size={16}
+            label={t('meta.matchDialog.close')}
+            tint={mutedFg()}
+            onPress={close}
+          />
+        </View>
+        <View style={{ gap: 10, flexShrink: 1, minHeight: 0 }}>
           {card(
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -433,45 +439,50 @@ export function BatchMatchDialog(props: { paths: Array<string>; onClose: () => v
               </Text>
             </If>
           </View>
-          <Scroll
-            style={{
-              height: 248,
-              minHeight: 120,
-              flexShrink: 1,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: border(),
-            }}
+          <If
+            when={shown().length > 0}
+            else={
+              <View
+                style={{
+                  height: Math.max(80, Math.min(windowSize().height - 380, 560)),
+                  minHeight: 80,
+                  flexShrink: 1,
+                  width: '100%',
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: border(),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <Icon name="smart" size={22} color={faint()} />
+                <Text style={{ fontSize: 13, lineHeight: 15, fontWeight: '500', color: fg() }}>
+                  {stage() === 'idle'
+                    ? t('meta.matchDialog.emptyIdle', { count: total })
+                    : stage() === 'matching'
+                      ? t('meta.matchDialog.emptyMatching')
+                      : t('meta.matchDialog.emptyFiltered')}
+                </Text>
+                <Text style={{ fontSize: 12, lineHeight: 14, color: mutedFg() }}>
+                  {stage() === 'idle'
+                    ? t('meta.matchDialog.emptyIdleDesc')
+                    : stage() === 'matching'
+                      ? t('meta.matchDialog.emptyMatchingDesc')
+                      : t('meta.matchDialog.emptyFilteredDesc')}
+                </Text>
+              </View>
+            }
           >
-            <If
-              when={shown().length > 0}
-              else={
-                <View
-                  style={{
-                    height: 244,
-                    width: '100%',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Icon name="smart" size={22} color={faint()} />
-                  <Text style={{ fontSize: 13, lineHeight: 15, fontWeight: '500', color: fg() }}>
-                    {stage() === 'idle'
-                      ? t('meta.matchDialog.emptyIdle', { count: total })
-                      : stage() === 'matching'
-                        ? t('meta.matchDialog.emptyMatching')
-                        : t('meta.matchDialog.emptyFiltered')}
-                  </Text>
-                  <Text style={{ fontSize: 12, lineHeight: 14, color: mutedFg() }}>
-                    {stage() === 'idle'
-                      ? t('meta.matchDialog.emptyIdleDesc')
-                      : stage() === 'matching'
-                        ? t('meta.matchDialog.emptyMatchingDesc')
-                        : t('meta.matchDialog.emptyFilteredDesc')}
-                  </Text>
-                </View>
-              }
+            <Scroll
+              style={{
+                height: Math.max(80, Math.min(windowSize().height - 380, 560)),
+                minHeight: 80,
+                flexShrink: 1,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: border(),
+              }}
             >
               <View>
                 <Each of={shown()} key={([r, i]) => `${i}:${r.checked}:${r.selected}`}>
@@ -639,8 +650,8 @@ export function BatchMatchDialog(props: { paths: Array<string>; onClose: () => v
                   }}
                 </Each>
               </View>
-            </If>
-          </Scroll>
+            </Scroll>
+          </If>
           {card(
             <>
               <SectionTitle title={t('meta.matchDialog.writeFields')} />

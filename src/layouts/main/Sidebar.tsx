@@ -146,15 +146,6 @@ function Body() {
                 lineHeight: 10,
                 fontWeight: '500',
                 color: searchHint(),
-                paddingHorizontal: 5,
-                paddingVertical: 2,
-                borderRadius: 4,
-                borderWidth: 1,
-                borderColor: mica()
-                  ? blackA(0.12)
-                  : acrylic()
-                    ? 'transparent'
-                    : alpha(border(), 0.5),
               }}
             >
               {shortcutHint}

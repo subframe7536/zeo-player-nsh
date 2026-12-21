@@ -4,7 +4,7 @@ import { MetaTools } from 'zeo-core'
 
 import { CheckWithLabel } from '../../../components/forms/CheckWithLabel'
 import { Select } from '../../../components/forms/Select'
-import { TextButton } from '../../../components/ui/Button'
+import { IconButton, TextButton } from '../../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../../components/ui/Dialog'
 import { useApp } from '../../../hooks/useApp'
 import { mutedFg } from '../../../styles/theme'
@@ -75,10 +75,18 @@ export function ConvertDialog(props: { paths: Array<string>; onClose: () => void
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <DialogHeader
-          title={t('meta.convertDialog.title')}
-          description={t('meta.convertDialog.description')}
-        />
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <DialogHeader title={t('meta.convertDialog.title')} />
+          <IconButton
+            name="close"
+            size={16}
+            label={t('common.close')}
+            tint={mutedFg()}
+            onPress={props.onClose}
+          />
+        </View>
         <View style={{ gap: 10 }}>
           <WrapRow label={t('meta.exportDialog.formatLabel')}>
             <Select

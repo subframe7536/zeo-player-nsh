@@ -30,7 +30,7 @@ export function DialogContent(props: DialogContentProps) {
           width: own.width,
           maxWidth: Math.max(windowSize().width - 32, 240),
           maxHeight: Math.max(windowSize().height - 80, 240),
-          padding: 24,
+          padding: 16,
           gap: 16,
           borderRadius: RADIUS_LG,
           borderWidth: 1,

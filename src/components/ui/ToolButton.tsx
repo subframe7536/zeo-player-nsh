@@ -27,13 +27,13 @@ export function ToolButton(props: {
   )
 }
 
-/** Close button in the top-right corner of a dialog: flush to corner, 24pt hit target. */
+/** Close button in the top-right corner of a dialog: matches EditInfoDialog close icon size. */
 export function CornerClose(props: { label: string; onPress: () => void }) {
   return (
-    <View style={{ position: 'absolute', top: 8, right: 8 }}>
+    <View style={{ position: 'absolute', top: 12, right: 12 }}>
       <IconButton
         name="close"
-        size={12}
+        size={16}
         label={props.label}
         tint={mutedFg()}
         onPress={props.onPress}

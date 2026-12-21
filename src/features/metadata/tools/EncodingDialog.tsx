@@ -1,11 +1,10 @@
-import { signal, Text } from 'nsh'
+import { signal, Text, View } from 'nsh'
 import { t } from 'nsh/i18n'
 import { MetaTools } from 'zeo-core'
 import type { PreviewLine } from 'zeo-core'
 
-import { TextButton } from '../../../components/ui/Button'
+import { IconButton, TextButton } from '../../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../../components/ui/Dialog'
-import { CornerClose } from '../../../components/ui/ToolButton'
 import { mutedFg } from '../../../styles/theme'
 import { formatBatchFailure, PreviewList } from '../widgets'
 
@@ -37,11 +36,18 @@ export function EncodingDialog(props: { paths: Array<string>; onClose: () => voi
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <CornerClose label={t('meta.encodingDialog.close')} onPress={props.onClose} />
-        <DialogHeader
-          title={t('meta.encodingDialog.title')}
-          description={t('meta.encodingDialog.description')}
-        />
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <DialogHeader title={t('meta.encodingDialog.title')} />
+          <IconButton
+            name="close"
+            size={16}
+            label={t('meta.encodingDialog.close')}
+            tint={mutedFg()}
+            onPress={props.onClose}
+          />
+        </View>
         <PreviewList lines={preview()} />
         <If when={note() !== null && note() !== undefined}>
           <Text style={{ numberOfLines: 2, fontSize: 12, color: mutedFg() }}>{note() ?? ''}</Text>

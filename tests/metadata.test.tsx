@@ -6,9 +6,8 @@ import { corpusPath, gotoFolders, hasCorpus, rootName, start, texts } from './su
 
 /** Separator error message for batch rename / header inline rename in corpus. */
 const SEPARATOR_ERROR = String.raw`仅支持重命名文件名，不能包含目录分隔符（/ 或 \）`
-/** Description text in the tag history dialog. */
-const HISTORY_HINT =
-  '保留最近 30 次写回的旧值（含封面）。展开批次可查看字段旧值并多选曲目按子集还原，还原同样记入历史。'
+/** Empty-state text in the tag history dialog. */
+const HISTORY_HINT = '还没有标签历史。保存写回前会自动记下旧值。'
 
 // Even when a subfolder is currently selected, clicking the parent folder's collapse
 // button must collapse it (hiding child items in the tree).

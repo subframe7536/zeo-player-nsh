@@ -5,7 +5,7 @@ import type { HistoryBatch } from 'zeo-core'
 
 import { SearchBox } from '../../../components/forms/SearchBox'
 import { Icon } from '../../../components/icons/Icon'
-import { TextButton } from '../../../components/ui/Button'
+import { IconButton, TextButton } from '../../../components/ui/Button'
 import { Checkbox } from '../../../components/ui/Checkbox'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../../components/ui/Dialog'
 import { formatDateTime } from '../../../lib/format'
@@ -160,11 +160,19 @@ export function HistoryDialog(props: { selected: Array<string>; onClose: () => v
           : t('meta.historyDialog.empty')
   return (
     <Modal onClose={props.onClose}>
-      <DialogContent width={640}>
-        <DialogHeader
-          title={t('meta.historyDialog.title')}
-          description={t('meta.historyDialog.description')}
-        />
+      <DialogContent width={520}>
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <DialogHeader title={t('meta.historyDialog.title')} />
+          <IconButton
+            name="close"
+            size={16}
+            label={t('common.close')}
+            tint={mutedFg()}
+            onPress={props.onClose}
+          />
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <If when={hasSelected}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

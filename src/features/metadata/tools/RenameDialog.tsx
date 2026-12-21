@@ -2,10 +2,9 @@ import { signal, linkedSignal, computed, effect, untracked, View, Text, Scroll }
 import { t } from 'nsh/i18n'
 import { MetaTools } from 'zeo-core'
 
-import { TextButton, RADIUS_MD } from '../../../components/ui/Button'
+import { IconButton, TextButton, RADIUS_MD } from '../../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../../components/ui/Dialog'
 import { TextInput } from '../../../components/ui/TextInput'
-import { CornerClose } from '../../../components/ui/ToolButton'
 import { destructive, mutedFg, hover, fg, faint } from '../../../styles/theme'
 import { useMetadataWorkspace } from '../tableState'
 import { formatRenameError, SectionTitle, PreviewList } from '../widgets'
@@ -130,11 +129,18 @@ export function RenameDialog(props: { paths: Array<string>; onClose: () => void 
   return (
     <Modal onClose={props.onClose}>
       <DialogContent width={520}>
-        <CornerClose label={t('meta.renameDialog.close')} onPress={props.onClose} />
-        <DialogHeader
-          title={t('meta.renameDialog.title')}
-          description={t('meta.renameDialog.description')}
-        />
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <DialogHeader title={t('meta.renameDialog.title')} />
+          <IconButton
+            name="close"
+            size={16}
+            label={t('meta.renameDialog.close')}
+            tint={mutedFg()}
+            onPress={props.onClose}
+          />
+        </View>
         <View style={{ gap: 6 }}>
           <TextInput
             accessibilityLabel={t('meta.renameDialog.templateLabel')}
