@@ -45,7 +45,6 @@ export function AlbumsPage() {
           <View
             style={{
               flex: 1,
-              opacity: drill.gridOpacity,
               visibility: drill.gridHidden() ? 'hidden' : 'visible',
               pointerEvents: (albumSel() ?? null) !== null ? 'none' : 'auto',
             }}
@@ -55,9 +54,16 @@ export function AlbumsPage() {
               groups={groups}
               title={t('nav.albums')}
               subtitle={t('browse.albumsCount', { count: groups().length })}
+              headerStyle={{ opacity: drill.gridOpacity }}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setAlbumSel(untracked(g).key)}>
-                  <View style={{ width: '100%', aspectRatio: 1 }}>
+                  <View
+                    style={{
+                      width: '100%',
+                      aspectRatio: 1,
+                      opacity: drill.activeKey() === g().key ? 1 : drill.gridOpacity,
+                    }}
+                  >
                     <If when={albumSel() !== g().key}>
                       <If
                         when={coversOn()}
@@ -86,7 +92,11 @@ export function AlbumsPage() {
                       </If>
                     </If>
                   </View>
-                  <CardText title={g().title} subtitle={g().subtitle} />
+                  <CardText
+                    title={g().title}
+                    subtitle={g().subtitle}
+                    style={{ opacity: drill.gridOpacity }}
+                  />
                 </GridCard>
               )}
             />

@@ -1,5 +1,5 @@
 import { View, Text, List } from 'nsh'
-import type { ListRef } from 'nsh'
+import type { ListRef, StyleProp, ViewStyle } from 'nsh'
 import { Button } from 'nsh/base'
 import type { GroupJs } from 'zeo-core'
 
@@ -36,14 +36,22 @@ export function GridCard(props: { label: string; onPress: () => void; children: 
   )
 }
 
-export function CardText(props: { title: string; subtitle: string; center?: boolean }) {
+export function CardText(props: {
+  title: string
+  subtitle: string
+  center?: boolean
+  style?: StyleProp<ViewStyle>
+}) {
   return (
     <View
-      style={{
-        gap: STACK_GAP,
-        paddingHorizontal: 2,
-        alignItems: props.center ? 'center' : undefined,
-      }}
+      style={[
+        {
+          gap: STACK_GAP,
+          paddingHorizontal: 2,
+          alignItems: props.center ? 'center' : undefined,
+        },
+        props.style,
+      ]}
     >
       <Text
         style={{ numberOfLines: 1, fontSize: 14, lineHeight: 14, fontWeight: '600', color: fg() }}
@@ -62,17 +70,24 @@ export function GroupGrid(props: {
   testID?: string
   title: string
   subtitle: string
+  headerStyle?: StyleProp<ViewStyle>
   card: (g: () => GroupJs) => unknown
   gridRef?: (ref: ListRef) => void
 }) {
   return (
     <View testID={props.testID} style={{ flex: 1 }}>
-      <PageHeader title={props.title} subtitle={props.subtitle} />
       <List
         each={props.groups()}
         keyExtractor={(g) => g.key}
         numColumns={gridColumns()}
         estimatedItemSize={240}
+        header={
+          <PageHeader
+            title={props.title}
+            subtitle={props.subtitle}
+            style={[{ marginHorizontal: -(PAGE_X - CARD_PAD) }, props.headerStyle]}
+          />
+        }
         contentStyle={{ paddingHorizontal: PAGE_X - CARD_PAD, paddingBottom: BAR_SPACE }}
         style={{ flex: 1 }}
         ref={props.gridRef}

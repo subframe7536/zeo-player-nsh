@@ -5,7 +5,6 @@ import {
   effect,
   linkedSignal,
   reduceMotion,
-  signal,
   untracked,
   View,
 } from 'nsh'
@@ -82,6 +81,7 @@ export function PageTransition(props: { animate: boolean; children: JSX.Element 
 export function createDrillState(selection: () => string | null | undefined) {
   const initial = untracked(selection) ?? null
   let shownKey: string | null = initial
+  let shownActiveKey: string | null = initial
   const renderedKey = linkedSignal<string | null>(() => {
     const next = selection() ?? null
     if (next !== null) {
@@ -94,7 +94,27 @@ export function createDrillState(selection: () => string | null | undefined) {
     }
     return shownKey
   })
-  const gridHidden = signal(initial !== null)
+  const activeKey = linkedSignal<string | null>(() => {
+    const next = selection() ?? null
+    if (next !== null) {
+      shownActiveKey = next
+      return next
+    }
+    if (untracked(reduceMotion)) {
+      shownActiveKey = null
+      return null
+    }
+    return shownActiveKey
+  })
+  let isGridHidden = initial !== null
+  const gridHidden = linkedSignal<boolean>(() => {
+    const next = selection() ?? null
+    if (next === null) {
+      isGridHidden = false
+      return false
+    }
+    return isGridHidden
+  })
   const gridOpacity = createAnimatedValue(initial !== null ? 0 : 1)
   const detailOpacity = createAnimatedValue(initial !== null ? 1 : 0)
   const detailShift = createAnimatedValue(0)
@@ -119,6 +139,7 @@ export function createDrillState(selection: () => string | null | undefined) {
         detailShift.set(0)
         queueMicrotask(() => {
           if (active && gen === my && (untracked(selection) ?? null) !== null) {
+            isGridHidden = true
             gridHidden.set(true)
           }
         })
@@ -130,11 +151,13 @@ export function createDrillState(selection: () => string | null | undefined) {
         if (!active || gen !== my) {
           return
         }
+        isGridHidden = false
         gridHidden.set(false)
         void gridOpacity.timing(0, { duration: GRID_OUT_MS, easing: 'easeOut' })
         void detailShift.timing(0, { duration: DRILL_IN_MS, easing: DRILL_IN_EASE })
         void detailOpacity.timing(1, { duration: DRILL_IN_MS, easing: 'easeOut' }).then((done) => {
           if (active && done.finished && gen === my && (untracked(selection) ?? null) !== null) {
+            isGridHidden = true
             gridHidden.set(true)
           }
         })
@@ -144,19 +167,18 @@ export function createDrillState(selection: () => string | null | undefined) {
         gridOpacity.set(1)
         detailOpacity.set(0)
         detailShift.set(0)
-        queueMicrotask(() => {
-          if (active && gen === my && (untracked(selection) ?? null) === null) {
-            gridHidden.set(false)
-          }
-        })
         return
       }
       queueMicrotask(() => {
         if (!active || gen !== my) {
           return
         }
-        gridHidden.set(false)
-        void gridOpacity.timing(1, { duration: GRID_IN_MS, easing: 'easeOut' })
+        void gridOpacity.timing(1, { duration: GRID_IN_MS, easing: 'easeOut' }).then((done) => {
+          if (active && done.finished && gen === my && (untracked(selection) ?? null) === null) {
+            shownActiveKey = null
+            activeKey.set(null)
+          }
+        })
         void detailShift.timing(DRILL_SHIFT, { duration: DRILL_OUT_MS, easing: DRILL_OUT_EASE })
         void detailOpacity
           .timing(0, { duration: DRILL_OUT_MS, easing: DRILL_OUT_EASE })
@@ -169,5 +191,5 @@ export function createDrillState(selection: () => string | null | undefined) {
       })
     }
   })
-  return { renderedKey, gridHidden, gridOpacity, detailOpacity, detailShift }
+  return { renderedKey, activeKey, gridHidden, gridOpacity, detailOpacity, detailShift }
 }

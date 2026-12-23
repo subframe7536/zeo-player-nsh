@@ -46,7 +46,6 @@ export function ArtistsPage() {
           <View
             style={{
               flex: 1,
-              opacity: drill.gridOpacity,
               visibility: drill.gridHidden() ? 'hidden' : 'visible',
               pointerEvents: (artistSel() ?? null) !== null ? 'none' : 'auto',
             }}
@@ -56,9 +55,16 @@ export function ArtistsPage() {
               groups={groups}
               title={t('nav.artists')}
               subtitle={t('browse.artistsCount', { count: groups().length })}
+              headerStyle={{ opacity: drill.gridOpacity }}
               card={(g) => (
                 <GridCard label={g().title} onPress={() => setArtistSel(untracked(g).key)}>
-                  <View style={{ width: '100%', aspectRatio: 1 }}>
+                  <View
+                    style={{
+                      width: '100%',
+                      aspectRatio: 1,
+                      opacity: drill.activeKey() === g().key ? 1 : drill.gridOpacity,
+                    }}
+                  >
                     <If when={artistSel() !== g().key}>
                       <If
                         when={coversOn()}
@@ -80,7 +86,11 @@ export function ArtistsPage() {
                       </If>
                     </If>
                   </View>
-                  <CardText title={g().title} subtitle={albumsText(g())} />
+                  <CardText
+                    title={g().title}
+                    subtitle={albumsText(g())}
+                    style={{ opacity: drill.gridOpacity }}
+                  />
                 </GridCard>
               )}
             />
