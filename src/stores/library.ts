@@ -1,6 +1,7 @@
 // Library scan and version signals, plus native library commands.
 
 import { computed } from 'nsh'
+import { FileDialog } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Library } from 'zeo-core'
 
@@ -36,14 +37,29 @@ export function rebuild(): void {
 
 /** Open system folder picker and return a localized status summary (`null` if cancelled). */
 export async function pickMusicFolders(): Promise<string | null> {
-  const r = await Library.pickFolders(t('settings.library.pickTitle'))
-  if (r === null || r === undefined) {
-    return null
-  }
-  if (r.unsupported) {
+  let picked: string[]
+  try {
+    picked = await FileDialog.openFolders({ title: t('settings.library.pickTitle') })
+  } catch {
     return t('settings.library.pickUnsupported')
   }
-  const lines = r.added.map((path) => t('settings.library.addedFolder', { path }))
-  lines.push(...r.errors)
+  if (picked.length === 0) {
+    return null
+  }
+  const added: string[] = []
+  const errors: string[] = []
+  for (const path of picked) {
+    try {
+      Library.addRoot(path)
+      added.push(path)
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error))
+    }
+  }
+  if (added.length > 0) {
+    Library.scan()
+  }
+  const lines = added.map((path) => t('settings.library.addedFolder', { path }))
+  lines.push(...errors)
   return lines.join('\n')
 }

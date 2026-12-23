@@ -705,7 +705,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1804,9 +1804,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "265ec0e2f37cf71719f59a79d64e295cdf4e4adfbb34c2911d938d3713ee2059"
+checksum = "18e38a6f4836e9b9fce877570f4fa155694b3a4881c60e9cf5f4fc4ca929cde3"
 dependencies = [
  "chrono",
  "html5ever",
@@ -1824,9 +1824,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1899531bfae6353441adb749ea2a1bb1029ee33cb54e84652b4591d70692af3"
+checksum = "b98c4d93718f23d64b8c4a3908b897fb934ea8ed2e8dc61f51c6f325888b0e0a"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -1859,9 +1859,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.10.1"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ce2ae5d1cade993724f7a48b0e2c81dc9eae1a2942f172513948ce19a7d2e81"
+checksum = "99bdc0b86122c4fdbed6ccf294fe56adbd49051c89b998c1e1c34ce6ad6dacef"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -2702,7 +2702,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2794,7 +2794,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -3287,9 +3287,9 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae92eb1b204bfd239b5c463e1bd2c3ce4913d2d3abfb5c64f5cfee9d65e5c68"
+checksum = "53d148f24fdaab91dc43a46c92c0f7e5723ed36d5a6b1f3c7bda93203420a574"
 dependencies = [
  "serde",
  "slotmap",
@@ -3306,7 +3306,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3875,7 +3875,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -13,6 +13,7 @@ import { SettingSection } from '../../components/forms/SettingSection'
 import { Icon } from '../../components/icons/Icon'
 import { TextButton, RADIUS_MD } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/TextInput'
+import { pickFile } from '../../lib/fileDialog'
 import { useApp } from '../../hooks/useApp'
 import { useDraft } from '../../hooks/useDraft'
 import { setConfig } from '../../stores/settings'
@@ -321,7 +322,7 @@ export function FfmpegSection() {
     }
   }
   const pick = async () => {
-    const file = await MetaTools.pickFile(t('settings.other.ffmpegPickTitle'), '', [])
+    const file = await pickFile(t('settings.other.ffmpegPickTitle'))
     if (file !== null && file !== undefined) {
       draft.set(file)
       setConfig('ffmpeg_path', file)

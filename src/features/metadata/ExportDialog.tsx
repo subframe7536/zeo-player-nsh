@@ -8,6 +8,7 @@ import { Select } from '../../components/forms/Select'
 import { TextButton } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
 import { TextInput } from '../../components/ui/TextInput'
+import { pickFolder as pickSystemFolder } from '../../lib/fileDialog'
 import { mutedFg } from '../../styles/theme'
 
 import { formatRenameError, WrapRow, SectionTitle, PreviewList } from './widgets'
@@ -117,7 +118,7 @@ export function ExportDialog(props: {
   const preview = computed(() => MetaTools.exportPreview(json(), sample, firstLyrics()))
   const set = (patch: Partial<ExportOpts>) => opts.update((o) => ({ ...o, ...patch }))
   const pickFolder = async () => {
-    const dir = await MetaTools.pickDir(t('meta.exportDialog.pickFolderTitle'))
+    const dir = await pickSystemFolder(t('meta.exportDialog.pickFolderTitle'))
     if (dir !== null && dir !== undefined) {
       set({ folder: dir })
     }

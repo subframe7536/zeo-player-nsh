@@ -13,6 +13,7 @@ import type { IconName } from '../../components/icons/Icon'
 import { CueBadge } from '../../components/media/Badges'
 import { Cover } from '../../components/media/Cover'
 import { popupStyle } from '../../components/menu/MenuParts'
+import { pickCoverFile } from '../../lib/fileDialog'
 import { IconButton, TextButton, Tip } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
 import { TextArea, TextAreaHeight, TextInput } from '../../components/ui/TextInput'
@@ -492,11 +493,7 @@ function FileCard(props: { draft: Signal<TagDraft>; info: ReturnType<typeof Meta
       d.coverTarget ? { ...d, coverFile: c, error: null } : { ...d, cover: c, error: null },
     )
   const pick = async () => {
-    const file = await MetaTools.pickFile(
-      t('meta.single.pickCoverTitle'),
-      t('meta.single.pickCoverFilter'),
-      ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
-    )
+    const file = await pickCoverFile()
     if (file === null || file === undefined) {
       return
     }

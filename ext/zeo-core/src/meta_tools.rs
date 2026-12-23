@@ -1040,21 +1040,6 @@ impl MetaTools {
         .map_err(|e| e.to_string())?
     }
 
-    /// Opens the system file picker for a single file (`exts` without dots); `null` if cancelled.
-    pub async fn pick_file(title: String, filter: String, exts: Vec<String>) -> Option<String> {
-        let mut dialog = nsh_core::file_dialog::OpenDialog::files().title(title);
-        if !exts.is_empty() {
-            dialog = dialog.filter(nsh_core::file_dialog::FileFilter::new(filter, exts));
-        }
-        first_pick(pick_paths(dialog).await)
-    }
-
-    /// Opens the system folder picker for a single folder; `null` if cancelled.
-    pub async fn pick_dir(title: String) -> Option<String> {
-        let dialog = nsh_core::file_dialog::OpenDialog::folders().title(title);
-        first_pick(pick_paths(dialog).await)
-    }
-
     /// Reads a text file (auto-detects UTF-8 / BOM / GBK, normalizes `\r\n` to `\n`).
     pub fn read_text_file(path: String) -> Result<String, String> {
         let bytes = std::fs::read(&path).map_err(|e| format!("read_lyrics:{e}"))?;
@@ -1369,17 +1354,6 @@ impl MetaTools {
             job.cancel();
         }
     }
-}
-
-/// The first path of an open dialog's answer (`None` when cancelled or when the
-/// dialog could not show).
-fn first_pick(answer: Result<Option<Vec<std::path::PathBuf>>, String>) -> Option<String> {
-    answer
-        .ok()
-        .flatten()?
-        .into_iter()
-        .next()
-        .map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

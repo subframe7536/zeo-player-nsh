@@ -47,17 +47,6 @@ pub struct WatchStatusJs {
     pub error: Option<String>,
 }
 
-/// Result of `Library.pickFolders`.
-#[derive(Debug, Clone, Default, PartialEq, JsObject)]
-pub struct PickFoldersResult {
-    /// Whether the platform has no folder picker (the dialog could not show).
-    pub unsupported: bool,
-    /// Newly added folder paths.
-    pub added: Vec<String>,
-    /// Error messages for folders that failed to add.
-    pub errors: Vec<String>,
-}
-
 fn progress_js() -> ScanProgressJs {
     let p = library_store().progress();
     ScanProgressJs {
@@ -638,45 +627,6 @@ impl Library {
         library_store().remove_under(&path);
         refresh_now();
         roots
-    }
-
-    /// Opens the system folder picker with `title`; adds selected folders and scans.
-    /// Returns `{ unsupported, added, errors }` (`null` if cancelled).
-    pub async fn pick_folders(title: Option<String>) -> Option<PickFoldersResult> {
-        let mut dialog = nsh_core::file_dialog::OpenDialog::folders()
-            .multiple(true)
-            .title(title.unwrap_or_else(|| "Add Music Folders".to_owned()));
-        if let Some(start) = dirs::audio_dir().or_else(dirs::home_dir) {
-            dialog = dialog.directory(start);
-        }
-        let picked = match pick_paths(dialog).await {
-            Ok(Some(paths)) => paths,
-            Ok(None) => return None,
-            // No file dialog on this platform: the UI explains instead.
-            Err(_) => {
-                return Some(PickFoldersResult {
-                    unsupported: true,
-                    ..PickFoldersResult::default()
-                });
-            }
-        };
-        let lib = library_store();
-        let mut added = Vec::new();
-        let mut errors = Vec::new();
-        for path in picked {
-            match lib.add_root(&path.to_string_lossy()) {
-                Ok(_) => added.push(path.to_string_lossy().into_owned()),
-                Err(error) => errors.push(error),
-            }
-        }
-        if !added.is_empty() {
-            Self::scan();
-        }
-        Some(PickFoldersResult {
-            unsupported: false,
-            added,
-            errors,
-        })
     }
 
     /// Single track row (`null` if not in library).

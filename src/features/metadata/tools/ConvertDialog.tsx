@@ -7,6 +7,7 @@ import { Select } from '../../../components/forms/Select'
 import { IconButton, TextButton } from '../../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../../components/ui/Dialog'
 import { useApp } from '../../../hooks/useApp'
+import { pickFolder as pickSystemFolder } from '../../../lib/fileDialog'
 import { mutedFg } from '../../../styles/theme'
 import { WrapRow, SectionTitle, PreviewList } from '../widgets'
 
@@ -67,7 +68,7 @@ export function ConvertDialog(props: { paths: Array<string>; onClose: () => void
     pollConvert()
   }
   const pickFolder = async () => {
-    const dir = await MetaTools.pickDir(t('meta.convertDialog.pickOutputDir'))
+    const dir = await pickSystemFolder(t('meta.convertDialog.pickOutputDir'))
     if (dir !== null && dir !== undefined) {
       set({ folder: dir })
     }

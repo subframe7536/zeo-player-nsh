@@ -1,6 +1,6 @@
 # 待上游（NSH）
 
-Workarounds live in the app; don't patch NSH crates locally. When a limitation is fixed upstream, remove the workaround and the entry. New limitations go here (not `AGENTS.md`); code comments point here as `upstream.md`.
+Workarounds live in the app; don't patch NSH crates locally. When a limitation is fixed upstream, remove the workaround and the entry. New limitations go here (not `AGENTS.md`); code comments point here as `upstream.md`. (0.11.0 复核：已移除 `Menu` 关闭时信号写入告警及 `PlaylistSidebar.tsx` 绕过；Windows `DataTable` 表体 Shift + 滚轮已由 `controller::wheel_points` 修复。)
 
 ## 测试驱动（nsh-testing）
 
@@ -9,8 +9,7 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## 引擎与控件（nsh-core / nsh-base）
 
-- **新建智能歌单时的 `Menu` 信号写入告警。** NSH 0.10.0（0.10.1 复核仍在）中，关闭侧栏新建菜单（仅按 Esc 也能复现）时，`menu.rs` 仍在 `effect` 内直接写入 `cursor` / `current` 等信号而未包 `untracked`，触发 `a signal was written in an effect` 告警。`src/features/playlists/PlaylistSidebar.tsx` 使用受控 `Popover` 和独立 `MenuItem`。上游解决后可恢复原生菜单。
-- **`DataTable` 表头不响应横向滚轮，Windows 表体不转换 Shift + 滚轮（0.10.0）。** #6653
+- **`DataTable` 表头不响应横向滚轮（0.11.0 复核）。** #6653
 - **平台保留键录不到。** `on_key` 对平台保留键（macOS 的 `mod+q` / `cmd+alt+h` / `ctrl+cmd+f`，Windows 的 Ctrl+Q / Alt+F4 / F11）注册即 panic，`ViewKeys` 是 `pub(crate)` 无法绕过校验（0.10.0 复核：`on_key_with` 仍经 `Keystroke::reserved` 拒绑）。⌘Q / Ctrl+Q / 退出菜单已由 `on_quit_request`（#1768，上游已支持）并入「关闭窗口」设置——窗口在时按设置询问 / 最小化到托盘 / 退出，已在托盘时直退（`src/features/window/index.ts` 的 `requestQuit`）；其余保留键（`cmd+alt+h` / `ctrl+cmd+f` / Alt+F4 / F11）仍不可观察、不可绑定。希望上游让 `KeyOptions` 能显式声明 `capture_reserved` 的绑定。
 - **媒体控制键走不了全局快捷键 API。** 0.5.0 起已接入 `element::desktop::register_global_shortcut`（#1489 已由 #1562 关闭）：`GLOBAL_ACTIONS` 列出的动作在设置 →「快捷键」→「全局快捷键」可绑，默认全不绑，窗口外 / 隐藏到托盘也生效（`src/features/shortcuts/bindings.ts` 的 effect 按 `globalKeybinds()` 全撤重绑；捕获改绑期间联动 `keyCapture` 先注销，不然按到自己注册过的键会先触发动作而不是被捕获）。但上游 `keymap` 的 `Key` 没有媒体键变体——播放 / 暂停、上一首、下一首的**媒体键**走不了这个 API：Windows 仍靠自有低级键盘钩子（`crates/shell/src/windows.rs` 的 `media_hook_thread`，与 AIMP 等在同一层争抢，`RegisterHotKey` 语义不同；窗口 `onFocusChange` 经 `Shell.rehookMediaKeys` 把钩子挪回链首），macOS 靠系统媒体会话。想绑「键盘上没有媒体键时的全局播放控制」的用户可以给播放动作绑普通全局组合键。
 

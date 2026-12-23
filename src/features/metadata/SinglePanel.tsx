@@ -7,6 +7,7 @@ import type { FullRow } from 'zeo-core'
 import { Icon } from '../../components/icons/Icon'
 import { CueBadge } from '../../components/media/Badges'
 import { Cover } from '../../components/media/Cover'
+import { pickCoverFile, pickFile } from '../../lib/fileDialog'
 import {
   RADIUS_MD,
   TextButton,
@@ -98,11 +99,9 @@ export function diffFieldEdits(
 export async function pickLyricsText(): Promise<
   { ok: true; text: string } | { ok: false; error: string } | null
 > {
-  const file = await MetaTools.pickFile(
-    t('meta.single.pickLyricsTitle'),
-    t('meta.single.pickLyricsFilter'),
-    ['lrc', 'txt'],
-  )
+  const file = await pickFile(t('meta.single.pickLyricsTitle'), [
+    { name: t('meta.single.pickLyricsFilter'), extensions: ['lrc', 'txt'] },
+  ])
   if (file === null || file === undefined) {
     return null
   }
@@ -627,11 +626,7 @@ function CoverRow(props: { draft: Signal<SingleDraft>; ready: () => boolean }) {
     if (!untracked(props.ready)) {
       return
     }
-    const file = await MetaTools.pickFile(
-      t('meta.single.pickCoverTitle'),
-      t('meta.single.pickCoverFilter'),
-      ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
-    )
+    const file = await pickCoverFile()
     if (file === null || file === undefined) {
       return
     }

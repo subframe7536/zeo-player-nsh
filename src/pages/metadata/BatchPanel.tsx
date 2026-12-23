@@ -8,6 +8,7 @@ import type { TriInfo } from 'zeo-core'
 import { Select, SelectTrigger } from '../../components/forms/Select'
 import { Icon } from '../../components/icons/Icon'
 import { CueBadge } from '../../components/media/Badges'
+import { pickCoverFile } from '../../lib/fileDialog'
 import {
   ButtonShell,
   glyphSize,
@@ -393,11 +394,7 @@ function ExistingSelect(props: {
 /** Batch cover row: keep / replace... (staged via file picker) / remove; shows description and "Undo" once staged. */
 function CoverModeRow(props: { draft: Signal<BatchDraft> }) {
   const pick = async () => {
-    const file = await MetaTools.pickFile(
-      t('meta.single.pickCoverTitle'),
-      t('meta.single.pickCoverFilter'),
-      ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
-    )
+    const file = await pickCoverFile()
     if (file !== null && file !== undefined && MetaTools.coverOk(file)) {
       props.draft.update((d) => ({ ...d, cover: { kind: 'replace', src: file } }))
     }
