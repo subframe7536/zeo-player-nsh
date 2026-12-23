@@ -1,8 +1,8 @@
 {
   "name": "ZeoPlayer",
   "id": "dev.subf.zeo-player",
-  "version": "0.3.0",
-  "build": 22,
+  "version": "0.3.1",
+  "build": 23,
   "entry": "index.tsx",
   "theme": {
     "cssVars": {
@@ -94,12 +94,25 @@
     "publicKey": "FngRkKBSrcDtcql94QaMpQTfWs476GcRGBru4u4edwM="
   },
   "watch": {
-    "ignore": ["website", "resources", "scripts"]
+    "ignore": [
+      "website",
+      "resources",
+      "scripts"
+    ]
   },
   "dependencies": {
-    "zeo-core": { "path": "ext/zeo-core" },
-    "zeo-matcher": { "path": "ext/zeo-matcher" },
-    "zeo-desktop": { "path": "ext/zeo-desktop" },
-    "nsh-fonts": { "github": "AkaraChen/nsh-fonts", "version": "^0.3.0" }
+    "zeo-core": {
+      "path": "ext/zeo-core"
+    },
+    "zeo-matcher": {
+      "path": "ext/zeo-matcher"
+    },
+    "zeo-desktop": {
+      "path": "ext/zeo-desktop"
+    },
+    "nsh-fonts": {
+      "github": "AkaraChen/nsh-fonts",
+      "version": "^0.3.0"
+    }
   }
 }
