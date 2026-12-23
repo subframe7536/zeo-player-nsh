@@ -32,10 +32,19 @@ function presetAccent(color: string): Adaptive | null {
   return Number.isFinite(value) ? customAccent(value) : null
 }
 
-/** Map app backdrop setting to NSH `<Window backdrop>` (Windows only; macOS uses `<Window transparent>` + per-view `macos={{ backdrop }}`). */
+/** Map app backdrop setting to NSH `<Window backdrop>`. */
 export function nshBackdrop(mode: WindowBackdrop): Backdrop {
   if (platform.os === 'macos') {
-    return 'none'
+    switch (mode) {
+      case 'mica':
+        return 'sidebar'
+      case 'mica_alt':
+        return 'window'
+      case 'acrylic':
+        return 'hud'
+      default:
+        return 'none'
+    }
   }
   switch (mode) {
     case 'mica':
@@ -66,44 +75,31 @@ export function createAppearanceStore(
     return windowBackdrop()
   })
   const backdropActive = computed(() => effectiveBackdrop() !== 'none')
-  // macOS uses per-view `NSVisualEffectView` (`behindWindow`), which requires a transparent window.
-  const windowTransparent = computed(() => platform.os === 'macos' && backdropActive())
+  // Keep macOS windows opaque with `<Window backdrop>` instead of `<Window transparent>`:
+  // NSH 0.11.0's `applicationShouldHandleReopen:` orders the window front before delivering
+  // `reopen`, so a transparent window whose UI was unmounted on hide-to-tray opens empty
+  // and can leave a black WindowServer artifact outside the window (see upstream.md).
+  // `mica` / `acrylic` match the window backdrop directly; only `mica_alt` layers distinct
+  // per-region materials on top of the opaque window's `window` backdrop.
   const macBackdrop = computed<{ sidebar?: MacOsBackdrop; content?: MacOsBackdrop }>(
     (): { sidebar?: MacOsBackdrop; content?: MacOsBackdrop } => {
-    if (platform.os !== 'macos') {
-      return {}
-    }
-    switch (effectiveBackdrop()) {
-      case 'none':
+      if (platform.os !== 'macos' || effectiveBackdrop() !== 'mica_alt') {
         return {}
-      case 'mica':
-        return {
-          sidebar: {
-            material: 'sidebar',
-            blending: 'behindWindow',
-            state: 'followsWindowActiveState',
-          },
-        }
-      case 'mica_alt':
-        return {
-          sidebar: {
-            material: 'sidebar',
-            blending: 'behindWindow',
-            state: 'followsWindowActiveState',
-          },
-          content: {
-            material: 'underWindowBackground',
-            blending: 'behindWindow',
-            state: 'followsWindowActiveState',
-          },
-        }
-      case 'acrylic':
-        return {
-          sidebar: { material: 'hudWindow', blending: 'behindWindow', state: 'active' },
-          content: { material: 'hudWindow', blending: 'behindWindow', state: 'active' },
-        }
-    }
-  })
+      }
+      return {
+        sidebar: {
+          material: 'sidebar',
+          blending: 'behindWindow',
+          state: 'followsWindowActiveState',
+        },
+        content: {
+          material: 'underWindowBackground',
+          blending: 'behindWindow',
+          state: 'followsWindowActiveState',
+        },
+      }
+    },
+  )
   // Mica already has a subtle wallpaper tint; acrylic needs more contrast over other windows.
   // On macOS, "Sidebar" keeps the main content opaque (HIG standard); "Soft" & "Frosted" use distinct view materials with high content opacity.
   const backdropTint = computed(() => {
@@ -215,7 +211,6 @@ export function createAppearanceStore(
     backdropSupported,
     effectiveBackdrop,
     backdropActive,
-    windowTransparent,
     macBackdrop,
     backdropTint,
     contentTranslucent,

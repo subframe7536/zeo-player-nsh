@@ -47,7 +47,6 @@ export function App() {
           platform.os === 'macos' ? { x: TRAFFIC_LIGHTS_INSET, y: TRAFFIC_LIGHTS_INSET } : null,
       }}
       minSize={MIN_SIZE}
-      transparent={app.appearance.windowTransparent()}
       backdrop={nshBackdrop(app.appearance.effectiveBackdrop())}
       // Pressing close doesn't close directly: delegate to "Close window" setting (ask / tray / quit).
       closeOnPress={false}
