@@ -37,7 +37,7 @@ export function rebuild(): void {
 
 /** Open system folder picker and return a localized status summary (`null` if cancelled). */
 export async function pickMusicFolders(): Promise<string | null> {
-  let picked: string[]
+  let picked: Array<string>
   try {
     picked = await FileDialog.openFolders({ title: t('settings.library.pickTitle') })
   } catch {
@@ -46,8 +46,8 @@ export async function pickMusicFolders(): Promise<string | null> {
   if (picked.length === 0) {
     return null
   }
-  const added: string[] = []
-  const errors: string[] = []
+  const added: Array<string> = []
+  const errors: Array<string> = []
   for (const path of picked) {
     try {
       Library.addRoot(path)

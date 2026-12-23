@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "qa": "oxlint --fix --type-aware --type-check && oxfmt",
-    "release": "bumpp nsh.json package.json --commit \"Release v{version}\" --execute \"node scripts/release.mjs\""
+    "release": "bumpp"
   },
   "devDependencies": {
     "@subf/config": "^0.7.1",

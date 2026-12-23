@@ -5,7 +5,7 @@ import { t } from 'nsh/i18n'
 /** Opens a single-file picker; returns `null` when cancelled or unavailable on the platform. */
 export async function pickFile(
   title: string,
-  filters?: FileFilter[],
+  filters?: Array<FileFilter>,
 ): Promise<string | null> {
   try {
     return await FileDialog.openFile({ title, filters })
