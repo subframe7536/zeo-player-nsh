@@ -142,6 +142,7 @@ export function PlayerBar(props: PlayerBarProps) {
               <If when={!fullScreen()}>
                 <Cover
                   sharedBounds="now-playing-cover"
+                  sharedResize="scale"
                   sharedTransition={{ type: 'easeInEaseOut', duration: 240 }}
                   class="shadow-sm"
                   src={

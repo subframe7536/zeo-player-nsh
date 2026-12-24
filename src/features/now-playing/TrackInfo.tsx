@@ -119,10 +119,11 @@ export function LeftColumn(props: { swap: ReturnType<typeof useSwap> }) {
     <View style={{ width: '100%', maxWidth: 420, alignSelf: 'center', flexShrink: 0 }}>
       {/* On track switch, cover and info fade in and slide from switch direction; progress and controls stay still. */}
       <View style={{ opacity: props.swap.content, transform: [{ translateX: props.swap.shift }] }}>
-        {/* Release the cover as soon as closing starts, while the sheet is still fading. */}
+        {/* Keep the image at its final layout size throughout the shared move (see upstream.md). */}
         <If when={fullScreen()} else={<View style={{ width: '100%', aspectRatio: 1 }} />}>
           <View
             sharedBounds="now-playing-cover"
+            sharedResize="scale"
             sharedTransition={{ type: 'bezier', duration: 380, bezier: [0.22, 1, 0.36, 1] }}
             class="shadow-xl"
             style={{
