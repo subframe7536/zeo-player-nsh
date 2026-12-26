@@ -100,6 +100,9 @@ pub struct LibraryConfig {
     /// Automatically check for updates on startup (can be disabled on the About page).
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    /// Version suppressed on automatic checks only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update_version: Option<String>,
     /// Custom update mirror URL (full GitHub mirror prefix without trailing `/`, followed by `/<user>/<repo>/...`; `None` = official GitHub).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_mirror: Option<String>,
@@ -210,6 +213,7 @@ impl Default for LibraryConfig {
             delete_permanently: false,
             pause_on_device_change: true,
             auto_check_updates: true,
+            skipped_update_version: None,
             update_mirror: None,
             proxy: crate::net::ProxyConfig::default(),
             stats_min_percent: default_stats_min_percent(),

@@ -309,7 +309,7 @@ impl Library {
     /// `global_lyrics_offset_ms` (+/-30000), `lyrics_timestamps`, `lyrics_blur`,
     /// `waveform_progress`, `prefer_local_covers` (re-requests known covers),
     /// `show_covers`, `delete_permanently`, `pause_on_device_change`,
-    /// `auto_check_updates`, `update_mirror`, `proxy`, `stats`
+    /// `auto_check_updates`, `skipped_update_version`, `update_mirror`, `proxy`, `stats`
     /// (`[percent, secs]`), `replaygain`, `eq` (debounced save), `close_action`,
     /// `remember_frame`, `window_placement` (memory-only, debounced save),
     /// `welcome_done`, `metadata_columns`, `match_prefs`, `ffmpeg_path`,
@@ -466,6 +466,11 @@ impl Library {
                 let v: bool = parse(&key, &value)?;
                 optimistic(|c| c.auto_check_updates = v);
                 later(move || lib().set_auto_check_updates(v));
+            }
+            "skipped_update_version" => {
+                let v: Option<String> = parse(&key, &value)?;
+                optimistic(|c| c.skipped_update_version.clone_from(&v));
+                later(move || lib().set_skipped_update_version(v));
             }
             "update_mirror" => {
                 let v: Option<String> = parse(&key, &value)?;

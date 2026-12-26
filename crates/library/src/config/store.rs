@@ -222,6 +222,10 @@ impl LibraryStore {
         self.update_config(|c| c.auto_check_updates = on);
     }
 
+    pub fn set_skipped_update_version(&self, version: Option<String>) {
+        self.update_config(|c| c.skipped_update_version = version);
+    }
+
     /// Custom update mirror URL (empty / `None` = official GitHub).
     pub fn set_update_mirror(&self, mirror: Option<String>) {
         let mirror = mirror

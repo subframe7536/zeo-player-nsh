@@ -65,6 +65,7 @@ export interface LibraryConfig {
   delete_permanently: boolean
   pause_on_device_change: boolean
   auto_check_updates: boolean
+  skipped_update_version?: string | null
   update_mirror?: string | null
   proxy: ProxyConfig
   stats_min_percent: number
