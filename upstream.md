@@ -15,6 +15,8 @@ Workarounds live in the app; don't patch NSH crates locally. When a limitation i
 
 ## macOS
 
+- **隐藏到托盘后从 Dock 重开会多出白窗（NSH 0.11.0）。** `nsh-platform-macos/src/app.rs` 的 `dock_reopen` 在 `hasVisibleWindows` 为假时会显示 `running.window`（宿主窗口），而 `reopen` 监听器又会显示 `<Window id="main">`。两者是不同的原生窗口。`src/features/window/index.ts` 在 macOS 用 `Menu.perform('hide')` 隐藏应用，让 AppKit 在重开回调之前恢复主窗口；`src/App.tsx` 在重新聚焦时也恢复 UI，覆盖 ⌘Tab 切回。待上游对显式窗口仅派发 `reopen` 后可恢复 `WindowRef.hide()`。
+
 - **Dock 重开会在 JS 收到 `reopen` 之前先将隐藏窗口直接显示出来（0.11.0 引入）。** `nsh-platform-macos` 0.11.0 的 `applicationShouldHandleReopen:hasVisibleWindows:`（`app.rs`）在没有可见窗口时会同步调用 `window.makeKeyAndOrderFront(None)`，随后才异步向引擎投递 `WindowEvent::Reopen`。应用在隐藏到托盘时会卸载 `<MainLayout />` 以释放内存；若同时启用 `<Window transparent>`（`isOpaque = false`、`clearColor`、无子视图），macOS 15 生产构建下从 Dock 重开会先显示一个完全透明的空窗口再挂载 `NSVisualEffectView` 与阴影视图，导致窗体外出现偏离位置的黑色色块（而最小化恢复不卸载 UI、托盘双击会在同一事务内先挂载再显示，因此不触发）。应用侧改用不透明的 `<Window backdrop>`（`nsh-platform-macos` 0.11.0 的 `window_look` 已支持在 `isOpaque = true` 下透过 `NSVisualEffectView` 混合背景），并把 `NSVisualEffectView` 留在窗口容器层不随托盘卸载（`src/features/appearance/useAppearance.ts`）。希望上游在 `applicationShouldHandleReopen:` 交付 `reopen` 时给应用留出不提前 `makeKeyAndOrderFront` 的选项。
 
 ## Windows
