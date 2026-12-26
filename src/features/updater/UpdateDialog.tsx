@@ -8,6 +8,7 @@ import { useApp } from '../../hooks/useApp'
 import { setConfig } from '../../stores/settings'
 import { mutedFg, muted, fg } from '../../styles/theme'
 
+import { ReleaseNotes } from './ReleaseNotes'
 import { ProgressBar, statusText } from './UpdateStatus'
 
 /** "New Version Available" dialog: shown when startup auto-check finds an update; dismissing stops prompting, while About can continue. */
@@ -48,7 +49,7 @@ export function UpdateDialog() {
                         }}
                       >
                         <Scroll>
-                          <Text style={{ fontSize: 13, color: fg() }}>{u.notes}</Text>
+                          <ReleaseNotes markdown={u.notes ?? ''} />
                         </Scroll>
                       </View>
                     </If>

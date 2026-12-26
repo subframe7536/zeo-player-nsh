@@ -12,13 +12,12 @@ import { TextInput } from '../../components/ui/TextInput'
 import { useApp } from '../../hooks/useApp'
 import { useDraft } from '../../hooks/useDraft'
 import { useWindowUi } from '../../hooks/useWindowUi'
+import { REPO } from '../../lib/project'
 import { setConfig } from '../../stores/settings'
 import { fg, mutedFg, likeRed } from '../../styles/theme'
 import { updatesSupported } from '../updater/model'
+import { ReleaseNotes } from '../updater/ReleaseNotes'
 import { statusText } from '../updater/UpdateStatus'
-
-/** Project homepage (same source as `updater.github` in `nsh.json`). */
-const REPO = 'https://github.com/subframe7536/zeo-player-nsh'
 
 /** "App Info": name, version, bundle id, homepage. */
 export function AppSection() {
@@ -28,12 +27,20 @@ export function AppSection() {
       title={t('settings.about.appTitle')}
       body={t('settings.about.appBody')}
       action={
-        <TextButton
-          variant="outline"
-          size="sm"
-          label={t('settings.about.homepage')}
-          onPress={() => void openUrl(REPO)}
-        />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TextButton
+            variant="outline"
+            size="sm"
+            label={t('settings.about.changelog')}
+            onPress={() => void openUrl(`${REPO}/releases`)}
+          />
+          <TextButton
+            variant="outline"
+            size="sm"
+            label={t('settings.about.homepage')}
+            onPress={() => void openUrl(REPO)}
+          />
+        </View>
       }
     >
       <View style={{ gap: 4 }}>
@@ -131,6 +138,10 @@ export function UpdateSection() {
   const { update } = app.update
   const { config } = app.settings
   const supported = updatesSupported()
+  const notes = computed(() => {
+    const state = update()
+    return state.kind === 'available' ? state.notes?.trim() : undefined
+  })
   return (
     <SettingSection
       title={t('settings.about.updateTitle')}
@@ -147,17 +158,7 @@ export function UpdateSection() {
           <Text class="tabular-nums" style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
             {statusText(update())}
           </Text>
-          <If
-            when={
-              update().kind === 'available' &&
-              (update() as { notes: string | null }).notes !== null &&
-              (update() as { notes: string | null }).notes !== undefined
-            }
-          >
-            <Text style={{ numberOfLines: 3, fontSize: 12, color: mutedFg() }}>
-              {(update() as { notes: string | null }).notes ?? ''}
-            </Text>
-          </If>
+          <If when={notes()}>{(markdown) => <ReleaseNotes markdown={markdown()} />}</If>
           <PrefRow
             title={t('settings.about.autoCheckTitle')}
             desc={t('settings.about.autoCheckDesc')}

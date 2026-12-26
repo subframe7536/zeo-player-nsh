@@ -940,6 +940,7 @@
       "appTitle": "App Info",
       "appBody": "Local-first desktop music player.",
       "homepage": "Homepage",
+      "changelog": "Release Notes",
       "buildMeta": "Build %{version} · %{id}",
       "checkingBtn": "Checking…",
       "downloadingBtnPct": "Downloading %{pct}%",

@@ -112,6 +112,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       # Same tag resolution as `package`: manual runs pick the tag from `nsh.json`
       # `version`, switching to the tag commit if it exists so `--entry .` reads
       # the updater config matching the packaged code. Note `setup` must run
@@ -136,6 +138,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && steps.tag.outputs.exists == 'true'
         with:
           ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
       # Artifacts are raw files: keep them as-is (extracting alters archive bits).
       - uses: actions/download-artifact@v8
         with:
@@ -185,6 +188,12 @@ jobs:
               fi
             done <<< "$candidates"
           done
+      - name: Generate release notes for GitHub and the in-app updater
+        env:
+          RELEASE_REF: ${{ steps.tag.outputs.exists == 'true' && steps.tag.outputs.tag || github.sha }}
+        run: |
+          args=(--to "$RELEASE_REF" --github "$GITHUB_REPOSITORY" --no-contributors)
+          pnpx changelogithub@15.0.5 "${args[@]}" --output "$RUNNER_TEMP/notes.md"
       - name: Update manifest (latest.json)
         env:
           UPDATE_SECRET: ${{ secrets.UPDATE_SECRET }}
@@ -199,6 +208,7 @@ jobs:
           args=(dist/ZeoPlayer-*-macos-*.tar.gz dist/ZeoPlayer-*-windows-*.zip
             --key "$staging/update.secret" --entry .
             --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG")
+          args+=(--notes "$RUNNER_TEMP/notes.md")
           previous=()
           shopt -s nullglob
           for archive in "$RUNNER_TEMP"/previous-updates/ZeoPlayer-*; do
@@ -219,7 +229,8 @@ jobs:
           tag="${{ steps.tag.outputs.tag }}"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$tag" dist/* --target "$GITHUB_SHA" \
-              --title "Zeo Player $tag" --generate-notes
+              --title "Zeo Player $tag" --notes-file "$RUNNER_TEMP/notes.md"
           fi

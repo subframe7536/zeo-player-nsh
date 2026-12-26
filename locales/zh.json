@@ -940,6 +940,7 @@
       "appTitle": "应用信息",
       "appBody": "本地音乐播放器。",
       "homepage": "项目主页",
+      "changelog": "更新日志",
       "buildMeta": "构建 %{version} · %{id}",
       "checkingBtn": "检查中…",
       "downloadingBtnPct": "下载中 %{pct}%",
