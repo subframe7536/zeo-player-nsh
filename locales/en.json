@@ -1151,6 +1151,7 @@
     }
   },
   "tray": {
+    "paused": "Paused",
     "play": "Play",
     "pause": "Pause",
     "previous": "Previous",

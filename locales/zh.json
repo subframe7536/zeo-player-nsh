@@ -1151,6 +1151,7 @@
     }
   },
   "tray": {
+    "paused": "暂停",
     "play": "播放",
     "pause": "暂停",
     "previous": "上一首",

@@ -1,5 +1,6 @@
 import { platform, computed, locale, effect, cleanup, untracked } from 'nsh'
 import { Tray, Application } from 'nsh/desktop'
+import type { MenuItem } from 'nsh/desktop'
 import { t } from 'nsh/i18n'
 import { Player } from 'zeo-core'
 
@@ -14,29 +15,44 @@ import type { SettingsStore } from '../../stores/settings'
 
 import { createTrayClickHandler } from './trayClick'
 
+/** Shared by the tray and macOS Playback menu. */
+export function playbackMenu(player: PlayerStore): Array<MenuItem> {
+  const disabled = !player.currentPath()
+  const modes = [
+    ['list', t('tray.loopList')],
+    ['single', t('tray.loopSingle')],
+    ['random', t('tray.loopRandom')],
+  ] as const
+  return [
+    {
+      label: player.shownPlaying() ? t('tray.pause') : t('tray.play'),
+      disabled,
+      onSelect: player.toggle,
+    },
+    { label: t('tray.previous'), disabled, onSelect: () => Player.prev() },
+    { label: t('tray.next'), disabled, onSelect: () => Player.next() },
+    {
+      label: t('tray.loopMode'),
+      submenu: modes.map(([mode, label]) => ({
+        label,
+        checked: player.loopMode() === mode,
+        onSelect: () => player.setLoopMode(mode),
+      })),
+    },
+  ]
+}
+
 export function setupTray(
   player: PlayerStore,
   { config }: SettingsStore,
   showWindow: () => void,
 ): void {
-  const { currentArtist, currentPath, currentTitle, loopMode, setLoopMode, shownPlaying, toggle } =
-    player
+  const { currentArtist, currentPath, currentTitle, shownPlaying, toggle } = player
   const mac = platform.os === 'macos'
   const [playPng, pausePng] = mac ? [playMacPng, pauseMacPng] : [playWinPng, pauseWinPng]
 
   // Tray icon and menu track current track, playback state, and locale
   // (omit progress so we don't rebuild the tray every 100 ms).
-  /** Tray loop submenu: one item per mode, the active one checked (a radio group). */
-  const LOOP_MODES = ['list', 'single', 'random'] as const
-  const LOOP_LABEL: Record<
-    (typeof LOOP_MODES)[number],
-    'tray.loopList' | 'tray.loopSingle' | 'tray.loopRandom'
-  > = {
-    list: 'tray.loopList',
-    single: 'tray.loopSingle',
-    random: 'tray.loopRandom',
-  }
-
   const trayKey = computed(
     () => ({
       title: currentTitle(),
@@ -67,26 +83,20 @@ export function setupTray(
   cleanup(cancel)
 
   effect(() => {
-    const { title, artist, playing, hasTrack } = trayKey()
+    const track = trayKey()
     const [play, pause] = config().colored_tray_icon ? [playPng, pausePng] : [playSvg, pauseSvg]
-    const off = !hasTrack
-    const tooltip = hasTrack ? (artist ? `${title} — ${artist}` : title) : 'Zeo Player'
+    const title = track.playing ? track.title : `[${t('tray.paused')}] ${track.title}`
+    const tooltip = track.hasTrack
+      ? track.artist
+        ? `${title} — ${track.artist}`
+        : title
+      : 'Zeo Player'
     Tray.set({
-      icon: playing ? pause : play,
+      icon: track.playing ? pause : play,
       tooltip,
-      title: hasTrack && config().show_tray_title ? [{ text: title }] : [],
+      title: track.hasTrack && title && config().show_tray_title ? [{ text: title }] : [],
       menu: [
-        { label: playing ? t('tray.pause') : t('tray.play'), disabled: off, onSelect: toggle },
-        { label: t('tray.previous'), disabled: off, onSelect: () => Player.prev() },
-        { label: t('tray.next'), disabled: off, onSelect: () => Player.next() },
-        {
-          label: t('tray.loopMode'),
-          submenu: LOOP_MODES.map((mode) => ({
-            label: t(LOOP_LABEL[mode]),
-            checked: loopMode() === mode,
-            onSelect: () => setLoopMode(mode),
-          })),
-        },
+        ...playbackMenu(player),
         { type: 'separator' },
         { label: t('tray.show'), onSelect: showWindow },
         { label: t('tray.quit'), onSelect: () => Application.quit() },
