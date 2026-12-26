@@ -5,7 +5,7 @@ import { EditorDialog } from '../../features/playlists/Editor'
 import { usePlaylistEditor } from '../../features/playlists/editorState'
 import { CommandPalette } from '../../features/search/CommandPalette'
 import { SettingsDialog } from '../../features/settings/Settings'
-import { UpdateDialog } from '../../features/updater/UpdateDialog'
+import { UpdateDialog, UpdateNotice } from '../../features/updater/UpdateDialog'
 import { ClosePrompt } from '../../features/window/ClosePrompt'
 import { useApp } from '../../hooks/useApp'
 import { useWindowUi } from '../../hooks/useWindowUi'
@@ -17,7 +17,7 @@ import { NewTagDialog } from './NewTagDialog'
 export function AppDialogs() {
   const app = useApp()
   const { closePrompt } = app.window
-  const { updatePrompt } = app.update
+  const { dialogOpen, notice } = app.update
   const { editInfoPath, welcome, settingsOpen, searchOpen, newTagPaths, deleteAsk } = useWindowUi()
   const { editor } = usePlaylistEditor()
   return (
@@ -37,7 +37,10 @@ export function AppDialogs() {
       <If when={searchOpen()}>
         <CommandPalette />
       </If>
-      <If when={updatePrompt()}>
+      <If when={notice() && !settingsOpen() && !searchOpen() && !welcome() && !closePrompt()}>
+        <UpdateNotice />
+      </If>
+      <If when={dialogOpen() && !welcome()}>
         <UpdateDialog />
       </If>
       <If when={newTagPaths()}>

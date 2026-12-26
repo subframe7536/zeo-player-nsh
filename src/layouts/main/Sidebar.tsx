@@ -76,6 +76,8 @@ export function Sidebar() {
 }
 
 function Body() {
+  const { phase } = useApp().update
+  const hasUpdate = () => phase() === 'ready' || phase() === 'available' || phase() === 'error'
   const { backdropActive, effectiveBackdrop } = useApp().appearance
   const acrylic = () => platform.os === 'windows' && effectiveBackdrop() === 'acrylic'
   const hint = useSidebarHint()
@@ -83,7 +85,8 @@ function Body() {
     platform.os === 'windows' &&
     (effectiveBackdrop() === 'mica' || effectiveBackdrop() === 'mica_alt')
   const searchHint = () => (mica() ? blackA(0.62) : hint())
-  const { setSearchOpen, nav, navigate, settingsOpen, setSettingsOpen } = useWindowUi()
+  const { setSearchOpen, nav, navigate, settingsOpen, setSettingsOpen, openSettings } =
+    useWindowUi()
   const shortcutHint = platform.os === 'macos' ? '⌘K' : 'Ctrl K'
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
@@ -200,8 +203,22 @@ function Body() {
           label={t('nav.settings')}
           labelLineHeight={18}
           selected={settingsOpen()}
-          onPress={() => setSettingsOpen(true)}
+          onPress={() => (hasUpdate() ? openSettings('about') : setSettingsOpen(true))}
         />
+        <If when={hasUpdate()}>
+          <View
+            style={{
+              position: 'absolute',
+              right: 23,
+              top: 25,
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: primary(),
+              pointerEvents: 'none',
+            }}
+          />
+        </If>
       </View>
     </View>
   )

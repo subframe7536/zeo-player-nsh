@@ -22,6 +22,7 @@ import type { Keybinds, BindScope, KeyAction } from '../../lib/keybinds'
 import type { PlayerStore } from '../../stores/player'
 import type { PlaylistsStore } from '../../stores/playlists'
 import type { SettingsStore } from '../../stores/settings'
+import type { UpdateStore } from '../updater/model'
 import type { WindowStore } from '../window'
 
 export function createShortcuts(
@@ -57,6 +58,7 @@ export function createShortcuts(
     | 'settingsOpen'
     | 'welcome'
   >,
+  updates: Pick<UpdateStore, 'dialogOpen' | 'close'>,
 ) {
   function shallowRecordEqual(a: Record<string, string>, b: Record<string, string>): boolean {
     if (a === b) {
@@ -179,8 +181,11 @@ export function createShortcuts(
         return navigate('genres')
       case 'open_window':
         return showWindow()
-      // Close topmost overlay (command palette, settings) first; otherwise follow window close button.
+      // Close the topmost overlay first; otherwise follow the window close button.
       case 'close_window':
+        if (untracked(updates.dialogOpen)) {
+          return updates.close()
+        }
         if (untracked(searchOpen)) {
           return setSearchOpen(false)
         }

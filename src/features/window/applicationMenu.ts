@@ -18,8 +18,7 @@ export function setupApplicationMenu(app: AppStore, ui: WindowUi, shortcuts: Sho
   const check = () => {
     app.window.showWindow()
     ui.setSearchOpen(false)
-    ui.openSettings('about')
-    app.update.checkUpdate()
+    app.update.open()
   }
   effect(() => {
     locale()

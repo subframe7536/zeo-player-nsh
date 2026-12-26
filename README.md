@@ -33,7 +33,8 @@ Website: https://subframe7536.github.io/zeo-player-nsh/
 - **Full-Screen Player**: Transitions smoothly with dominant cover colors, featuring a waveform progress bar, line-by-line synced lyrics, and per-track lyric offset adjustment.
 - **Keyboard Support**: Press `⌘K` / `Ctrl+K` to open the Command Palette for searching tracks or jumping to settings; customize both in-app and global shortcuts.
 - **Themes & Fonts**: Light, dark, or system appearance; neutral, cover-reactive, preset, or custom hex accent colors; optional Mica / Acrylic translucent window materials; customizable UI font family.
-- **System Integration**: Menu bar / system tray support, macOS Now Playing and Windows SMTC artwork notifications, plus in-app updates with system proxy and custom mirror support.
+- **System Integration**: Menu bar / system tray support, macOS Now Playing and Windows SMTC artwork notifications.
+- **In-app Updates**: Read release notes, skip a version, or download in the background. Install and restart now or install when you quit. Supports a system proxy and custom update mirror.
 
 ## Download
 

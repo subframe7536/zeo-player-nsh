@@ -1,7 +1,4 @@
 import { appInfo, openUrl, View, Text, untracked, signal, computed } from 'nsh'
-// Settings -> About sections (formerly ui-view-settings's about.rs): app info, app updates
-// (check / download / install / restart via `nsh/updater`), update mirror, proxy server, welcome guide;
-// and the "New Version Available" dialog shown when auto-check finds an update on startup.
 import { t } from 'nsh/i18n'
 import { Updater } from 'zeo-desktop'
 
@@ -16,8 +13,7 @@ import { REPO } from '../../lib/project'
 import { setConfig } from '../../stores/settings'
 import { fg, mutedFg, likeRed } from '../../styles/theme'
 import { updatesSupported } from '../updater/model'
-import { ReleaseNotes } from '../updater/ReleaseNotes'
-import { statusText } from '../updater/UpdateStatus'
+import { actionLabel, statusText } from '../updater/UpdateStatus'
 
 /** "App Info": name, version, bundle id, homepage. */
 export function AppSection() {
@@ -55,98 +51,36 @@ export function AppSection() {
   )
 }
 
-/** "App Update" action button (varies with update state). */
-function UpdateAction() {
-  const { update, downloadAndInstall, restartToUpdate, checkUpdate } = useApp().update
-  return (
-    <Each of={[update().kind]}>
-      {() => {
-        const u = untracked(update)
-        switch (u.kind) {
-          case 'checking':
-            return (
-              <TextButton
-                variant="outline"
-                size="sm"
-                label={t('settings.about.checkingBtn')}
-                disabled
-                onPress={() => {}}
-              />
-            )
-          case 'downloading':
-            return (
-              <TextButton
-                variant="outline"
-                size="sm"
-                label={
-                  u.total !== null && u.total !== undefined && u.total > 0
-                    ? t('settings.about.downloadingBtnPct', {
-                        pct: (
-                          ((update() as { received: number }).received / u.total) *
-                          100
-                        ).toFixed(0),
-                      })
-                    : t('settings.about.downloadingBtn')
-                }
-                disabled
-                onPress={() => {}}
-              />
-            )
-          case 'available':
-            return u.canInstall ? (
-              <TextButton
-                variant="default"
-                size="sm"
-                label={t('settings.about.downloadInstall')}
-                onPress={downloadAndInstall}
-              />
-            ) : (
-              <TextButton
-                variant="outline"
-                size="sm"
-                label={t('settings.about.openReleasePage')}
-                onPress={() => void openUrl(u.url)}
-              />
-            )
-          case 'ready':
-            return (
-              <TextButton
-                variant="default"
-                size="sm"
-                label={t('settings.about.restartUpdate')}
-                onPress={restartToUpdate}
-              />
-            )
-          default:
-            return (
-              <TextButton
-                variant="outline"
-                size="sm"
-                label={t('settings.about.checkUpdate')}
-                onPress={() => checkUpdate()}
-              />
-            )
-        }
-      }}
-    </Each>
-  )
-}
-
-/** "App Update": status, release notes, auto-check toggle, update URL. */
+/** Update summary and preferences. All actions resume the same dialog. */
 export function UpdateSection() {
   const app = useApp()
-  const { update } = app.update
+  const update = app.update
   const { config } = app.settings
   const supported = updatesSupported()
-  const notes = computed(() => {
-    const state = update()
-    return state.kind === 'available' ? state.notes?.trim() : undefined
-  })
   return (
     <SettingSection
       title={t('settings.about.updateTitle')}
       body={t('settings.about.updateBody')}
-      action={supported ? <UpdateAction /> : undefined}
+      action={
+        supported ? (
+          <TextButton
+            variant="outline"
+            size="sm"
+            label={
+              update.phase() === 'scheduled'
+                ? t('settings.about.restartUpdate')
+                : actionLabel(update.phase())
+            }
+            onPress={() => {
+              const scheduled = untracked(update.phase) === 'scheduled'
+              update.open()
+              if (scheduled) {
+                update.restart()
+              }
+            }}
+          />
+        ) : undefined
+      }
     >
       <If
         when={supported}
@@ -156,9 +90,8 @@ export function UpdateSection() {
       >
         <>
           <Text class="tabular-nums" style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-            {statusText(update())}
+            {statusText(update)}
           </Text>
-          <If when={notes()}>{(markdown) => <ReleaseNotes markdown={markdown()} />}</If>
           <PrefRow
             title={t('settings.about.autoCheckTitle')}
             desc={t('settings.about.autoCheckDesc')}

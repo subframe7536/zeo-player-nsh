@@ -1,142 +1,215 @@
-import { untracked, View, Text, appInfo, Scroll, openUrl } from 'nsh'
+import { appInfo, cleanup, Image, openUrl, Scroll, Text, View } from 'nsh'
+import { Progress } from 'nsh/base'
 import { t } from 'nsh/i18n'
 
+import logo from '../../../resources/icon.svg'
 import { TextButton } from '../../components/ui/Button'
 import { Modal, DialogContent, DialogHeader, DialogFooter } from '../../components/ui/Dialog'
-import { Switch } from '../../components/ui/Switch'
 import { useApp } from '../../hooks/useApp'
-import { setConfig } from '../../stores/settings'
-import { mutedFg, muted, fg } from '../../styles/theme'
+import { useWindowUi } from '../../hooks/useWindowUi'
+import { REPO } from '../../lib/project'
+import { bg, border, fg, muted, mutedFg, likeRed } from '../../styles/theme'
 
 import { ReleaseNotes } from './ReleaseNotes'
-import { ProgressBar, statusText } from './UpdateStatus'
+import { actionLabel, ProgressBar, statusText } from './UpdateStatus'
 
-/** "New Version Available" dialog: shown when startup auto-check finds an update; dismissing stops prompting, while About can continue. */
+/** Keep the release notes mounted, including their scroll position, while the task advances. */
 export function UpdateDialog() {
-  const app = useApp()
-  const { updatePrompt, update, downloadAndInstall, restartToUpdate, checkUpdate } = app.update
-  const { config } = app.settings
-  const close = () => updatePrompt.set(false)
-  const btn = (label: string, primaryBtn: boolean, onPress: () => void) => (
-    <TextButton
-      variant={primaryBtn ? 'default' : 'outline'}
-      size="default"
-      label={label}
-      onPress={onPress}
-    />
-  )
+  const { update: u, player } = useApp()
+  const current = `v${appInfo().version ?? ''}`
+  const title = () => {
+    switch (u.phase()) {
+      case 'available':
+        return t('settings.about.newVersionTitle')
+      case 'downloading':
+        return t('settings.about.dlTitle')
+      case 'ready':
+        return t('settings.about.readyTitle')
+      default:
+        return statusText(u)
+    }
+  }
+  const busy = () => ['checking', 'scheduling', 'installing'].includes(u.phase())
   return (
-    <Modal onClose={close}>
-      <DialogContent width={460}>
-        <Each of={[update().kind]}>
-          {() => {
-            const u = untracked(update)
-            switch (u.kind) {
-              case 'available':
-                return (
-                  <View style={{ gap: 16 }}>
-                    <DialogHeader title={t('settings.about.newVersionTitle')} />
-                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                      {`v${appInfo().version ?? ''} → v${u.version}`}
-                    </Text>
-                    <If when={u.notes !== null && u.notes !== undefined && u.notes.trim() !== ''}>
-                      <View
-                        style={{
-                          maxHeight: 180,
-                          padding: 12,
-                          borderRadius: 8,
-                          backgroundColor: muted(),
-                        }}
-                      >
-                        <Scroll>
-                          <ReleaseNotes markdown={u.notes ?? ''} />
-                        </Scroll>
-                      </View>
-                    </If>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <Text
-                          style={{ fontSize: 14, lineHeight: 14, fontWeight: '500', color: fg() }}
-                        >
-                          {t('settings.about.autoCheckTitle')}
-                        </Text>
-                        <Text style={{ fontSize: 12, lineHeight: 12, color: mutedFg() }}>
-                          {t('settings.about.autoCheckDialogDesc')}
-                        </Text>
-                      </View>
-                      <Switch
-                        checked={config().auto_check_updates}
-                        label={t('settings.about.autoCheckTitle')}
-                        onChange={(v) => setConfig('auto_check_updates', v)}
-                      />
-                    </View>
-                    <DialogFooter>
-                      {btn(t('settings.about.laterBtn'), false, close)}
-                      <If
-                        when={u.canInstall}
-                        else={btn(t('settings.about.openReleasePage'), true, () => {
-                          void openUrl(u.url)
-                          close()
-                        })}
-                      >
-                        {btn(t('settings.about.downloadInstall'), true, downloadAndInstall)}
-                      </If>
-                    </DialogFooter>
-                  </View>
-                )
-              case 'downloading':
-                return (
-                  <View style={{ gap: 16 }}>
-                    <DialogHeader title={t('settings.about.dlTitle')} />
-                    <ProgressBar
-                      received={(update() as { received: number }).received}
-                      total={(update() as { total: number | null }).total}
-                    />
-                    <DialogFooter>
-                      {btn(t('settings.about.dlBackground'), false, close)}
-                    </DialogFooter>
-                  </View>
-                )
-              case 'ready':
-                return (
-                  <View style={{ gap: 16 }}>
-                    <DialogHeader title={t('settings.about.readyTitle')} />
-                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                      {t('settings.about.ready', { version: u.version })}
-                    </Text>
-                    <DialogFooter>
-                      {btn(t('settings.about.restartLater'), false, close)}
-                      {btn(t('settings.about.restartUpdate'), true, restartToUpdate)}
-                    </DialogFooter>
-                  </View>
-                )
-              case 'error':
-                return (
-                  <View style={{ gap: 16 }}>
-                    <DialogHeader title={t('settings.about.failedTitle')} />
-                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                      {u.message}
-                    </Text>
-                    <DialogFooter>
-                      {btn(t('common.close'), false, close)}
-                      {btn(t('settings.about.recheck'), true, () => checkUpdate())}
-                    </DialogFooter>
-                  </View>
-                )
-              default:
-                return (
-                  <View style={{ gap: 16 }}>
-                    <DialogHeader title={t('settings.about.updateTitle')} />
-                    <Text style={{ fontSize: 13, lineHeight: 13, color: mutedFg() }}>
-                      {statusText(u)}
-                    </Text>
-                    <DialogFooter>{btn(t('common.close'), false, close)}</DialogFooter>
-                  </View>
-                )
-            }
-          }}
-        </Each>
+    <Modal onClose={u.close}>
+      <DialogContent width={520}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Image src={logo} style={{ width: 48, height: 48 }} />
+          <View style={{ flex: 1 }}>
+            <DialogHeader
+              title={title()}
+              description={
+                u.info() ? `${current} → v${u.info()?.version}` : `Zeo Player ${current}`
+              }
+            />
+          </View>
+        </View>
+        <If when={u.info()?.notes?.trim()}>
+          {(notes) => (
+            <View style={{ height: 224, padding: 12, borderRadius: 8, backgroundColor: muted() }}>
+              <Scroll style={{ flex: 1 }}>
+                <ReleaseNotes markdown={notes()} />
+              </Scroll>
+            </View>
+          )}
+        </If>
+        <View style={{ minHeight: u.info() ? 44 : 0, justifyContent: 'center', gap: 4 }}>
+          <If when={busy()}>
+            <Progress indeterminate accessibilityLabel={title()} />
+          </If>
+          <If when={u.phase() === 'available'}>
+            <Text style={{ fontSize: 13, color: mutedFg() }}>
+              {u.info()?.canInstall
+                ? t('settings.about.downloadHint')
+                : t('settings.about.manualHint')}
+            </Text>
+          </If>
+          <If when={u.phase() === 'downloading'}>
+            <ProgressBar received={u.progress().received} total={u.progress().total} />
+          </If>
+          <If when={u.phase() === 'ready' || u.phase() === 'scheduled'}>
+            <Text style={{ fontSize: 13, color: fg() }}>
+              {u.phase() === 'ready' ? t('settings.about.verified') : t('settings.about.quitHint')}
+            </Text>
+            <If when={player.shownPlaying()}>
+              <Text style={{ fontSize: 13, color: mutedFg() }}>
+                {t('settings.about.playbackWarning')}
+              </Text>
+            </If>
+          </If>
+          <If when={u.error()}>
+            {(error) => (
+              <Scroll style={{ maxHeight: 90 }}>
+                <Text style={{ fontSize: 13, color: likeRed() }}>{error().message}</Text>
+              </Scroll>
+            )}
+          </If>
+          <If when={u.error() && u.scheduled()}>
+            <Text style={{ fontSize: 13, color: mutedFg() }}>
+              {t('settings.about.scheduled', { version: u.info()?.version ?? '' })}
+            </Text>
+          </If>
+        </View>
+        <UpdateActions />
       </DialogContent>
     </Modal>
+  )
+}
+
+function UpdateActions() {
+  const { update: u } = useApp()
+  const ui = useWindowUi()
+  const manual = () => void openUrl(u.info()?.url || `${REPO}/releases`)
+  const network = () => {
+    u.close()
+    ui.openSettings('about')
+  }
+  const button = (
+    label: string,
+    onPress: () => void,
+    variant: 'default' | 'outline' | 'ghost' = 'default',
+  ) => <TextButton variant={variant} size="default" label={label} onPress={onPress} />
+  return (
+    <DialogFooter>
+      <Each of={[u.phase()]}>
+        {(phase) => {
+          switch (phase()) {
+            case 'checking':
+              return button(t('common.cancel'), u.close, 'outline')
+            case 'current':
+              return (
+                <>
+                  {button(
+                    t('settings.about.changelog'),
+                    () => void openUrl(`${REPO}/releases`),
+                    'ghost',
+                  )}
+                  <View style={{ flex: 1 }} />
+                  {button(t('settings.about.done'), u.close)}
+                </>
+              )
+            case 'available':
+              return (
+                <>
+                  {button(t('settings.about.skip'), u.skip, 'ghost')}
+                  <View style={{ flex: 1 }} />
+                  {button(t('settings.about.laterBtn'), u.close, 'outline')}
+                  {u.info()?.canInstall
+                    ? button(t('settings.about.download'), u.download)
+                    : button(t('settings.about.openReleasePage'), manual)}
+                </>
+              )
+            case 'downloading':
+              return (
+                <>
+                  {button(t('settings.about.cancelDownload'), u.cancelDownload, 'outline')}
+                  {button(t('settings.about.dlBackground'), u.close)}
+                </>
+              )
+            case 'ready':
+            case 'scheduled':
+              return (
+                <>
+                  {phase() === 'ready'
+                    ? button(t('settings.about.installOnQuit'), u.schedule, 'outline')
+                    : button(t('settings.about.done'), u.close, 'outline')}
+                  {button(t('settings.about.restartUpdate'), u.restart)}
+                </>
+              )
+            case 'error': {
+              const operation = u.error()?.operation
+              const retry =
+                operation === 'checking'
+                  ? t('settings.about.recheck')
+                  : operation === 'downloading'
+                    ? t('settings.about.retryDownload')
+                    : operation === 'scheduling'
+                      ? t('settings.about.retrySchedule')
+                      : t('settings.about.retryInstall')
+              return (
+                <>
+                  {operation === 'checking'
+                    ? button(t('settings.about.networkSettings'), network, 'ghost')
+                    : button(t('settings.about.manualDownload'), manual, 'ghost')}
+                  <View style={{ flex: 1 }} />
+                  {button(t('common.close'), u.close, 'outline')}
+                  {button(retry, u.retry)}
+                </>
+              )
+            }
+            default:
+              return button(t('common.close'), u.close, 'outline')
+          }
+        }}
+      </Each>
+    </DialogFooter>
+  )
+}
+
+/** A background download never forces a modal over playback. */
+export function UpdateNotice() {
+  const { update: u } = useApp()
+  const timer = setTimeout(() => u.notice.set(false), 6500)
+  cleanup(() => clearTimeout(timer))
+  return (
+    <View
+      class="shadow-lg"
+      style={{
+        position: 'absolute',
+        right: 24,
+        bottom: 100,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 16,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: border(),
+        backgroundColor: bg(),
+        borderRadius: 12,
+      }}
+    >
+      <Text style={{ fontSize: 14, lineHeight: 14, color: fg() }}>{statusText(u)}</Text>
+      <TextButton size="sm" variant="outline" label={actionLabel(u.phase())} onPress={u.open} />
+    </View>
   )
 }

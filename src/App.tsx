@@ -73,7 +73,14 @@ function WindowContent(props: { app: ReturnType<typeof createApp> }) {
   const { bindWindow, hidden } = app.window
   const { autoCheckUpdates } = app.update
   const ui = createWindowUi(app.settings)
-  const shortcuts = createShortcuts(app.player, app.settings, app.playlists, app.window, ui)
+  const shortcuts = createShortcuts(
+    app.player,
+    app.settings,
+    app.playlists,
+    app.window,
+    ui,
+    app.update,
+  )
   const playlistEditor = createPlaylistEditor(app.playlists, ui)
   const { fontFamily } = app.settings
   // Startup: watcher, player config, restore last track (paused), shell, initial scan.
