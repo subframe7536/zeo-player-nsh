@@ -5,7 +5,7 @@ ZeoPlayer is a local-first desktop music player built on NSH (macOS AppKit / Win
 ## Rules
 
 - **Ask before every `git commit` and `git push`.** Never commit or push on your own.
-- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.11.0 (02c8f4f stable)`, version `0.11.0`<!-- /nsh-pin -->).
+- **NSH pin**: Track the NSH stable channel only via `node scripts/update-nsh.mjs`. Keep `nsh-core` and `nsh-base` in `[workspace.dependencies]` synced (<!-- nsh-pin -->currently `0.11.1 (9b9260c stable)`, version `0.11.1`<!-- /nsh-pin -->).
 - **Cross-platform**: Keep both macOS and Windows building. Gate OS-specific code with `cfg(target_os = ...)`; don't add a macOS-only path without a Windows counterpart or a documented gap.
 - **Docs & workarounds**: Record upstream NSH limitations in `upstream.md` and work around them in-app—never patch NSH crates locally.
 - **Toolchains**: Resolve `$CARGO_HOME` / `$RUSTUP_HOME` first, falling back to `~/.cargo` / `~/.rustup` only when unset.

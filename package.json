@@ -9,9 +9,9 @@
   "devDependencies": {
     "@subf/config": "^0.7.1",
     "bumpp": "^12.3.0",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
-    "tsrs": "7.1.0-rc.2"
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsrs": "7.1.0"
   },
   "packageManager": "pnpm@12.28.0"
 }

@@ -8,8 +8,8 @@ publish = false
 serde.workspace = true
 serde_json.workspace = true
 dirs.workspace = true
-walkdir = "2"
-notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+walkdir = "3"
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 dunce.workspace = true
 # Move deleted files to OS trash (macOS Finder / Windows Recycle Bin; Linux freedesktop).
 trash = "5"

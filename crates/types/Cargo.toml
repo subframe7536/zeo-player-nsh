@@ -15,4 +15,4 @@ serde_json.workspace = true
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSTimeZone"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Time", "Win32_System_Registry"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Time", "Win32_System_Registry"] }

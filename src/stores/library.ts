@@ -50,7 +50,9 @@ export async function pickMusicFolders(): Promise<string | null> {
   const errors: Array<string> = []
   for (const path of picked) {
     try {
-      Library.addRoot(path)
+      // Each addition updates the same ordered root list before the scan.
+      // oxlint-disable-next-line no-await-in-loop
+      await Library.addRoot(path)
       added.push(path)
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error))

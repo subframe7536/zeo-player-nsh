@@ -298,7 +298,7 @@ fn collect_audio_and_dirs(
             continue;
         };
         if AUDIO_EXTENSIONS.contains(&ext.as_str()) {
-            let meta = entry.metadata().ok();
+            let meta = entry.path().symlink_metadata().ok();
             files.push((entry.into_path(), meta));
         } else if ext == "cue" {
             cues.push(entry.into_path());

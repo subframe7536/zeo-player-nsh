@@ -3,10 +3,10 @@
   "packages": [
     {
       "name": "nsh-fonts",
-      "version": "0.3.0",
+      "version": "0.5.0",
       "source": "git+https://github.com/AkaraChen/nsh-fonts",
-      "commit": "e23f9d546ec3f8d936401604661d0b9a86c51e57",
-      "dir": "github.com/AkaraChen/nsh-fonts/0.3.0",
+      "commit": "d0dafee1a5d1d95b1da68a8a8ad2eb320cc9c804",
+      "dir": "github.com/AkaraChen/nsh-fonts/0.5.0",
       "module": "nsh-fonts"
     },
     {

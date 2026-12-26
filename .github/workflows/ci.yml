@@ -48,7 +48,7 @@ jobs:
       check: ${{ steps.scope.outputs.CHECK_PKGS }}
       ui: ${{ steps.scope.outputs.UI }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: scope
@@ -83,7 +83,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Test corpus (macOS)
         if: runner.os == 'macOS'

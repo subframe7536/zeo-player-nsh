@@ -50,20 +50,20 @@ export function createDialogMotion() {
       void shift.timing(0, { duration: MODAL_IN_MS, easing: MODAL_IN_EASE })
     })
   }
-  const close = (done: () => void) => {
+  const close = (onClosed: () => void) => {
     if (closing) {
       return
     }
     closing = true
     if (untracked(reduceMotion)) {
-      done()
+      onClosed()
       return
     }
     void backdrop.timing(0, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE })
     void shift.timing(MODAL_SHIFT, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE })
     void opacity.timing(0, { duration: MODAL_OUT_MS, easing: MODAL_OUT_EASE }).then(() => {
       if (active) {
-        done()
+        onClosed()
       }
     })
   }

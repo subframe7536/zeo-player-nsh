@@ -11,4 +11,4 @@ zeo-metadata.workspace = true
 
 [dev-dependencies]
 dirs.workspace = true
-walkdir = "2"
+walkdir = "3"

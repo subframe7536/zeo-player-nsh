@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 # Store track metadata and playback state in SQLite (bundled: built-in SQLite, no system library dependency).
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 zeo-types.workspace = true
