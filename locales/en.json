@@ -1150,6 +1150,12 @@
       "full_vol_up": "Volume Up"
     }
   },
+  "appMenu": {
+    "playback": "Playback",
+    "window": "Window",
+    "help": "Help",
+    "feedback": "Report an Issue…"
+  },
   "tray": {
     "paused": "Paused",
     "play": "Play",

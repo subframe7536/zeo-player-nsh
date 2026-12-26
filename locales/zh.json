@@ -1150,6 +1150,12 @@
       "full_vol_up": "增大音量"
     }
   },
+  "appMenu": {
+    "playback": "播放",
+    "window": "窗口",
+    "help": "帮助",
+    "feedback": "反馈问题…"
+  },
   "tray": {
     "paused": "暂停",
     "play": "播放",

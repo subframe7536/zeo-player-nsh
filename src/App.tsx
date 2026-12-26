@@ -8,6 +8,7 @@ import { createFolderWorkspace } from './features/folders/model'
 import { createMetadataWorkspace } from './features/metadata/tableState'
 import { createPlaylistEditor } from './features/playlists/editorState'
 import { createShortcuts } from './features/shortcuts/bindings'
+import { setupApplicationMenu } from './features/window/applicationMenu'
 import { setupWindowStartup } from './features/window/startup'
 import { AppContext, createApp } from './hooks/useApp'
 import { WindowContext } from './hooks/useWindowContext'
@@ -95,6 +96,7 @@ function WindowContent(props: { app: ReturnType<typeof createApp> }) {
   bench(app, ui, startup)
   const queueOpen = signal(false)
   const folders = createFolderWorkspace(app.settings, app.library, ui)
+  setupApplicationMenu(app, ui, shortcuts)
   const metadata = createMetadataWorkspace(app.settings, ui)
   const models = { ui, folders, metadata, shortcuts, playlistEditor }
   return (

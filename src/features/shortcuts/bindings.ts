@@ -2,7 +2,7 @@
 // global shortcut bindings, and action dispatch (formerly ui-store keybinds.rs
 // and root component `keys()`).
 
-import { computed, untracked, effect, keymap, cleanup } from 'nsh'
+import { computed, untracked, effect, keymap, cleanup, platform } from 'nsh'
 import { windowState, GlobalShortcut } from 'nsh/desktop'
 import { Player } from 'zeo-core'
 
@@ -90,6 +90,15 @@ export function createShortcuts(
 
   function bindingFor(scope: BindScope, action: KeyAction): string {
     return (scope === 'local' ? keybinds() : globalKeybinds()).get(action) ?? ''
+  }
+
+  /** AppKit owns Cmd+, while custom settings bindings stay in the keymap. */
+  function settingsMenuShortcut(): string | undefined {
+    if (platform.os !== 'macos' || keysSuspended() || conflicted().has('settings_open')) {
+      return undefined
+    }
+    const key = bindingFor('local', 'settings_open')
+    return key === 'mod+,' ? key : undefined
   }
 
   /** Key label for an action (`⌘→` / `Ctrl+→`; empty string if unbound). */
@@ -212,7 +221,11 @@ export function createShortcuts(
           continue
         }
         const key = map.get(action) ?? ''
-        if (key === '' || bad.has(action)) {
+        if (
+          key === '' ||
+          bad.has(action) ||
+          (action === 'settings_open' && settingsMenuShortcut())
+        ) {
           continue
         }
         try {
@@ -253,6 +266,7 @@ export function createShortcuts(
 
   return {
     bindingFor,
+    settingsMenuShortcut,
     keybinds,
     globalKeybinds,
     conflicted,
