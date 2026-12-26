@@ -55,10 +55,7 @@ export function App() {
       // hook ahead of ours (the last installed runs first), so reclaim the head of the
       // chain whenever this window takes the focus (issue #11; no-op elsewhere).
       onFocusChange={({ focused }) => {
-        if (focused && platform.os === 'macos') {
-          // Cmd+Tab can unhide the app without a Dock reopen event.
-          app.window.markVisible()
-        } else if (focused) {
+        if (focused) {
           Shell.rehookMediaKeys()
         }
       }}

@@ -742,7 +742,6 @@
       "backdropMacSoftHint": "Subtle window translucency, dims when inactive",
       "backdropMacFrosted": "Frosted",
       "backdropMacFrostedHint": "Stronger blur, stays active when unfocused",
-      "backdropRestartHint": "Window material changed; restart to take effect.",
       "backdropUnsupportedHint": "Window material is not supported on this OS (requires Windows 11 22H2 or later).",
       "fontTitle": "Font",
       "fontBody": "Change the interface font immediately.",

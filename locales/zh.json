@@ -742,7 +742,6 @@
       "backdropMacSoftHint": "全窗微透，窗口失焦时自动柔和",
       "backdropMacFrosted": "磨砂玻璃",
       "backdropMacFrostedHint": "较强磨砂质感，失焦时保持效果",
-      "backdropRestartHint": "窗口材质已更改，重启应用后生效。",
       "backdropUnsupportedHint": "当前系统不支持窗口材质（需要 Windows 11 22H2 或更高版本）。",
       "fontTitle": "字体",
       "fontBody": "整个界面换用所选字体，立即生效。",

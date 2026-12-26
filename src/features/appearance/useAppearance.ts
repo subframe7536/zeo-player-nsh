@@ -63,22 +63,10 @@ export function createAppearanceStore(
   { themeColor, windowBackdrop }: Pick<SettingsStore, 'themeColor' | 'windowBackdrop'>,
 ) {
   const backdropSupported = Shell.supportsBackdrop()
-  const initialBackdrop = untracked(windowBackdrop)
-  /** Active backdrop after accounting for OS support and Windows initial-open composition. */
-  const effectiveBackdrop = computed<WindowBackdrop>(() => {
-    if (!backdropSupported) {
-      return 'none'
-    }
-    if (platform.os === 'windows' && initialBackdrop === 'none') {
-      return 'none'
-    }
-    return windowBackdrop()
-  })
+  const effectiveBackdrop = computed<WindowBackdrop>(() =>
+    backdropSupported ? windowBackdrop() : 'none',
+  )
   const backdropActive = computed(() => effectiveBackdrop() !== 'none')
-  // Keep macOS windows opaque with `<Window backdrop>` instead of `<Window transparent>`:
-  // NSH 0.11.0's `applicationShouldHandleReopen:` orders the window front before delivering
-  // `reopen`, so a transparent window whose UI was unmounted on hide-to-tray opens empty
-  // and can leave a black WindowServer artifact outside the window (see upstream.md).
   // `mica` / `acrylic` match the window backdrop directly; only `mica_alt` layers distinct
   // per-region materials on top of the opaque window's `window` backdrop.
   const macBackdrop = computed<{ sidebar?: MacOsBackdrop; content?: MacOsBackdrop }>(
@@ -127,13 +115,6 @@ export function createAppearanceStore(
     }
   })
   const contentTranslucent = computed(() => backdropTint().content < 1)
-  const needsBackdropRestart = computed(
-    () =>
-      platform.os === 'windows' &&
-      backdropSupported &&
-      initialBackdrop === 'none' &&
-      windowBackdrop() !== 'none',
-  )
   /** Dominant hue & saturation extracted for the current track when following cover. */
   const coverHue = linkedSignal<{ hue: number; saturation: number } | null>(() => {
     if (themeColor() !== 'cover') {
@@ -214,7 +195,6 @@ export function createAppearanceStore(
     macBackdrop,
     backdropTint,
     contentTranslucent,
-    needsBackdropRestart,
   }
 }
 

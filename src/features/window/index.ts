@@ -4,8 +4,8 @@
 // The window itself is NSH's (`nsh/desktop`): this store holds only the app's
 // policy on top of it, so no Rust code patches the window.
 
-import { signal, cleanup, platform, untracked } from 'nsh'
-import { Application, Menu } from 'nsh/desktop'
+import { signal, cleanup, untracked } from 'nsh'
+import { Application } from 'nsh/desktop'
 import type { WindowRef } from 'nsh/desktop'
 import { Shell } from 'zeo-desktop'
 
@@ -72,13 +72,7 @@ export function createWindowStore({ forgetCovers }: CoversStore, { config }: Set
       return
     }
     hidden.set(true)
-    // AppKit restores an app-hidden window before Dock reopen. Hiding just the
-    // window makes NSH show its blank host as well (see upstream.md).
-    if (platform.os === 'macos') {
-      Menu.perform('hide')
-    } else {
-      main?.hide()
-    }
+    main?.hide()
     enterTray()
   }
 

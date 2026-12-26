@@ -1,14 +1,13 @@
 import { platform, setColorScheme, signal, untracked, View, Text } from 'nsh'
-import { Popover, ColorPicker, ColorArea, ColorSlider, ColorField, Combobox } from 'nsh/base'
-import { Application } from 'nsh/desktop'
-import { t } from 'nsh/i18n'
 import { Fonts } from 'nsh-fonts'
+import { Popover, ColorPicker, ColorArea, ColorSlider, ColorField, Combobox } from 'nsh/base'
+import { t } from 'nsh/i18n'
 
 import { SelectWithTrigger, SelectTrigger, TriggerChevron } from '../../components/forms/Select'
 import { SettingSection } from '../../components/forms/SettingSection'
 import { Icon } from '../../components/icons/Icon'
 import type { IconName } from '../../components/icons/Icon'
-import { RADIUS_MD, TextButton } from '../../components/ui/Button'
+import { RADIUS_MD } from '../../components/ui/Button'
 import { RadioGroupCards, RadioCard } from '../../components/ui/Radio'
 import { useApp } from '../../hooks/useApp'
 import { setConfig } from '../../stores/settings'
@@ -113,7 +112,7 @@ export function AppearanceSection() {
 export function BackdropSection() {
   const app = useApp()
   const { windowBackdrop } = app.settings
-  const { backdropSupported, needsBackdropRestart } = app.appearance
+  const { backdropSupported } = app.appearance
   const windows = platform.os === 'windows'
   const cardStyle = { minWidth: '46%' as const }
   const cur = windowBackdrop
@@ -177,29 +176,6 @@ export function BackdropSection() {
           pick={() => pick('acrylic')}
         />
       </RadioGroupCards>
-      <If when={needsBackdropRestart()}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderRadius: 8,
-            backgroundColor: alpha(primary(), 0.08),
-          }}
-        >
-          <Text style={{ flex: 1, fontSize: 12, lineHeight: 16, color: mutedFg() }}>
-            {t('settings.appearance.backdropRestartHint')}
-          </Text>
-          <TextButton
-            variant="default"
-            size="sm"
-            label={t('settings.covers.restartNow')}
-            onPress={() => Application.restart()}
-          />
-        </View>
-      </If>
       <If when={platform.os === 'windows' && !backdropSupported && cur() !== 'none'}>
         <View
           style={{
