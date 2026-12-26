@@ -85,16 +85,13 @@ export function setupTray(
   effect(() => {
     const track = trayKey()
     const [play, pause] = config().colored_tray_icon ? [playPng, pausePng] : [playSvg, pauseSvg]
-    const title = track.playing ? track.title : `[${t('tray.paused')}] ${track.title}`
-    const tooltip = track.hasTrack
-      ? track.artist
-        ? `${title} — ${track.artist}`
-        : title
-      : 'Zeo Player'
+    const { title, artist, playing, hasTrack } = track
+    const prefix = playing ? '' : `[${t('tray.paused')}] `
+    const tooltip = hasTrack ? `${prefix}${title}${artist ? ` — ${artist}` : ''}` : 'Zeo Player'
     Tray.set({
-      icon: track.playing ? pause : play,
+      icon: playing ? pause : play,
       tooltip,
-      title: track.hasTrack && title && config().show_tray_title ? [{ text: title }] : [],
+      title: hasTrack && title && config().show_tray_title ? [{ text: title }] : [],
       menu: [
         ...playbackMenu(player),
         { type: 'separator' },
