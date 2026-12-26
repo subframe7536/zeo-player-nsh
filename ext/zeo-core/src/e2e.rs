@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 use zeo_engine::{Library, Meta, Player};
 use zeo_library::config::library_store;
 use zeo_metadata::MetaCache;
-use zeo_metadata::lyrics::{LyricOptions, parse_lyric};
 use zeo_waveform::waveform;
 
 fn corpus() -> Option<std::path::PathBuf> {
@@ -95,9 +94,8 @@ fn end_to_end_playback() {
     assert_eq!(meta.codec.as_deref(), Some("FLAC"));
 
     // 3. External LRC priority + parsing (merged metadata header, translation, blank-line policy, karaoke cleanup)
-    let lrc_path = Meta::external_lrc(flac.path.clone()).expect("sidecar .lrc exists");
-    let text = std::fs::read_to_string(lrc_path).unwrap();
-    let out = parse_lyric(&text, LyricOptions::default());
+    let (out, source) = Meta::lyrics(&flac.path);
+    assert!(matches!(source, zeo_engine::LyricsSource::External));
     assert!(out.timed);
     // Metadata header (3 same-time entries merged) + line 1 (with translation) + long gap (5->12s >=3s kept) + interlude + final line
     assert_eq!(
@@ -109,7 +107,10 @@ fn end_to_end_playback() {
     assert!(out.lines[0].metadata);
     assert_eq!(out.lines[0].raw_content, "作词：甲\n作曲：乙\n编曲：丙");
     assert_eq!(out.lines[1].raw_content, "第一句歌词");
-    assert_eq!(out.lines[1].trans_content.as_deref(), Some("First line"));
+    assert_eq!(
+        out.lines[1].trans_content.as_deref(),
+        Some("Dì yī jù gē cí\nFirst line")
+    );
     assert_eq!(out.lines[2].raw_content, "");
     assert_eq!(out.lines[3].raw_content, "间奏后的句子");
     assert_eq!(

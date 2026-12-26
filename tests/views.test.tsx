@@ -306,6 +306,7 @@ test(
       await doublePress(app, 'role:button[测试歌曲]')
       await app.press('label:全屏播放')
       await app.waitFor('text:第一句歌词')
+      expect(app.texts()).toContain('Dì yī jù gē cí\nFirst line')
       // Pause on "第一句歌词" (1s; 0.5s early display won't reach the 5s next line),
       // keeping the highlighted line constant during the test.
       TestKit.pause()

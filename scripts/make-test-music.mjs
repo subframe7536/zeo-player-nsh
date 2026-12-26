@@ -82,16 +82,18 @@ ffmpeg(...lavfi(quiet), '-t', '1', '-ac', '2', at('sub', 'short.flac'))
 fs.writeFileSync(
   at('sine.lrc'),
   [
-    '[00:00.00]作词：甲',
+    '\uFEFF[00:00.00]作词：甲',
     '[00:00.00]作曲：乙',
     '[00:00.00]编曲：丙',
     '[00:01.00]第一句歌词',
+    '[00:01.00]Dì yī jù gē cí',
     '[00:01.00]First line',
     '[00:05.00]',
     '[00:12.00]间奏后的句子',
     '[00:15.00]最后一句 <00:15.50>呀',
     '',
   ].join('\n'),
+  'utf16le',
 )
 
 // Format samples: 2s sine waves titled "格式 <stem>". `raw.aac` is a bare ADTS stream with no

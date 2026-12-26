@@ -83,7 +83,9 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
   const hovered = signal(false)
   // Offscreen rows may not report layout until they enter the viewport.
   const heights = lines.map(
-    (line) => (line.metadata ? 52 : LINE_HEIGHT) + (line.translation ? 32 : 0),
+    (line) =>
+      (line.metadata ? 28 + 24 * line.text.split('\n').length : LINE_HEIGHT) +
+      (line.translation ? 4 + 28 * line.translation.split('\n').length : 0),
   )
   const offsets = new Array<number>(lines.length + 1).fill(0)
   let scroll: ScrollRef | null = null
@@ -390,7 +392,7 @@ export function LyricsScroller(props: { lyrics: LyricsJs }) {
                             <Text
                               style={{
                                 textAlign: alignment(),
-                                color: whiteA(0.5),
+                                color: whiteA(row().active() ? 0.75 : 0.35),
                                 fontSize: 20,
                                 lineHeight: 28,
                                 fontWeight: '600',

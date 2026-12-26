@@ -3,6 +3,34 @@
 //! translation lines, empty-line policy, and untimed fallback. Implemented once
 //! here in Rust; TSX consumes the parsed result directly.
 
+/// Read an external lyric file for both playback and the tag editor.
+pub fn read_lrc(path: &std::path::Path) -> std::io::Result<String> {
+    Ok(decode_lrc(&std::fs::read(path)?))
+}
+
+fn decode_lrc(bytes: &[u8]) -> String {
+    // BOM-less UTF-16 LRC has alternating NULs in ASCII timestamps. Keep
+    // this heuristic local to lyrics so CUE write-back stays lossless.
+    if encoding_rs::Encoding::for_bom(bytes).is_none() && bytes.len().is_multiple_of(2) {
+        for (encoding, zero) in [(encoding_rs::UTF_16LE, 1), (encoding_rs::UTF_16BE, 0)] {
+            if bytes
+                .chunks_exact(2)
+                .take(1024)
+                .filter(|pair| pair[zero] == 0 && pair[1 - zero].is_ascii_graphic())
+                .take(4)
+                .count()
+                == 4
+                && let Some(text) =
+                    encoding.decode_without_bom_handling_and_without_replacement(bytes)
+                && text.lines().any(|line| line.trim_start().starts_with('['))
+            {
+                return text.into_owned();
+            }
+        }
+    }
+    crate::export::decode_text_file(bytes)
+}
+
 /// A single lyric line (`LrcObj`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LrcLine {
@@ -12,7 +40,7 @@ pub struct LrcLine {
     pub time: f64,
     /// Original text.
     pub raw_content: String,
-    /// Translation (merged from adjacent line with identical timestamp).
+    /// Additional lines at this timestamp, joined with newlines in source order.
     pub trans_content: Option<String>,
     /// Leading merged metadata lines (style marker excluded from active-line highlight).
     pub metadata: bool,
@@ -119,19 +147,21 @@ pub fn parse_lyric(text: &str, options: LyricOptions) -> LyricsOutput {
     timed_entries.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
     // Untimed lines mixed into a timed file are noise and discarded.
-    let mut entries: Vec<Entry> = timed_entries
+    let entries: Vec<Entry> = timed_entries
         .into_iter()
         .map(|(time, content)| Entry {
-            // LRC offset: positive shifts each line earlier; negative times clamp to 0.
-            time: (time - offset_ms as f64 / 1000.0).max(0.0),
+            time,
             content,
             trans: None,
             metadata: false,
         })
         .collect();
 
-    merge_leading_metadata(&mut entries);
-    merge_translations(&mut entries);
+    let mut entries = merge_same_time(entries);
+    // Clamp only after grouping: distinct timestamps can both move to zero.
+    for entry in &mut entries {
+        entry.time = (entry.time - offset_ms as f64 / 1000.0).max(0.0);
+    }
     apply_empty_line_policy(&mut entries, options);
 
     let lines = entries
@@ -246,47 +276,42 @@ pub(crate) fn is_meta_tag_line(line: &str) -> bool {
     )
 }
 
-/// >= 3 leading entries with the same time: merge into one `rawContent` (newline-joined), marked as leading metadata.
-fn merge_leading_metadata(entries: &mut Vec<Entry>) {
-    if entries.len() < 3 {
-        return;
-    }
-    let time = entries[0].time;
-    let run = entries.iter().take_while(|e| e.time == time).count();
-    if run < 3 {
-        return;
-    }
-    let joined = entries[..run]
-        .iter()
-        .map(|e| e.content.as_str())
-        .filter(|c| !c.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    entries.splice(
-        0..run,
-        Some(Entry {
-            time,
-            content: joined,
-            trans: None,
-            metadata: true,
-        }),
-    );
-}
-
-/// Two adjacent entries with identical time and non-empty content: first is `rawContent`, second is `transContent`.
-fn merge_translations(entries: &mut Vec<Entry>) {
-    let mut i = 0;
-    while i + 1 < entries.len() {
-        let same = entries[i].time == entries[i + 1].time
-            && !entries[i].content.is_empty()
-            && !entries[i + 1].content.is_empty()
-            && entries[i].trans.is_none();
-        if same {
-            let trans = entries.remove(i + 1).content;
-            entries[i].trans = Some(trans);
+/// Keep one seek target per timestamp. Only a leading block of labelled
+/// credits gets metadata styling; the first lyric can also have three lines.
+fn merge_same_time(entries: Vec<Entry>) -> Vec<Entry> {
+    let mut rows: Vec<Entry> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some(row) = rows.last_mut().filter(|row| row.time == entry.time) else {
+            rows.push(entry);
+            continue;
+        };
+        if entry.content.is_empty() {
+            continue;
         }
-        i += 1;
+        if row.content.is_empty() {
+            row.content = entry.content;
+        } else if let Some(extra) = &mut row.trans {
+            extra.push('\n');
+            extra.push_str(&entry.content);
+        } else {
+            row.trans = Some(entry.content);
+        }
     }
+    if let Some(first) = rows.first_mut()
+        && let Some(extra) = &first.trans
+        && extra.contains('\n')
+        && first
+            .content
+            .lines()
+            .chain(extra.lines())
+            .all(|line| line.contains([':', '：']))
+    {
+        first.metadata = true;
+        first.content.push('\n');
+        first.content.push_str(extra);
+        first.trans = None;
+    }
+    rows
 }
 
 /// Empty-line policy: skip short empty lines; merge consecutive empty lines (measured from first to next non-empty line).
@@ -392,6 +417,37 @@ mod tests {
         assert_eq!(out.lines[0].raw_content, "作词：A\n作曲：B\n编曲：C");
         assert_eq!(out.lines[0].time, 0.0);
         assert_eq!(out.lines[1].raw_content, "第一句");
+    }
+
+    #[test]
+    fn multilingual_groups_keep_order_and_one_seek_target() {
+        let out = parse_lyric(
+            "[00:00]原文\n[00:02]B\n[00:00.00]romanization\n[00:00]\n[00:00]translation\n[00:02]C\n[00:02]D\n[00:02]E",
+            LyricOptions::default(),
+        );
+        assert_eq!(out.lines.len(), 2);
+        assert!(!out.lines[0].metadata);
+        assert_eq!(out.lines[0].raw_content, "原文");
+        assert_eq!(
+            out.lines[0].trans_content.as_deref(),
+            Some("romanization\ntranslation")
+        );
+        assert_eq!(out.lines[1].trans_content.as_deref(), Some("C\nD\nE"));
+    }
+
+    #[test]
+    fn sidecar_encodings() {
+        let text = "[00:01.00]原文\r\n[00:01.00]traducción";
+        for (bom, encode) in [
+            ([0xff, 0xfe], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+            ([0xfe, 0xff], u16::to_be_bytes),
+        ] {
+            let bytes: Vec<_> = text.encode_utf16().flat_map(encode).collect();
+            assert_eq!(decode_lrc(&bytes), text);
+            assert_eq!(decode_lrc(&[&bom[..], &bytes].concat()), text);
+        }
+        assert_eq!(decode_lrc(text.as_bytes()), text);
+        assert_eq!(decode_lrc(format!("\u{feff}{text}").as_bytes()), text);
     }
 
     #[test]

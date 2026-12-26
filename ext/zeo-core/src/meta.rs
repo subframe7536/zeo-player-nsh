@@ -148,7 +148,7 @@ pub struct LyricLineJs {
     pub time: f64,
     /// Original lyric text.
     pub text: String,
-    /// Translated lyric text.
+    /// Additional lines at the same timestamp, separated by newlines.
     pub translation: Option<String>,
     /// Leading merged metadata header line (excluded from active-line highlighting).
     pub metadata: bool,

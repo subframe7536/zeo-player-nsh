@@ -1040,10 +1040,11 @@ impl MetaTools {
         .map_err(|e| e.to_string())?
     }
 
-    /// Reads a text file (auto-detects UTF-8 / BOM / GBK, normalizes `\r\n` to `\n`).
+    /// Reads a lyric file (UTF-8, UTF-16 or GB18030), normalizing CRLF to LF.
     pub fn read_text_file(path: String) -> Result<String, String> {
-        let bytes = std::fs::read(&path).map_err(|e| format!("read_lyrics:{e}"))?;
-        Ok(zeo_metadata::export::decode_text_file(&bytes).replace("\r\n", "\n"))
+        zeo_metadata::lyrics::read_lrc(Path::new(&path))
+            .map(|text| text.replace("\r\n", "\n"))
+            .map_err(|e| format!("read_lyrics:{e}"))
     }
 
     /// Initial values for the "Edit Metadata" dialog (read once on open).
@@ -1079,7 +1080,7 @@ impl MetaTools {
             lrc: (!is_cue)
                 .then(|| zeo_engine::Meta::external_lrc(path.clone()))
                 .flatten()
-                .map(|l| std::fs::read_to_string(l).unwrap_or_default()),
+                .map(|l| zeo_metadata::lyrics::read_lrc(Path::new(&l)).unwrap_or_default()),
             sidecar: zeo_metadata::covers::find_sidecar(p)
                 .map(|s| s.to_string_lossy().into_owned()),
             embedded: has_art

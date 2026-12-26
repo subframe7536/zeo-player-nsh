@@ -530,7 +530,7 @@ fn load_lyrics(
     prefer_local: bool,
 ) -> (LyricsOutput, LyricsSource) {
     let mut external = || {
-        let text = std::fs::read_to_string(lrc?).ok()?;
+        let text = zeo_metadata::lyrics::read_lrc(lrc?).ok()?;
         Some((
             parse_lyric(&text, LyricOptions::default()),
             LyricsSource::External,
