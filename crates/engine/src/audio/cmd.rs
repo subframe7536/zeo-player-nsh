@@ -1,6 +1,7 @@
 use super::*;
 
-fn play_at(
+// Queue navigation changes the track without changing playback intent.
+fn switch_track(
     shared: &Arc<Shared>,
     media: &MediaSession,
     loaded: &mut Option<Loaded>,
@@ -20,7 +21,6 @@ fn play_at(
         dev_rate,
         dev_channels,
     );
-    shared.playing.store(true, Ordering::Relaxed);
     publish_media(shared, media, true);
 }
 
@@ -117,7 +117,7 @@ pub(crate) fn handle_cmd(
                 .position(|p| p.as_str() == path.to_string_lossy().as_ref())
                 .map(|i| i as i64)
                 .unwrap_or(0);
-            play_at(
+            load_track(
                 shared,
                 media,
                 loaded,
@@ -127,6 +127,8 @@ pub(crate) fn handle_cmd(
                 dev_rate,
                 dev_channels,
             );
+            shared.playing.store(true, Ordering::Relaxed);
+            publish_media(shared, media, true);
         }
         EngineCmd::Cue { path, queue, time } => {
             *base_queue = Arc::new(queue);
@@ -220,7 +222,7 @@ pub(crate) fn handle_cmd(
                 .and_then(|i| queue.get(i))
                 .cloned()
             {
-                play_at(
+                switch_track(
                     shared,
                     media,
                     loaded,
@@ -242,7 +244,7 @@ pub(crate) fn handle_cmd(
             if let Some(target) = target
                 && let Some(path) = queue.get(target as usize).cloned()
             {
-                play_at(
+                switch_track(
                     shared,
                     media,
                     loaded,

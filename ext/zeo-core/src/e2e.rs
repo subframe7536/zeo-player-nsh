@@ -181,10 +181,17 @@ fn end_to_end_playback() {
         "next should switch to wav: {:?}",
         player.state().track.path
     );
-    assert!(
-        player.state().is_playing,
-        "should auto-play after track switch"
-    );
+    assert!(!player.state().is_playing, "next should preserve pause");
+    player.previous();
+    assert!(wait_for(3000, || player.state().track.path.as_deref()
+        == mp3.to_str()));
+    assert!(!player.state().is_playing);
+    player.jump(1);
+    assert!(wait_for(3000, || player.state().track.path.as_deref()
+        == wav.to_str()));
+    assert!(!player.state().is_playing);
+    player.play();
+    assert!(wait_for(1000, || player.state().is_playing));
 
     player.next(); // to flac (44.1k -> device resample path)
     assert!(
@@ -194,6 +201,7 @@ fn end_to_end_playback() {
         player.state().track.path
     );
     // flac is short: pause first so it doesn't finish and loop back to track 1.
+    assert!(player.state().is_playing);
     player.pause();
     assert!(
         wait_for(1000, || !player.state().is_playing),
