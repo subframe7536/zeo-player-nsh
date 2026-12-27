@@ -18,6 +18,7 @@ Website: https://subframe7536.github.io/zeo-player-nsh/
 - **Format Conversion**: Convert audio files to other formats using [ffmpeg](https://ffmpeg.org).
 - **Metadata History**: Keeps snapshots of the last 30 tag writes (including covers) for one-click rollback.
 - **Smart Playlists**: Build auto-updating smart playlists from rules on artist, album, genre, sample rate, and more.
+- **Album Browsing**: Switch between tracks and albums on an artist’s page, or open the playing track’s album from the full-screen player. When tracks repeat across channel counts or codecs, choose an audio version or show all versions.
 - **CUE Sheets**: Automatically splits single-image audio files paired with a `.cue` into tracks with automatic encoding detection, reading fields automatically with partial edit support.
 - **Artist & Genre Splitting**: Split genre fields into multiple tags with automatic grouping, customizable separators, and direct right-click editing.
 

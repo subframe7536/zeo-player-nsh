@@ -111,6 +111,13 @@
     "albumsCount": "%{count} albums",
     "albumMetaTracks": "%{count} tracks",
     "albumEyebrow": "ALBUM",
+    "allTracks": "All Tracks",
+    "shuffle": "Shuffle",
+    "version": "Audio Version",
+    "allVersions": "All Versions",
+    "mono": "Mono",
+    "stereo": "Stereo",
+    "channels": "%{count} channels",
     "noTagsTitle": "No Genre Tags",
     "noTagsBody": "Track genre tags will appear here (split by ;)."
   },

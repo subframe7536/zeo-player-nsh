@@ -70,6 +70,7 @@ export function GroupGrid(props: {
   testID?: string
   title: string
   subtitle: string
+  hideHeader?: boolean
   headerStyle?: StyleProp<ViewStyle>
   card: (g: () => GroupJs) => unknown
   gridRef?: (ref: ListRef) => void
@@ -82,15 +83,17 @@ export function GroupGrid(props: {
         numColumns={gridColumns()}
         estimatedItemSize={240}
         header={
-          <PageHeader
-            title={props.title}
-            subtitle={props.subtitle}
-            style={[{ marginHorizontal: -(PAGE_X - CARD_PAD) }, props.headerStyle]}
-          />
+          props.hideHeader ? undefined : (
+            <PageHeader
+              title={props.title}
+              subtitle={props.subtitle}
+              style={[{ marginHorizontal: -(PAGE_X - CARD_PAD) }, props.headerStyle]}
+            />
+          )
         }
         contentStyle={{ paddingHorizontal: PAGE_X - CARD_PAD, paddingBottom: BAR_SPACE }}
         style={{ flex: 1 }}
-        ref={props.gridRef}
+        ref={(list) => props.gridRef?.(list)}
       >
         {(g) => props.card(g) as never}
       </List>

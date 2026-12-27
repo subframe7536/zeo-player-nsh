@@ -45,6 +45,14 @@ export function createTransport(isPlaying: Accessor<boolean>, loopMode: Accessor
     Player.play(ids, index)
   }
 
+  /** Pick a random starting track and let the engine shuffle the queue. */
+  function shuffleList(ids: Array<number>): void {
+    if (ids.length > 0) {
+      setLoopMode('random')
+      playList(ids, Math.floor(Math.random() * ids.length))
+    }
+  }
+
   /** Append tracks to the end of the current queue. */
   function queueAdd(ids: Array<number>): void {
     Player.queueAdd(ids)
@@ -63,5 +71,5 @@ export function createTransport(isPlaying: Accessor<boolean>, loopMode: Accessor
     setLoopMode(LOOP_NEXT[untracked(loopMode)] ?? 'list')
   }
 
-  return { shownPlaying, toggle, playList, queueAdd, setLoopMode, cycleLoopMode }
+  return { shownPlaying, toggle, playList, shuffleList, queueAdd, setLoopMode, cycleLoopMode }
 }

@@ -93,7 +93,7 @@ function tagList(meta: MetaInfoJs | null, genres: Array<string>): Array<[string,
 
 export function LeftColumn(props: { swap: ReturnType<typeof useSwap> }) {
   const app = useApp()
-  const { fullScreen } = useWindowUi()
+  const { fullScreen, openAlbum } = useWindowUi()
   const {
     currentArtist,
     loopMode,
@@ -108,6 +108,17 @@ export function LeftColumn(props: { swap: ReturnType<typeof useSwap> }) {
   const { currentMeta } = useNowPlaying()
   const { genreSeparators } = app.settings
   const artistNames = computed(() => Library.splitArtists(currentArtist()))
+  const albumLink = computed(() => {
+    const path = app.player.currentPath()
+    if (!path || !currentMeta()?.album.trim()) {
+      return null
+    }
+    app.library.libraryVersion()
+    const id = Library.idsOf([path])[0]!
+    const key = Library.albumKey(id)
+    return key ? { key, id } : null
+  })
+  const albumHover = signal(false)
   const skip = (glyph: IconName, label: string, press: () => void) => (
     <OnDarkButton side={44} accessibilityLabel={label} tip={label} onPress={press}>
       <Icon name={glyph} size={18} color={whiteA(0.85)} />
@@ -182,17 +193,35 @@ export function LeftColumn(props: { swap: ReturnType<typeof useSwap> }) {
           </View>
           <View style={{ height: 18, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="disc" size={13} color={whiteA(0.6)} />
-            <Text
-              style={{
-                flex: 1,
-                numberOfLines: 1,
-                fontSize: 13,
-                lineHeight: 13,
-                color: whiteA(0.7),
-              }}
+            <View
+              testID="now-playing-album"
+              role={albumLink() ? 'button' : undefined}
+              accessibilityLabel={currentAlbum()}
+              style={{ minWidth: 0, flexShrink: 1, cursor: albumLink() ? 'pointer' : 'default' }}
+              onMouseEnter={() => albumHover.set(true)}
+              onMouseLeave={() => albumHover.set(false)}
+              onPress={
+                albumLink()
+                  ? () => {
+                      const link = untracked(albumLink)
+                      if (link) {
+                        openAlbum(link.key, link.id)
+                      }
+                    }
+                  : undefined
+              }
             >
-              {currentAlbum()}
-            </Text>
+              <Text
+                style={{
+                  numberOfLines: 1,
+                  fontSize: 13,
+                  lineHeight: 13,
+                  color: whiteA(albumLink() && albumHover() ? 0.95 : 0.7),
+                }}
+              >
+                {currentAlbum()}
+              </Text>
+            </View>
           </View>
         </View>
         {/* Single-row tags (clip overflow); keep row height when empty so seekbar position doesn't jump. */}

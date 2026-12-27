@@ -1,4 +1,4 @@
-import { View, untracked, signal, computed } from 'nsh'
+import { View, untracked, signal, computed, reduceMotion } from 'nsh'
 import type { StyleProp, ViewStyle } from 'nsh'
 import { t } from 'nsh/i18n'
 import { Browse } from 'zeo-core'
@@ -7,6 +7,7 @@ import type { GroupJs } from 'zeo-core'
 import { Hero } from '../../components/layout/Hero'
 import {
   createDrillState,
+  PageTransition,
   SHARED_IN,
   SHARED_OUT,
   sharedCoverKey,
@@ -18,12 +19,15 @@ import { COLUMNS_LIBRARY } from '../../components/tracks/columns'
 import { NoLibrary } from '../../components/tracks/NoLibrary'
 import { TrackColumns } from '../../components/tracks/TrackColumns'
 import { TrackList } from '../../components/tracks/TrackList'
+import { TabList, TabTrigger } from '../../components/ui/Tabs'
 import { useApp } from '../../hooks/useApp'
 import { useGroups } from '../../hooks/useBrowseGroups'
 import { useWindowUi } from '../../hooks/useWindowUi'
 import { formatTotal } from '../../lib/format'
 import { sortedIds } from '../../lib/trackSort'
 import type { TrackSort } from '../../lib/trackSort'
+import { alpha, primary } from '../../styles/theme'
+import { AlbumBrowser } from '../albums/AlbumsPage'
 
 // --- Artists --------------------------------------------------------------------
 function albumsText(g: GroupJs): string {
@@ -133,7 +137,7 @@ function ArtistDetail(props: {
   const { artistSel, setArtistSel } = useWindowUi()
   const { libraryVersion } = app.library
   const { coversOn } = app.settings
-  const { playList } = app.player
+  const { playList, shuffleList } = app.player
   const group = untracked(() => Browse.group('artists', props.groupKey))
   if (!group) {
     setArtistSel(null)
@@ -145,53 +149,101 @@ function ArtistDetail(props: {
     return Browse.groupIds('artists', props.groupKey)
   })
   const ids = sortedIds(base, sort)
+  const albums = computed(() => {
+    libraryVersion()
+    return Browse.artistAlbums(group.key)
+  })
+  const showAlbums = signal(false)
+  const album = signal<string | null>(null)
   const coverKey = sharedCoverKey(`artist-cover:${group.key}`)
+  let mounted = false
   return (
     <View style={{ flex: 1 }}>
-      <TrackList
-        ids={ids}
-        cols={COLUMNS_LIBRARY}
-        rowStyle={props.rowStyle}
-        header={
-          <Hero
-            eyebrow={t('browse.artistEyebrow')}
-            contentStyle={props.contentStyle}
-            art={
-              <View style={{ width: 200, height: 200 }}>
-                <If when={artistSel() === group.key}>
-                  {coversOn() ? (
-                    <Avatar
-                      class="shadow-xl"
-                      cover={group.cover ?? null}
-                      name={group.title}
-                      size={200}
-                      sharedElement={coverKey}
-                      sharedTransition={SHARED_IN}
-                    />
-                  ) : (
-                    <Cover
-                      class="shadow-xl"
-                      src={null}
-                      size={200}
-                      radius={9999}
-                      sharedElement={coverKey}
-                      sharedTransition={SHARED_IN}
-                    />
-                  )}
-                </If>
-              </View>
-            }
-            title={group.title}
-            subtitle={albumsText(group)}
-            meta={formatTotal(group.duration)}
-            onBack={() => setArtistSel(null)}
-            onPlay={() => playList(untracked(ids), 0)}
-          >
-            {/* Detail list shares Library columns (index / size). */}
-            <TrackColumns cols={COLUMNS_LIBRARY} sort={sort} style={{ marginHorizontal: -12 }} />
-          </Hero>
-        }
-      />
+      <If when={!album()}>
+        <Hero
+          eyebrow={t('browse.artistEyebrow')}
+          contentStyle={props.contentStyle}
+          art={
+            <View style={{ width: 200, height: 200 }}>
+              <If when={artistSel() === group.key}>
+                {coversOn() ? (
+                  <Avatar
+                    class="shadow-xl"
+                    cover={group.cover ?? null}
+                    name={group.title}
+                    size={200}
+                    sharedElement={coverKey}
+                    sharedTransition={SHARED_IN}
+                  />
+                ) : (
+                  <Cover
+                    class="shadow-xl"
+                    src={null}
+                    size={200}
+                    radius={9999}
+                    sharedElement={coverKey}
+                    sharedTransition={SHARED_IN}
+                  />
+                )}
+              </If>
+            </View>
+          }
+          title={group.title}
+          subtitle={albumsText(group)}
+          meta={formatTotal(group.duration)}
+          onBack={() => setArtistSel(null)}
+          onPlay={() => playList(untracked(ids), 0)}
+          onShuffle={() => shuffleList(untracked(ids))}
+        >
+          <View desktop={{ windowDrag: false }} style={{ alignSelf: 'flex-start' }}>
+            <TabList
+              style={{ backgroundColor: alpha(primary(), 0.05) }}
+              indicatorStyle={{
+                borderColor: alpha(primary(), 0.24),
+                backgroundColor: alpha(primary(), 0.12),
+              }}
+            >
+              <TabTrigger
+                label={t('browse.allTracks')}
+                on={!showAlbums()}
+                press={() => showAlbums.set(false)}
+              />
+              <TabTrigger
+                label={t('nav.albums')}
+                on={showAlbums()}
+                press={() => showAlbums.set(true)}
+              />
+            </TabList>
+          </View>
+        </Hero>
+      </If>
+      <Each of={[showAlbums() ? 'albums' : 'tracks']}>
+        {(tab) => {
+          const animate = mounted && !untracked(reduceMotion)
+          mounted = true
+          return (
+            <PageTransition animate={animate}>
+              {tab() === 'tracks' ? (
+                <TrackList
+                  ids={ids}
+                  cols={COLUMNS_LIBRARY}
+                  rowStyle={props.rowStyle}
+                  header={
+                    <TrackColumns cols={COLUMNS_LIBRARY} sort={sort} style={props.rowStyle} />
+                  }
+                />
+              ) : (
+                <AlbumBrowser
+                  groups={albums}
+                  selected={album}
+                  select={(key) => album.set(key)}
+                  artist
+                />
+              )}
+            </PageTransition>
+          )
+        }}
+      </Each>
     </View>
   )
 }

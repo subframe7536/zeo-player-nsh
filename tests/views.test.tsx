@@ -276,6 +276,49 @@ test('Index column shows list position or track number', async () => {
   await app.press('label:返回')
 }, 60_000)
 
+test('Artist albums open in place and Back returns to the artist album tab', async () => {
+  const app = await start()
+  if (!hasCorpus()) {
+    return
+  }
+  await app.press('label:艺术家')
+  const artist = 'id:artist-grid >> role:button[测试艺术家 B]'
+  await app.waitFor(artist)
+  await app.press(artist)
+  await app.waitFor('id:track-head-quality')
+  await app.press('role:tab[专辑]')
+  const album = 'id:artist-albums >> role:button[测试专辑]'
+  await app.waitFor(album)
+  await app.press(album)
+  await app.waitFor('id:track-head-album-artist')
+  expect(has(app, '音频版本')).toBe(false)
+  await app.wait(350)
+  await app.press('label:返回')
+  await app.waitFor('id:track-head-album-artist', { state: 'gone' })
+  await app.waitFor(album)
+  await app.press('role:tab[全部歌曲]')
+  await app.waitFor('id:track-head-quality')
+})
+
+test('Fullscreen album link opens the playing track’s album', () =>
+  withPlayLock(async () => {
+    const app = await start()
+    if (!hasCorpus()) {
+      return
+    }
+    await gotoFolders(app)
+    await app.press('zeo-player-test-music')
+    await app.waitFor('text:测试歌曲')
+    await doublePress(app, 'role:button[测试歌曲]')
+    await app.press('label:全屏播放')
+    await app.waitFor('id:now-playing-album >> text:测试专辑')
+    await app.wait(450)
+    await app.press('id:now-playing-album')
+    await app.waitFor('label:收起', { state: 'gone' })
+    await app.waitFor('id:track-head-album-artist')
+    expect(has(app, '测试专辑')).toBe(true)
+  }))
+
 test('Fullscreen player opens and collapses', async () => {
   const app = await start()
   await app.press('label:全屏播放')

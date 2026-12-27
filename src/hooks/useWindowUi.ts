@@ -158,7 +158,10 @@ function createNavigation({ config }: Pick<SettingsStore, 'config'>, leaveFullSc
 
   /** Selected album key on the Albums page (`null` = grid). */
   const albumSel = signal<string | null>(null)
+  // A new link to the same album must also reset a manually selected audio version.
+  const albumSource = signal<{ id: number } | null>(null)
   function setAlbumSel(key: string | null): void {
+    albumSource.set(null)
     albumSel.set(key)
   }
 
@@ -169,7 +172,8 @@ function createNavigation({ config }: Pick<SettingsStore, 'config'>, leaveFullSc
   }
 
   /** Open the Albums page and select the album (used by track album links); exits full-screen first. */
-  function openAlbum(key: string): void {
+  function openAlbum(key: string, id: number): void {
+    albumSource.set({ id })
     albumSel.set(key)
     leaveFullScreen()
     navigate('albums')
@@ -190,6 +194,7 @@ function createNavigation({ config }: Pick<SettingsStore, 'config'>, leaveFullSc
     artistSel,
     setArtistSel,
     albumSel,
+    albumSource,
     setAlbumSel,
     genreSel,
     setGenreSel,

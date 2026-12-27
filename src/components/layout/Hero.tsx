@@ -5,7 +5,7 @@ import { t } from 'nsh/i18n'
 
 import { PAGE_X, PAGE_HEADER_PB, hover, mutedFg, primary, fg } from '../../styles/theme'
 import { Icon } from '../icons/Icon'
-import { PillButton } from '../ui/Button'
+import { OutlineButton, PillButton } from '../ui/Button'
 
 export interface HeroProps {
   eyebrow: string
@@ -16,6 +16,8 @@ export interface HeroProps {
   meta: string
   onBack: () => void
   onPlay: () => void
+  onShuffle?: () => void
+  actions?: JSX.Element
   /** Style applied to non-art header elements (back button, text column, children)
    * so a `sharedElement` cover in `art` stays at full opacity during transitions. */
   contentStyle?: StyleProp<ViewStyle>
@@ -98,9 +100,17 @@ export function Hero(props: HeroProps) {
           </Text>
           <View
             desktop={{ windowDrag: false }}
-            style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 }}
           >
             <PillButton glyph="play" label={t('common.play')} onPress={() => props.onPlay()} />
+            <If when={props.onShuffle}>
+              <OutlineButton
+                glyph="shuffle"
+                label={t('browse.shuffle')}
+                onPress={() => props.onShuffle?.()}
+              />
+            </If>
+            {props.actions}
           </View>
         </View>
       </View>

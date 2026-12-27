@@ -331,7 +331,7 @@ function AlbumLink(props: { track: () => Row | null }) {
           if (row) {
             const key = Library.albumKey(row.id)
             if (key !== null && key !== undefined) {
-              openAlbum(key)
+              openAlbum(key, row.id)
             }
           }
         }}

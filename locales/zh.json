@@ -111,6 +111,13 @@
     "albumsCount": "%{count} 张专辑",
     "albumMetaTracks": "%{count} 首",
     "albumEyebrow": "专辑",
+    "allTracks": "全部歌曲",
+    "shuffle": "随机播放",
+    "version": "音频版本",
+    "allVersions": "全部版本",
+    "mono": "单声道",
+    "stereo": "立体声",
+    "channels": "%{count} 声道",
     "noTagsTitle": "没有流派标签",
     "noTagsBody": "曲目的流派标签会出现在这里（按 ; 拆分）。"
   },
