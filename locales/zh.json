@@ -1068,12 +1068,14 @@
     "tray": "最小化到托盘"
   },
   "tracks": {
+    "codec": "音频编码",
+    "channels": "声道数",
     "title": "标题",
     "albumArtist": "专辑艺术家",
     "album": "专辑",
     "quality": "音质",
     "format": "格式",
-    "size": "大小",
+    "size": "文件大小",
     "duration": "时长",
     "sortBy": "按%{column}排序"
   },

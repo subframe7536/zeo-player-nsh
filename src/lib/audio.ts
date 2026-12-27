@@ -25,6 +25,7 @@ function formatSampleRate(hz: number): string {
 /** Compact audio spec for track lists: e.g. `FLAC · 24-bit / 96 kHz` or `MP3 · 320 kbps`. */
 export function audioSpec(
   row: Pick<TrackRow, 'path' | 'codec' | 'sampleRate' | 'bitDepth' | 'bitRate'>,
+  includeCodec = true,
 ): string {
   const label = row.codec && row.codec !== '' ? row.codec : audioFormat(row.path)
   let detail = ''
@@ -38,5 +39,5 @@ export function audioSpec(
   } else if (row.sampleRate !== null && row.sampleRate !== undefined && row.sampleRate > 0) {
     detail = formatSampleRate(row.sampleRate)
   }
-  return [label, detail].filter((p) => p !== '').join(' · ')
+  return includeCodec ? [label, detail].filter((p) => p !== '').join(' · ') : detail
 }

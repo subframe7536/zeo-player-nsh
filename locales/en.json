@@ -1068,12 +1068,14 @@
     "tray": "Minimize to Tray"
   },
   "tracks": {
+    "codec": "Codec",
+    "channels": "Channels",
     "title": "Title",
     "albumArtist": "Album Artist",
     "album": "Album",
     "quality": "Quality",
     "format": "Format",
-    "size": "Size",
+    "size": "File Size",
     "duration": "Duration",
     "sortBy": "Sort by %{column}"
   },

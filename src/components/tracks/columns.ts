@@ -17,6 +17,8 @@ export interface Columns {
   size: boolean
   /** Audio quality spec (e.g. FLAC · 24-bit / 96 kHz, MP3 · 320 kbps). */
   quality: boolean
+  /** Separate codec and channel count columns on album details. */
+  audioDetails?: boolean
   /** Audio format (MP3 / FLAC / ...). */
   format: boolean
 }
@@ -46,6 +48,7 @@ export const COLUMNS_LIBRARY: Columns = {
 
 /** Album detail: header already has cover & album name; number column shows tag track number. */
 export const COLUMNS_ALBUM: Columns = {
+  audioDetails: true,
   number: true,
   index: false,
   cover: false,
@@ -61,13 +64,26 @@ export const W_NUMBER = 32
 
 export const W_COVER = 40
 
-export const W_ALBUM_ARTIST = 220
+/** Reserve the same flexible title cell in headers and rows. Auto margin
+ * keeps trailing columns aligned when the album column collapses. */
+export const TITLE_CELL = {
+  flex: 3,
+  minWidth: 0,
+  maxWidth: '60%',
+  marginRight: 'auto',
+  overflow: 'hidden',
+} as const
 
-export const W_ALBUM = 220
+export const W_ALBUM_ARTIST = 140
+
+export const W_ALBUM = 140
 
 export const W_SIZE = 72
 
 export const W_QUALITY = 164
+export const W_AUDIO_QUALITY = 112
+export const W_CODEC = 72
+export const W_CHANNELS = 76
 
 export const W_FORMAT = 48
 
@@ -81,11 +97,11 @@ export const ROW = 56
 /** Content-area width for breakpoints: live window width minus fixed sidebar. */
 export const contentBreak = () => layoutWidth() - SIDEBAR
 
-/** Collapse progressively on narrow windows: quality (< 920), album (< 760), size (< 600), number (< 420). */
-export const fitsQuality = () => contentBreak() >= 920
+/** Hide file size before quality. Folder lists have no quality column. */
+export const fitsSize = (cols: Columns) => contentBreak() >= (cols.quality ? 920 : 600)
 
 export const fitsAlbum = () => contentBreak() >= 760
 
-export const fitsSize = () => contentBreak() >= 600
+export const fitsQuality = () => contentBreak() >= 600
 
 export const fitsNumber = () => contentBreak() >= 420

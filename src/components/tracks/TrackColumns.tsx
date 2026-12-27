@@ -13,10 +13,14 @@ import {
   W_COVER,
   fitsAlbum,
   W_ALBUM_ARTIST,
+  TITLE_CELL,
   W_ALBUM,
   fitsSize,
   fitsQuality,
   W_QUALITY,
+  W_AUDIO_QUALITY,
+  W_CODEC,
+  W_CHANNELS,
   W_FORMAT,
   W_SIZE,
   W_TIME,
@@ -106,10 +110,8 @@ export function TrackColumns(props: TrackColumnsProps) {
       <View
         testID="track-head-title"
         style={{
-          flex: 1,
-          minWidth: 60,
+          ...TITLE_CELL,
           alignItems: 'flex-start',
-          maxWidth: (cols.album || cols.albumArtist) && fitsAlbum() ? '50%' : undefined,
         }}
       >
         <HeadLabel sortKey="title" sort={props.sort} />
@@ -134,22 +136,36 @@ export function TrackColumns(props: TrackColumnsProps) {
           </View>
         </If>
       </If>
+      <If when={cols.audioDetails && fitsQuality()}>
+        <View testID="track-head-codec" style={{ width: W_CODEC, alignItems: 'flex-start' }}>
+          <HeadLabel sortKey="codec" sort={props.sort} />
+        </View>
+        <View testID="track-head-channels" style={{ width: W_CHANNELS, alignItems: 'flex-end' }}>
+          <HeadLabel sortKey="channels" sort={props.sort} right />
+        </View>
+      </If>
       <If when={cols.quality}>
         <If when={fitsQuality()}>
-          <View testID="track-head-quality" style={{ width: W_QUALITY, alignItems: 'flex-start' }}>
+          <View
+            testID="track-head-quality"
+            style={{
+              width: cols.audioDetails ? W_AUDIO_QUALITY : W_QUALITY,
+              alignItems: 'flex-start',
+            }}
+          >
             <HeadLabel sortKey="quality" sort={props.sort} />
           </View>
         </If>
       </If>
       <If when={cols.format}>
-        <If when={fitsSize()}>
+        <If when={fitsQuality()}>
           <View style={{ width: W_FORMAT, alignItems: 'flex-start' }}>
             <HeadLabel sortKey="format" sort={props.sort} />
           </View>
         </If>
       </If>
       <If when={cols.size}>
-        <If when={fitsSize()}>
+        <If when={fitsSize(cols)}>
           <View style={{ width: W_SIZE, alignItems: 'flex-end' }}>
             <HeadLabel sortKey="size" sort={props.sort} right />
           </View>

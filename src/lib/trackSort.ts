@@ -6,7 +6,16 @@ import { computed } from 'nsh'
 import { Browse } from 'zeo-core'
 
 // --- Column sorting -----------------------------------------------------------
-export type SortKey = 'title' | 'albumArtist' | 'album' | 'quality' | 'format' | 'size' | 'duration'
+export type SortKey =
+  | 'title'
+  | 'albumArtist'
+  | 'album'
+  | 'codec'
+  | 'channels'
+  | 'quality'
+  | 'format'
+  | 'size'
+  | 'duration'
 
 /** List sort state: column key and direction; `null` = page's default order. */
 export interface TrackSort {

@@ -201,7 +201,7 @@ test('Narrow window collapses Album and Size columns', async () => {
     return
   }
   await gotoFolders(app)
-  await app.waitFor('大小', { timeout: 20_000 })
+  await app.waitFor('文件大小', { timeout: 20_000 })
   // When expanded, "专辑" appears at least twice: sidebar nav item and track table header.
   const expanded = app.count('text:专辑')
   expect(expanded).toBeGreaterThanOrEqual(2)
@@ -209,15 +209,13 @@ test('Narrow window collapses Album and Size columns', async () => {
   // Shrink window to 640 pt (below runtime min width, reachable in headless tests), content 408 pt:
   // Size and Album columns collapse — "专辑" remains only in sidebar nav.
   await app.setViewport(640, 800)
-  expect(has(app, '大小')).toBe(false)
+  expect(has(app, '文件大小')).toBe(false)
   // Album column should collapse (only sidebar nav remains)
   expect(app.count('text:专辑')).toBeLessThan(expanded)
   expect(has(app, '时长')).toBe(true)
 }, 60_000)
 
-// In wide windows, Title column takes at most half the header width, giving excess width
-// to Album; once Album collapses, Title is no longer capped.
-test('Title column takes at most half width', async () => {
+test('Title takes priority over album and stays within 60% of the row', async () => {
   const app = await start({ width: 1600, height: 800 })
   if (!hasCorpus()) {
     return
@@ -227,18 +225,18 @@ test('Title column takes at most half width', async () => {
   let head = bounds(app, 'id:track-head')
   let title = bounds(app, 'id:track-head-title')
   const album = bounds(app, 'id:track-head-album')
-  // Header has 12pt padding on left and right: Title takes at most half of content width.
+  // Header has 12pt padding on each side.
   const content = head.width - 24
-  expect(title.width).toBeLessThanOrEqual(content * 0.5 + 0.5)
-  // Album column should absorb excess width
-  expect(album.width).toBeGreaterThan(220)
+  expect(title.width).toBeLessThanOrEqual(content * 0.6 + 0.5)
+  expect(title.width).toBeGreaterThan(album.width)
+  expect(album.width).toBeGreaterThanOrEqual(140)
 
-  // Shrink until Album column collapses: Title column is no longer capped.
+  // The cap remains after Album collapses.
   await app.setViewport(700, 800)
   await app.waitFor('id:track-head-album', { state: 'gone', timeout: 5000 })
   head = bounds(app, 'id:track-head')
   title = bounds(app, 'id:track-head-title')
-  // Title column should fill remaining width after Album collapses
+  expect(title.width).toBeLessThanOrEqual((head.width - 24) * 0.6 + 0.5)
   expect(title.width).toBeGreaterThan((head.width - 24) * 0.5)
 }, 60_000)
 
@@ -270,9 +268,15 @@ test('Index column shows list position or track number', async () => {
   await app.waitFor('role:button[测试专辑]')
   await app.press('role:button[测试专辑]')
   await app.waitFor('#')
-  expect(has(app, '大小')).toBe(true)
+  expect(has(app, '文件大小')).toBe(true)
   await app.waitFor('id:track-head-quality', { timeout: 5000 })
   await app.waitFor('id:track-head-album-artist', { timeout: 5000 })
+  await app.waitFor('id:track-head-codec >> text:音频编码')
+  await app.waitFor('id:track-head-channels >> text:声道数')
+  expect(has(app, 'FLAC')).toBe(true)
+  await app.setViewport(1000, 800)
+  await app.waitFor('text:文件大小', { state: 'gone' })
+  await app.waitFor('id:track-head-quality')
   await app.press('label:返回')
 }, 60_000)
 
@@ -529,7 +533,7 @@ test(
       if (corpus) {
         // Folders page: right-click first track -> Add to playlist -> 测试歌单.
         await gotoFolders(app)
-        await app.waitFor('大小', { timeout: 20_000 })
+        await app.waitFor('文件大小', { timeout: 20_000 })
         await app.press(`text:${rootName()}`)
         await app.waitFor('label:测试歌曲', { timeout: 5000 })
         await app.rightClick('label:测试歌曲')
@@ -593,9 +597,9 @@ test(
       }
       await app.press('音乐库')
       await app.waitFor('label:测试歌曲', { timeout: 20_000 })
-      // Column headers: list position `#` and "大小".
+      // Column headers: list position `#` and "文件大小".
       expect(has(app, '#')).toBe(true)
-      expect(has(app, '大小')).toBe(true)
+      expect(has(app, '文件大小')).toBe(true)
 
       // Index cell: hover row then press "播放…" to start playback directly.
       await app.hover('label:测试歌曲')

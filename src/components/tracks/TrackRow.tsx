@@ -25,10 +25,14 @@ import {
   fitsSize,
   fitsQuality,
   W_QUALITY,
+  W_AUDIO_QUALITY,
+  W_CODEC,
+  W_CHANNELS,
   W_SIZE,
   W_TIME,
   W_LIKE,
   W_ALBUM_ARTIST,
+  TITLE_CELL,
   W_ALBUM,
 } from './columns'
 import type { Columns } from './columns'
@@ -191,10 +195,8 @@ export function TrackRowView(props: TrackRowProps) {
       </If>
       <View
         style={{
-          flex: 1,
-          minWidth: 0,
+          ...TITLE_CELL,
           gap: STACK_GAP,
-          maxWidth: (cols.album || cols.albumArtist) && fitsAlbum() ? '50%' : undefined,
         }}
       >
         <Text
@@ -253,9 +255,23 @@ export function TrackRowView(props: TrackRowProps) {
           <AlbumLink track={t} />
         </If>
       </If>
+      <If when={cols.audioDetails && fitsQuality()}>
+        <View style={{ width: W_CODEC, overflow: 'hidden' }}>
+          <Text style={{ numberOfLines: 1, fontSize: 12, lineHeight: 12, color: mutedFg() }}>
+            {t()?.codec || '—'}
+          </Text>
+        </View>
+        <ValueCell width={W_CHANNELS} value={t()?.channels ? String(t()?.channels) : '—'} />
+      </If>
       <If when={cols.quality}>
         <If when={fitsQuality()}>
-          <View style={{ width: W_QUALITY, alignItems: 'flex-start', overflow: 'hidden' }}>
+          <View
+            style={{
+              width: cols.audioDetails ? W_AUDIO_QUALITY : W_QUALITY,
+              alignItems: 'flex-start',
+              overflow: 'hidden',
+            }}
+          >
             <Text
               class="tabular-nums"
               style={{
@@ -265,18 +281,18 @@ export function TrackRowView(props: TrackRowProps) {
                 color: mutedFg(),
               }}
             >
-              {t() ? audioSpec(t()!) : ''}
+              {t() ? audioSpec(t()!, !cols.audioDetails) : ''}
             </Text>
           </View>
         </If>
       </If>
       <If when={cols.format}>
-        <If when={fitsSize()}>
+        <If when={fitsQuality()}>
           <FormatCell value={t() ? audioFormat(t()!.path) : ''} />
         </If>
       </If>
       <If when={cols.size}>
-        <If when={fitsSize()}>
+        <If when={fitsSize(cols)}>
           <ValueCell width={W_SIZE} value={t() ? formatBytes(t()!.sizeBytes) : ''} />
         </If>
       </If>
@@ -320,7 +336,7 @@ function AlbumLink(props: { track: () => Row | null }) {
   const hov = signal(false)
   const name = () => props.track()?.album ?? ''
   return (
-    <View style={{ flex: 1, minWidth: W_ALBUM, alignItems: 'flex-start' }}>
+    <View style={{ flex: 1, minWidth: W_ALBUM, alignItems: 'flex-start', overflow: 'hidden' }}>
       <View
         role="button"
         accessibilityLabel={name()}

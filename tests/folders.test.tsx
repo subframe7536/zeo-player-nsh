@@ -113,7 +113,7 @@ test('Folders page shows directory tree and files', async () => {
 
   const t = app.texts()
   expect(t).toContain(rootName())
-  for (const label of ['大小', '时长', '格式']) {
+  for (const label of ['文件大小', '时长', '格式']) {
     expect(t).toContain(label)
   }
   // Root selected by default: right side shows all its tracks (including subfolders).
