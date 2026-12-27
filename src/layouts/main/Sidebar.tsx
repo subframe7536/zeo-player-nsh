@@ -188,14 +188,11 @@ function Body() {
         </Each>
       </View>
       <LowerSection />
-      {/* Bottom settings entry: separated from the list above by a divider and extra top padding. */}
       <View
         style={{
           paddingHorizontal: 10,
           paddingTop: 12,
           paddingBottom: 12,
-          borderTopWidth: 1,
-          borderTopColor: acrylic() ? 'transparent' : sidebarBorder(),
         }}
       >
         <NavRow
