@@ -9,9 +9,12 @@ use nsh_core::prelude::*;
 use zeo_library::config::library_store;
 use zeo_types::config::TrackEntry;
 
-use crate::library::{album_key, by_disc_track, compare};
+use crate::library::{album_key, album_parts, by_disc_track, compare};
 use zeo_library::ids;
 use zeo_library::index::index;
+
+mod versions;
+use versions::AlbumVersionJs;
 
 /// Summary of a group (artist / album / genre).
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -64,11 +67,7 @@ fn group_by(
             let summary = GroupJs {
                 key,
                 year: list.iter().filter_map(|t| t.year).max(),
-                album_count: list
-                    .iter()
-                    .map(|t| t.display_album())
-                    .collect::<HashSet<_>>()
-                    .len() as u32,
+                album_count: list.iter().map(album_parts).collect::<HashSet<_>>().len() as u32,
                 count: list.len() as u32,
                 duration: list.iter().map(|t| t.duration).sum(),
                 cover: list.iter().find(|t| t.has_art).map(|t| t.path.clone()),
@@ -90,12 +89,8 @@ fn group_by(
 fn build(kind: &str, tracks: &[TrackEntry]) -> Vec<Group> {
     match kind {
         "albums" => group_by(tracks, |t| {
-            let artist = if t.album_artist.is_empty() {
-                t.display_artist().to_owned()
-            } else {
-                t.album_artist.clone()
-            };
-            vec![(album_key(t), t.display_album().to_owned(), artist)]
+            let (artist, album) = album_parts(t);
+            vec![(album_key(t), album.to_owned(), artist.to_owned())]
         }),
         "genres" => group_by(tracks, |t| {
             t.genres
@@ -118,6 +113,22 @@ fn build(kind: &str, tracks: &[TrackEntry]) -> Vec<Group> {
 }
 
 type Cache = HashMap<String, (Arc<Vec<TrackEntry>>, Arc<Vec<Group>>)>;
+
+fn albums_for_artist<'a>(
+    tracks: impl Iterator<Item = &'a TrackEntry>,
+    groups: &[Group],
+) -> Vec<GroupJs> {
+    let keys: HashSet<_> = tracks.map(album_parts).collect();
+    let mut albums: Vec<_> = groups
+        .iter()
+        .map(|group| &group.summary)
+        .filter(|album| keys.contains(&(album.subtitle.as_str(), album.title.as_str())))
+        .cloned()
+        .collect();
+    // Preserve the cached title and artist ordering within each year.
+    albums.sort_by_key(|album| std::cmp::Reverse(album.year));
+    albums
+}
 
 fn groups_of(kind: &str) -> Arc<Vec<Group>> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
@@ -146,6 +157,11 @@ fn sort_key_cmp(key: &str, a: &TrackEntry, b: &TrackEntry) -> std::cmp::Ordering
             (a.disk.unwrap_or(0), a.track.unwrap_or(0))
                 .cmp(&(b.disk.unwrap_or(0), b.track.unwrap_or(0)))
         }),
+        "codec" => compare(
+            a.codec.as_deref().unwrap_or_default(),
+            b.codec.as_deref().unwrap_or_default(),
+        ),
+        "channels" => a.channels.cmp(&b.channels),
         "quality" => {
             fn quality_rank(t: &TrackEntry) -> (u8, u32, u32, u32, &str) {
                 (
@@ -302,8 +318,38 @@ impl Browse {
         Self::find(&kind, &key).map(|g| g.1).unwrap_or_default()
     }
 
+    /// Albums featuring this artist, newest first. Compilation cards describe the full album.
+    pub fn artist_albums(key: String) -> Vec<GroupJs> {
+        let Some((_, tracks)) = Self::find("artists", &key) else {
+            return Vec::new();
+        };
+        let ix = index();
+        let songs = tracks
+            .into_iter()
+            .filter_map(ids::path_of)
+            .filter_map(|path| ix.get(&path));
+        albums_for_artist(songs, &groups_of("albums"))
+    }
+
+    /// All tracks followed by distinct audio versions, in disc/track order.
+    /// A link from a particular track selects the version containing that track.
+    pub fn album_versions(key: String, source: Option<u32>) -> Vec<AlbumVersionJs> {
+        let Some((_, tracks)) = Self::find("albums", &key) else {
+            return Vec::new();
+        };
+        let ix = index();
+        let rows: Vec<_> = tracks
+            .into_iter()
+            .filter_map(|id| {
+                let path = ids::path_of(id)?;
+                Some((id, ix.get(&path)?))
+            })
+            .collect();
+        versions::split(&rows, source)
+    }
+
     /// Stably sorts track ids by column (`key`: `"title"` / `"albumArtist"` / `"album"` / `"quality"` / `"format"` /
-    /// `"size"` / `"duration"`; preserves original order on ties).
+    /// `"codec"` / `"channels"` / `"size"` / `"duration"`; preserves original order on ties).
     pub fn sort_ids(ids: Vec<u32>, key: String, desc: bool) -> Vec<u32> {
         let ix = index();
         let mut rows: Vec<(u32, Option<&TrackEntry>)> = ids
@@ -436,11 +482,7 @@ impl Browse {
         let t = &ix.tracks;
         LibraryStats {
             tracks: t.len() as u32,
-            albums: t
-                .iter()
-                .map(|t| (t.album_artist.as_str(), t.album.as_str()))
-                .collect::<HashSet<_>>()
-                .len() as u32,
+            albums: t.iter().map(album_parts).collect::<HashSet<_>>().len() as u32,
             artists: t
                 .iter()
                 .map(|t| t.artist.as_str())
@@ -535,6 +577,44 @@ impl Browse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artist_albums_include_complete_compilations_and_keep_same_name_albums_distinct() {
+        use zeo_types::{config::TrackShared, meta::MetaInfo};
+        let song = |artist: &str, album_artist: &str, year: Option<u32>| {
+            TrackEntry(Arc::new(TrackShared {
+                provider: Default::default(),
+                path: format!("{album_artist}/{artist}"),
+                file_name: String::new(),
+                album_artist: album_artist.into(),
+                genres: vec![],
+                artists: vec![artist.into()],
+                size_bytes: 0,
+                modified: 0,
+                stamp: 0,
+                meta: Arc::new(MetaInfo {
+                    album: "Live".into(),
+                    artist: artist.into(),
+                    year,
+                    ..Default::default()
+                }),
+            }))
+        };
+        let tracks = [
+            song("A", "A", None),
+            song("A", "Duo", Some(2005)),
+            song("A", "Various", Some(2020)),
+            song("B", "Various", Some(2020)),
+            song("B", "B", Some(2024)),
+        ];
+        let albums = albums_for_artist(tracks[..3].iter(), &build("albums", &tracks));
+        assert_eq!(albums.len(), 3);
+        assert_eq!(albums[0].key, album_key(&tracks[2]));
+        assert_eq!(albums[0].count, 2);
+        assert_eq!(albums[1].year, Some(2005));
+        assert_eq!(albums[2].year, None);
+        assert_eq!(build("artists", &tracks)[0].summary.album_count, 3);
+    }
 
     fn rows(v: &[(&str, u64, u64)]) -> Vec<(String, u64, u64)> {
         v.iter()

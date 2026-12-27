@@ -725,13 +725,18 @@ impl Library {
 }
 
 /// Album group key (shared by album grouping and track-row album links).
-pub(crate) fn album_key(t: &TrackEntry) -> String {
+pub(crate) fn album_parts(t: &TrackEntry) -> (&str, &str) {
     let artist = if t.album_artist.is_empty() {
         t.display_artist()
     } else {
         t.album_artist.as_str()
     };
-    format!("{artist}\u{0}{}", t.display_album())
+    (artist, t.display_album())
+}
+
+pub(crate) fn album_key(t: &TrackEntry) -> String {
+    let (artist, album) = album_parts(t);
+    format!("{artist}\u{0}{album}")
 }
 
 /// Case-insensitive string ordering.
