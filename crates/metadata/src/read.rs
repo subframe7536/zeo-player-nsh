@@ -140,98 +140,14 @@ pub(crate) fn pair(tag: &Tag, key: ItemKey) -> (Option<u32>, Option<u32>) {
     }
 }
 
-pub(crate) fn codec_of(file_type: lofty::file::FileType) -> Option<&'static str> {
-    use lofty::file::FileType::*;
-    Some(match file_type {
-        Mpeg => "MP3",
-        Flac => "FLAC",
-        Wav => "WAV",
-        Ape => "APE",
-        Opus => "OPUS",
-        Vorbis => "Vorbis",
-        Aac => "AAC",
-        Mp4 => "MP4",
-        WavPack => "WavPack",
-        Aiff => "AIFF",
-        _ => return None,
-    })
-}
-
-// MP4 audio sample entries can advertise stereo even for surround sound.
-// ETSI TS 102 366 Annex F defines acmod and lfeon in dac3 and in the
-// first independent substream of dec3. JOC objects are not extra channels.
-fn dolby_channels(mode: u8) -> u32 {
-    [2, 1, 2, 3, 3, 4, 4, 5][usize::from((mode >> 1) & 7)] + u32::from(mode & 1)
-}
-
-fn mp4_audio(path: &Path) -> Option<(&'static str, Option<u32>)> {
-    use symphonia::core::codecs::audio::well_known::*;
-    use symphonia::core::formats::TrackType;
-    use symphonia::core::io::MediaSourceStream;
-
-    let stream = MediaSourceStream::new(
-        Box::new(std::fs::File::open(path).ok()?),
-        Default::default(),
-    );
-    let format = symphonia::default::get_probe()
-        .probe(
-            &Default::default(),
-            stream,
-            Default::default(),
-            Default::default(),
-        )
-        .ok()?;
-    let audio = format
-        .default_track(TrackType::Audio)?
-        .codec_params
-        .as_ref()?
-        .audio()?;
-    let data = audio.extra_data.as_deref().unwrap_or_default();
-    match audio.codec {
-        CODEC_ID_EAC3 => Some(("EAC3", data.get(3).map(|&b| dolby_channels(b)))),
-        CODEC_ID_AC3 => Some(("AC3", data.get(1).map(|&b| dolby_channels(b >> 2)))),
-        CODEC_ID_AAC => Some(("AAC", None)),
-        CODEC_ID_ALAC => Some(("ALAC", None)),
-        _ => None,
-    }
-}
-
 /// Read metadata for an audio file (or CUE virtual track).
 pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
     if crate::cue::is_virtual(path) {
         return crate::cue::read_meta(path).map(|(m, _)| m);
     }
-    let tagged = open_probe(path)
-        .map_err(|e| format!("lofty: {e}"))?
-        .read()
-        .map_err(|e| format!("lofty: {e}"))?;
+    let (tagged, audio) = crate::technical::read(path)?;
     let props = tagged.properties();
-    let file_type = tagged.file_type();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
-
-    let mut codec = codec_of(file_type).map(|s| s.to_owned());
-    let mut channels = props.channels().map(u32::from);
-    let quality = match file_type {
-        lofty::file::FileType::Flac
-        | lofty::file::FileType::Wav
-        | lofty::file::FileType::Aiff
-        | lofty::file::FileType::WavPack
-        | lofty::file::FileType::Ape => Some("Lossless".to_owned()),
-        lofty::file::FileType::Mpeg
-        | lofty::file::FileType::Vorbis
-        | lofty::file::FileType::Opus
-        | lofty::file::FileType::Aac => Some("Lossy".to_owned()),
-        lofty::file::FileType::Mp4 => {
-            if let Some((name, count)) = mp4_audio(path) {
-                codec = Some(name.to_owned());
-                channels = count.or(channels);
-                Some(if name == "ALAC" { "Lossless" } else { "Lossy" }.to_owned())
-            } else {
-                None
-            }
-        }
-        _ => None,
-    };
 
     let mut info = MetaInfo {
         title: String::new(),
@@ -240,12 +156,15 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         album_artist: String::new(),
         duration: props.duration().as_secs_f64(),
         has_art: false,
-        bit_rate: props.overall_bitrate().or(props.audio_bitrate()),
+        bit_rate: props
+            .audio_bitrate()
+            .filter(|&rate| rate > 0)
+            .or(props.overall_bitrate()),
         bit_depth: props.bit_depth().map(u32::from),
         sample_rate: props.sample_rate(),
-        channels,
-        codec,
-        quality,
+        channels: audio.channels.or_else(|| props.channels().map(u32::from)),
+        codec: audio.codec.map(str::to_owned),
+        quality: audio.quality.map(str::to_owned),
         genres: Vec::new(),
         year: None,
         track: None,

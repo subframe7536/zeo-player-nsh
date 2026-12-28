@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 # lofty tags / covers (audio decoding is in zeo-engine::codec).
 lofty = "0.26"
-symphonia = { version = "0.6", default-features = false, features = ["isomp4"] }
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "wav"] }
 image = { version = "0.25", default-features = false, features = [
   "jpeg",
   "png",
