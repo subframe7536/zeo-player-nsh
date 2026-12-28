@@ -9,7 +9,7 @@ members = ["crates/*", "ext/*"]
 # channel only; `node scripts/update-nsh.mjs` aligns them in one command —
 # stable uses crates.io version numbers.
 [workspace.dependencies]
-nsh-core = { version = "0.11.1", features = ["svg", "shader"] }
+nsh-core = { version = "0.11.1", features = ["svg"] }
 nsh-base = { version = "0.11.1", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
