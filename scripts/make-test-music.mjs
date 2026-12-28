@@ -104,6 +104,19 @@ const enc = (src, codec, name, extra = []) =>
   ffmpeg(...lavfi(src), '-t', '2', '-ac', '2', '-c:a', codec, ...extra, f(name))
 enc(tone, 'aac', 'aac.m4a', ['-b:a', '128k', ...meta('title', '格式 aac')])
 enc(tone, 'alac', 'alac.m4a', meta('title', '格式 alac'))
+for (const [codec, entry] of [
+  ['eac3', 'ec-3'],
+  ['ac3', 'ac-3'],
+]) {
+  const file = f(`${codec}.m4a`)
+  ffmpeg(...lavfi('anullsrc=r=48000:cl=5.1'), '-t', '2', '-c:a', codec, '-f', 'mp4', file)
+  // Reproduce a stereo sample entry with a 5.1 Dolby configuration (#33).
+  const bytes = fs.readFileSync(file)
+  const offset = bytes.indexOf(entry, bytes.indexOf('stsd'))
+  if (offset < 0) throw new Error(`Missing ${entry} sample entry`)
+  bytes.writeUInt16BE(2, offset + 20)
+  fs.writeFileSync(file, bytes)
+}
 enc(tone, 'aac', 'raw.aac', ['-b:a', '128k', '-f', 'adts'])
 // Not every ffmpeg build has libvorbis; use the built-in experimental vorbis encoder (-strict -2).
 enc(tone, 'vorbis', 'vorbis.ogg', ['-strict', '-2', ...meta('title', '格式 vorbis')])

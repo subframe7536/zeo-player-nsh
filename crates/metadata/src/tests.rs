@@ -37,3 +37,23 @@ fn replaygain_reads_flac_tags() {
         assert_eq!(rg.album_peak, None);
     }
 }
+
+#[test]
+fn mp4_codec_and_channels() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.nsh/tmp/zeo-player-test-formats");
+    if !dir.join("eac3.m4a").is_file() {
+        eprintln!("skip: run scripts/make-test-music.mjs to generate MP4 samples");
+        return;
+    }
+    for (name, codec, channels, quality) in [
+        ("eac3.m4a", "EAC3", 6, "Lossy"),
+        ("ac3.m4a", "AC3", 6, "Lossy"),
+        ("aac.m4a", "AAC", 2, "Lossy"),
+        ("alac.m4a", "ALAC", 2, "Lossless"),
+    ] {
+        let meta = read_meta(&dir.join(name)).expect(name);
+        assert_eq!(meta.codec.as_deref(), Some(codec), "{name}");
+        assert_eq!(meta.channels, Some(channels), "{name}");
+        assert_eq!(meta.quality.as_deref(), Some(quality), "{name}");
+    }
+}
