@@ -140,59 +140,14 @@ pub(crate) fn pair(tag: &Tag, key: ItemKey) -> (Option<u32>, Option<u32>) {
     }
 }
 
-pub(crate) fn codec_of(file_type: lofty::file::FileType) -> Option<&'static str> {
-    use lofty::file::FileType::*;
-    Some(match file_type {
-        Mpeg => "MP3",
-        Flac => "FLAC",
-        Wav => "WAV",
-        Ape => "APE",
-        Opus => "OPUS",
-        Vorbis => "Vorbis",
-        Aac => "AAC",
-        Mp4 => "MP4",
-        WavPack => "WavPack",
-        Aiff => "AIFF",
-        _ => return None,
-    })
-}
-
 /// Read metadata for an audio file (or CUE virtual track).
 pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
     if crate::cue::is_virtual(path) {
         return crate::cue::read_meta(path).map(|(m, _)| m);
     }
-    let tagged = open_probe(path)
-        .map_err(|e| format!("lofty: {e}"))?
-        .read()
-        .map_err(|e| format!("lofty: {e}"))?;
+    let (tagged, audio) = crate::technical::read(path)?;
     let props = tagged.properties();
-    let file_type = tagged.file_type();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
-
-    let mut codec = codec_of(file_type).map(|s| s.to_owned());
-    let quality = match file_type {
-        lofty::file::FileType::Flac
-        | lofty::file::FileType::Wav
-        | lofty::file::FileType::Aiff
-        | lofty::file::FileType::WavPack
-        | lofty::file::FileType::Ape => Some("Lossless".to_owned()),
-        lofty::file::FileType::Mpeg
-        | lofty::file::FileType::Vorbis
-        | lofty::file::FileType::Opus
-        | lofty::file::FileType::Aac => Some("Lossy".to_owned()),
-        // M4A can be AAC or ALAC: infer from bit depth (ALAC has bit depth, AAC does not).
-        lofty::file::FileType::Mp4 => {
-            if props.bit_depth().is_some() {
-                codec = Some("ALAC".to_owned());
-                Some("Lossless".to_owned())
-            } else {
-                codec = Some("AAC".to_owned());
-                Some("Lossy".to_owned())
-            }
-        }
-        _ => None,
-    };
 
     let mut info = MetaInfo {
         title: String::new(),
@@ -201,12 +156,15 @@ pub fn read_meta(path: &Path) -> Result<MetaInfo, String> {
         album_artist: String::new(),
         duration: props.duration().as_secs_f64(),
         has_art: false,
-        bit_rate: props.overall_bitrate().or(props.audio_bitrate()),
+        bit_rate: props
+            .audio_bitrate()
+            .filter(|&rate| rate > 0)
+            .or(props.overall_bitrate()),
         bit_depth: props.bit_depth().map(u32::from),
         sample_rate: props.sample_rate(),
-        channels: props.channels().map(u32::from),
-        codec,
-        quality,
+        channels: audio.channels.or_else(|| props.channels().map(u32::from)),
+        codec: audio.codec.map(str::to_owned),
+        quality: audio.quality.map(str::to_owned),
         genres: Vec::new(),
         year: None,
         track: None,

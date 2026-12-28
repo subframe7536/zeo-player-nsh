@@ -37,3 +37,42 @@ fn replaygain_reads_flac_tags() {
         assert_eq!(rg.album_peak, None);
     }
 }
+
+#[test]
+fn audio_codec_and_channels() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.nsh/tmp/zeo-player-test-formats");
+    if !dir.join("eac3.m4a").is_file() {
+        eprintln!("skip: run scripts/make-test-music.mjs to generate audio samples");
+        return;
+    }
+    for (name, codec, channels, quality) in [
+        ("eac3.m4a", "EAC3", 6, "Lossy"),
+        ("ac3.m4a", "AC3", 6, "Lossy"),
+        ("flac.m4a", "FLAC", 2, "Lossless"),
+        ("opus.m4a", "OPUS", 2, "Lossy"),
+        ("mp3.m4a", "MP3", 2, "Lossy"),
+        ("ms.wav", "MS ADPCM", 2, "Lossy"),
+        ("padded.mp3", "MP3", 2, "Lossy"),
+        ("hybrid-header.wv", "WavPack", 2, "Lossy"),
+        ("ima.wav", "IMA ADPCM", 2, "Lossy"),
+        ("mulaw.wav", "μ-law", 2, "Lossy"),
+        ("pcm.aiff", "PCM", 2, "Lossless"),
+        ("alaw.aiff", "A-law", 2, "Lossy"),
+        ("layer2.mp3", "MP2", 2, "Lossy"),
+        ("lossless.wv", "WavPack", 2, "Lossless"),
+        ("aac.m4a", "AAC", 2, "Lossy"),
+        ("alac.m4a", "ALAC", 2, "Lossless"),
+    ] {
+        let meta = read_meta(&dir.join(name)).expect(name);
+        if name == "ima.wav" {
+            assert_eq!(meta.title, "IMA test");
+            assert!((1.9..2.1).contains(&meta.duration));
+        }
+        if name == "padded.mp3" {
+            assert!((120..140).contains(&meta.bit_rate.unwrap()));
+        }
+        assert_eq!(meta.codec.as_deref(), Some(codec), "{name}");
+        assert_eq!(meta.channels, Some(channels), "{name}");
+        assert_eq!(meta.quality.as_deref(), Some(quality), "{name}");
+    }
+}

@@ -104,6 +104,28 @@ const enc = (src, codec, name, extra = []) =>
   ffmpeg(...lavfi(src), '-t', '2', '-ac', '2', '-c:a', codec, ...extra, f(name))
 enc(tone, 'aac', 'aac.m4a', ['-b:a', '128k', ...meta('title', '格式 aac')])
 enc(tone, 'alac', 'alac.m4a', meta('title', '格式 alac'))
+for (const [codec, entry] of [
+  ['eac3', 'ec-3'],
+  ['ac3', 'ac-3'],
+]) {
+  const file = f(`${codec}.m4a`)
+  ffmpeg(...lavfi('anullsrc=r=48000:cl=5.1'), '-t', '2', '-c:a', codec, '-f', 'mp4', file)
+  // Reproduce a stereo sample entry with a 5.1 Dolby configuration (#33).
+  const bytes = fs.readFileSync(file)
+  const offset = bytes.indexOf(entry, bytes.indexOf('stsd'))
+  if (offset < 0) throw new Error(`Missing ${entry} sample entry`)
+  bytes.writeUInt16BE(2, offset + 20)
+  fs.writeFileSync(file, bytes)
+}
+enc(tone, 'flac', 'flac.m4a', ['-strict', '-2', '-f', 'mp4'])
+enc(quiet, 'libopus', 'opus.m4a', ['-strict', '-2', '-f', 'mp4'])
+enc(tone, 'libmp3lame', 'mp3.m4a', ['-f', 'mp4'])
+enc(tone, 'pcm_mulaw', 'mulaw.wav')
+enc(tone, 'pcm_alaw', 'alaw.aiff')
+enc(tone, 'adpcm_ima_wav', 'ima.wav', meta('title', 'IMA test'))
+enc(tone, 'adpcm_ms', 'ms.wav')
+enc(tone, 'libmp3lame', 'padded.mp3', ['-b:a', '128k', ...meta('comment', 'x'.repeat(30000))])
+enc(tone, 'mp2', 'layer2.mp3', ['-f', 'mp2'])
 enc(tone, 'aac', 'raw.aac', ['-b:a', '128k', '-f', 'adts'])
 // Not every ffmpeg build has libvorbis; use the built-in experimental vorbis encoder (-strict -2).
 enc(tone, 'vorbis', 'vorbis.ogg', ['-strict', '-2', ...meta('title', '格式 vorbis')])
@@ -116,6 +138,10 @@ enc(quiet, 'libopus', 'opus_in_ogg.ogg', [
   ...meta('title', '格式 ogg opus'),
 ])
 enc(tone, 'wavpack', 'lossless.wv', meta('title', '格式 wv'))
+// Metadata-only fixture: set HYBRID_FLAG in the first WavPack block.
+const hybrid = fs.readFileSync(f('lossless.wv'))
+hybrid[24] |= 8
+fs.writeFileSync(f('hybrid-header.wv'), hybrid)
 enc(tone, 'pcm_s16be', 'pcm.aiff', meta('title', '格式 pcm'))
 // APE: ffmpeg has no encoder; only generated when Monkey's Audio `mac` is installed.
 // Tests using `lossless.ape` skip themselves when the file is missing.

@@ -4596,6 +4596,7 @@ dependencies = [
  "encoding_rs",
  "image",
  "lofty",
+ "symphonia",
  "zeo-codec",
  "zeo-db",
  "zeo-types",

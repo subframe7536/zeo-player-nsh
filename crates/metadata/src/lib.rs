@@ -13,6 +13,7 @@ pub mod write;
 
 mod cache;
 mod read;
+mod technical;
 #[cfg(test)]
 mod tests;
 
