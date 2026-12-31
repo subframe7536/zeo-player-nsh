@@ -18,32 +18,34 @@ pub(crate) fn fill_ring(
         l.backlog.clear();
         l.backlog_pos = 0;
     }
-    let (src, src_channels, resampler) = match &mut l.tail {
+    let (src, map, resampler) = match &mut l.tail {
         Tail::Gapless(s) => (
             &mut s.0.next.source,
-            s.0.next.src_channels,
+            &mut s.0.next.map,
             &mut s.0.next.resampler,
         ),
         Tail::GaplessDraining(s) => (
             &mut s.0.next.source,
-            s.0.next.src_channels,
+            &mut s.0.next.map,
             &mut s.0.next.resampler,
         ),
         Tail::Streaming(_) | Tail::Draining(_) | Tail::Transitioning => {
-            (&mut l.source, l.src_channels, &mut l.resampler)
+            (&mut l.source, &mut l.map, &mut l.resampler)
         }
     };
     let Some(block) = src.next_block()? else {
         return Ok(true);
     };
-    if block.len() / src_channels.max(1) == 0 {
+    if block.len() / map.src_channels() == 0 {
         return Ok(false);
     }
-    // 1) Borrow decoded block directly when channel counts match, avoiding a full copy.
-    let aligned: &[f32] = if src_channels.max(1) == dev_channels.max(1) {
+    // 1) Mix to device channels before resampling (the resampler works on device
+    // channels). Borrow the decoded block directly when it already matches.
+    map.retarget(dev_channels);
+    let aligned: &[f32] = if map.is_passthrough() {
         block
     } else {
-        convert_channels(block, src_channels, dev_channels, &mut l.carry);
+        map.apply(block, &mut l.carry);
         &l.carry
     };
     // 2) Resample or pass through
@@ -59,38 +61,6 @@ pub(crate) fn fill_ring(
         l.backlog.extend_from_slice(&samples[n..]);
     }
     Ok(false)
-}
-
-/// Interleaved sample channel conversion (mono <-> stereo, multi-channel downmix).
-pub(crate) fn convert_channels(input: &[f32], from: usize, to: usize, out: &mut Vec<f32>) {
-    out.clear();
-    let from = from.max(1);
-    let to = to.max(1);
-    if from == to {
-        out.extend_from_slice(input);
-        return;
-    }
-    let frames = input.len() / from;
-    out.reserve(frames * to);
-    for frame in 0..frames {
-        let start = frame * from;
-        match (from, to) {
-            (1, 2) => {
-                let s = input[start];
-                out.push(s);
-                out.push(s);
-            }
-            (2, 1) => out.push((input[start] + input[start + 1]) * 0.5),
-            _ => {
-                // Average multi-channel to mono, then duplicate to all target channels.
-                let sum: f32 = input[start..start + from].iter().sum();
-                let avg = sum / from as f32;
-                for _ in 0..to {
-                    out.push(avg);
-                }
-            }
-        }
-    }
 }
 
 /// Fade out to silence before returning (returns immediately if not playing or

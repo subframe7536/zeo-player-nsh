@@ -5,13 +5,14 @@ use super::*;
 pub(crate) struct Loaded {
     pub(crate) source: Source,
     pub(crate) resampler: Option<ResamplerState>,
-    pub(crate) carry: Vec<f32>, // Channel-converted input scratch (interleaved, dev channels)
+    pub(crate) carry: Vec<f32>, // Channel-mixed input scratch (interleaved, dev channels)
     pub(crate) out: Vec<f32>,   // Resampled output scratch
     /// Decoded samples that didn't fit in the ring buffer (pushed first next tick).
     pub(crate) backlog: Vec<f32>,
     pub(crate) backlog_pos: usize,
     pub(crate) duration: f64,
-    pub(crate) src_channels: usize,
+    /// Source layout -> device channels mix (rebuilt in `fill_ring` if the device changes).
+    pub(crate) map: ChannelMap,
     /// Cover not yet generated (deferred until ring buffer fills to avoid startup stutter).
     pub(crate) cover_pending: bool,
     /// ReplayGain tags for this track (recalculates `Shared::rg_factor` on config change).
@@ -27,7 +28,7 @@ pub(crate) struct Loaded {
 pub(crate) struct NextTrack {
     pub(crate) source: Source,
     pub(crate) resampler: Option<ResamplerState>,
-    pub(crate) src_channels: usize,
+    pub(crate) map: ChannelMap,
     pub(crate) rg: zeo_metadata::ReplayGain,
     pub(crate) public: TrackPublic,
 }
@@ -326,7 +327,7 @@ pub(crate) fn load_track(
     match Source::open(&path) {
         Ok(source) => {
             let src_rate = source.sample_rate;
-            let src_channels = source.channels;
+            let map = ChannelMap::new(source.layout.clone(), dev_channels);
             let resampler = if src_rate != dev_rate {
                 match ResamplerState::new(src_rate, dev_rate, dev_channels) {
                     Ok(r) => Some(r),
@@ -357,7 +358,7 @@ pub(crate) fn load_track(
                 backlog: Vec::new(),
                 backlog_pos: 0,
                 duration: meta.duration,
-                src_channels,
+                map,
                 cover_pending: true,
                 rg,
                 counted: false,
@@ -455,11 +456,11 @@ pub(crate) fn prefetch_next(
         meta.replaygain
     };
     zeo_metadata::covers::request_warm(&path.to_string_lossy());
-    let src_channels = source.channels;
+    let map = ChannelMap::new(source.layout.clone(), dev_channels);
     Some(NextTrack {
         source,
         resampler,
-        src_channels,
+        map,
         rg,
         public: track_public(&path, &meta, queue, next_index),
     })
@@ -481,7 +482,7 @@ pub(crate) fn complete_switch(l: &mut Loaded, shared: &Arc<Shared>, media: &Medi
         .store(prev.saturating_sub(boundary), Ordering::Relaxed);
     l.source = next.source;
     l.resampler = next.resampler;
-    l.src_channels = next.src_channels;
+    l.map = next.map;
     l.duration = next.public.duration;
     l.rg = next.rg;
     let cfg = *shared.rg_config.lock().unwrap_or_else(|e| e.into_inner());

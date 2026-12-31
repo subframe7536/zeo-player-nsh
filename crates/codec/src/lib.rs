@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
+use symphonia::core::audio::{Channels, Position};
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error;
@@ -104,12 +105,128 @@ struct Window {
     buf: Vec<f32>,
 }
 
+/// Speaker position of one interleaved PCM channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Speaker {
+    FrontLeft,
+    FrontRight,
+    FrontCenter,
+    Lfe,
+    BackLeft,
+    BackRight,
+    BackCenter,
+    SideLeft,
+    SideRight,
+    /// Position the player has no mixing rule for (or that the container did not label).
+    Unknown,
+}
+
+/// Channel positions of a source in interleaved PCM order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChannelLayout(Vec<Speaker>);
+
+impl ChannelLayout {
+    pub fn new(speakers: Vec<Speaker>) -> Self {
+        Self(speakers)
+    }
+
+    /// Positions in PCM order.
+    pub fn speakers(&self) -> &[Speaker] {
+        &self.0
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Standard layout assumed for a bare channel count (used for APE, discrete
+    /// streams and output devices, where only the count is known): 1 mono,
+    /// 2 stereo, 4 quad, 6 5.1 (back surrounds), 8 7.1. Other counts have no
+    /// standard layout and yield all-`Unknown` positions.
+    pub fn from_count(count: usize) -> Self {
+        use Speaker::*;
+        let speakers = match count {
+            1 => vec![FrontCenter],
+            2 => vec![FrontLeft, FrontRight],
+            4 => vec![FrontLeft, FrontRight, BackLeft, BackRight],
+            6 => vec![FrontLeft, FrontRight, FrontCenter, Lfe, BackLeft, BackRight],
+            8 => vec![
+                FrontLeft,
+                FrontRight,
+                FrontCenter,
+                Lfe,
+                BackLeft,
+                BackRight,
+                SideLeft,
+                SideRight,
+            ],
+            n => vec![Unknown; n.max(1)],
+        };
+        Self(speakers)
+    }
+
+    /// Layout from symphonia channels. Positioned channels are interleaved in
+    /// ascending bit order, so the 5.1 variants (back or side surrounds) are told
+    /// apart by their position bits. Anything else falls back to the count.
+    fn from_symphonia(channels: Option<&Channels>) -> Self {
+        let Some(channels) = channels else {
+            return Self::from_count(2);
+        };
+        let Channels::Positioned(mask) = channels else {
+            return Self::from_count(channels.count().max(1));
+        };
+        // Symphonia assigns the first position bit to plain mono PCM WAVs.
+        // Treat that lone front-left channel as mono, just like front-centre.
+        if *mask == Position::FRONT_LEFT {
+            return Self::from_count(1);
+        }
+        let speakers: Vec<Speaker> = (0..64)
+            .map(|bit| Position::from_bits_retain(1u64 << bit))
+            .filter(|p| mask.contains(*p))
+            .map(|p| {
+                if p == Position::FRONT_LEFT {
+                    Speaker::FrontLeft
+                } else if p == Position::FRONT_RIGHT {
+                    Speaker::FrontRight
+                } else if p == Position::FRONT_CENTER {
+                    Speaker::FrontCenter
+                } else if p == Position::LFE1 {
+                    Speaker::Lfe
+                } else if p == Position::REAR_LEFT {
+                    Speaker::BackLeft
+                } else if p == Position::REAR_RIGHT {
+                    Speaker::BackRight
+                } else if p == Position::REAR_CENTER {
+                    Speaker::BackCenter
+                } else if p == Position::SIDE_LEFT {
+                    Speaker::SideLeft
+                } else if p == Position::SIDE_RIGHT {
+                    Speaker::SideRight
+                } else {
+                    Speaker::Unknown
+                }
+            })
+            .collect();
+        if speakers.is_empty() {
+            Self::from_count(2)
+        } else {
+            Self(speakers)
+        }
+    }
+}
+
 /// An open decode source.
 pub struct Source {
     backend: Backend,
     window: Option<Window>,
     pub sample_rate: u32,
     pub channels: usize,
+    /// Channel positions in PCM order (`layout.len() == channels`).
+    pub layout: ChannelLayout,
 }
 
 impl Source {
@@ -178,6 +295,7 @@ impl Source {
             window: None,
             sample_rate,
             channels,
+            layout: ChannelLayout::from_count(channels),
         })
     }
 
@@ -209,7 +327,8 @@ impl Source {
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
             .map_err(|e| format!("Failed to create decoder: {e}"))?;
         let sample_rate = params.sample_rate.unwrap_or(44_100).max(1);
-        let channels = params.channels.map(|c| c.count()).unwrap_or(2).max(1);
+        let layout = ChannelLayout::from_symphonia(params.channels.as_ref());
+        let channels = layout.len();
         Ok(Source {
             backend: Backend::Symphonia(Box::new(SymphoniaSource {
                 format,
@@ -220,6 +339,7 @@ impl Source {
             window: None,
             sample_rate,
             channels,
+            layout,
         })
     }
 
@@ -557,8 +677,44 @@ fn pcm_bytes_to_f32(
 
 #[cfg(test)]
 mod tests {
-    use super::{Source, pcm_bytes_to_f32};
+    use super::{ChannelLayout, Source, Speaker, pcm_bytes_to_f32};
     use std::path::Path;
+    use symphonia::core::audio::{Channels, Position};
+
+    #[test]
+    fn layout_from_positions_tells_5_1_variants_apart() {
+        let back = Position::FRONT_LEFT
+            | Position::FRONT_RIGHT
+            | Position::FRONT_CENTER
+            | Position::LFE1
+            | Position::REAR_LEFT
+            | Position::REAR_RIGHT;
+        let l = ChannelLayout::from_symphonia(Some(&Channels::Positioned(back)));
+        assert_eq!(l, ChannelLayout::from_count(6));
+        let side = Position::FRONT_LEFT
+            | Position::FRONT_RIGHT
+            | Position::FRONT_CENTER
+            | Position::LFE1
+            | Position::SIDE_LEFT
+            | Position::SIDE_RIGHT;
+        let l = ChannelLayout::from_symphonia(Some(&Channels::Positioned(side)));
+        assert_eq!(l.speakers()[4], Speaker::SideLeft);
+        assert_eq!(l.speakers()[5], Speaker::SideRight);
+        let all8 = back | Position::SIDE_LEFT | Position::SIDE_RIGHT;
+        let l = ChannelLayout::from_symphonia(Some(&Channels::Positioned(all8)));
+        assert_eq!(l, ChannelLayout::from_count(8));
+    }
+
+    #[test]
+    fn layout_falls_back_to_count() {
+        assert_eq!(ChannelLayout::from_symphonia(None).len(), 2);
+        let l = ChannelLayout::from_symphonia(Some(&Channels::Discrete(3)));
+        assert_eq!(l.speakers(), &[Speaker::Unknown; 3]);
+        assert_eq!(
+            ChannelLayout::from_count(1).speakers(),
+            &[Speaker::FrontCenter]
+        );
+    }
 
     #[test]
     fn ape_pcm_conversion_handles_common_bit_depths() {

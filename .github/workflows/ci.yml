@@ -2,8 +2,11 @@ name: CI
 
 # push / pull_request: check and test only. Packaging and releasing live in
 # release.yml (`v*` tag or manual trigger).
+# Push runs only on `main`; other branches are tested through their pull request,
+# so a PR branch doesn't run the same tests twice (push + pull_request).
 on:
   push:
+    branches: [main]
     paths:
       - 'crates/**'
       - 'ext/**'
@@ -31,6 +34,11 @@ on:
       - 'nsh.json'
       - 'nsh.lock'
       - '.github/**'
+
+# A new push to a PR cancels its still-running tests; runs on `main` are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Only build/test diffed crates, never the full workspace: `scripts/ci-scope.mjs`
