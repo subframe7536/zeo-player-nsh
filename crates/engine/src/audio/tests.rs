@@ -536,6 +536,32 @@ fn shuffle_paths_produce_identical_order_for_fixed_seed() {
     assert_eq!(warm, full);
 }
 
+fn write_wav(path: &std::path::Path, first_frame: &[i16]) {
+    let channels = first_frame.len() as u16;
+    let block_align = channels * 2;
+    let frames: u32 = 4800;
+    let data_bytes: u32 = frames * u32::from(block_align);
+    let riff_size: u32 = 36 + data_bytes;
+    let mut buf = Vec::with_capacity(44 + data_bytes as usize);
+    buf.extend_from_slice(b"RIFF");
+    buf.extend_from_slice(&riff_size.to_le_bytes());
+    buf.extend_from_slice(b"WAVEfmt ");
+    buf.extend_from_slice(&16u32.to_le_bytes());
+    buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    buf.extend_from_slice(&channels.to_le_bytes());
+    buf.extend_from_slice(&48_000u32.to_le_bytes());
+    buf.extend_from_slice(&(48_000u32 * u32::from(block_align)).to_le_bytes());
+    buf.extend_from_slice(&block_align.to_le_bytes());
+    buf.extend_from_slice(&16u16.to_le_bytes());
+    buf.extend_from_slice(b"data");
+    buf.extend_from_slice(&data_bytes.to_le_bytes());
+    for sample in first_frame {
+        buf.extend_from_slice(&sample.to_le_bytes());
+    }
+    buf.resize(44 + data_bytes as usize, 0);
+    std::fs::write(path, buf).unwrap();
+}
+
 #[test]
 fn single_loop_repeats_on_natural_advance_but_switches_on_next_and_previous() {
     assert_eq!(advance(0, 0, LoopMode::Single), None);
@@ -551,27 +577,6 @@ fn single_loop_repeats_on_natural_advance_but_switches_on_next_and_previous() {
     assert_eq!(step(0, 3, false), Some(2));
     assert_eq!(step(1, 3, false), Some(0));
 
-    fn write_wav(path: &std::path::Path) {
-        let frames: u32 = 4800;
-        let data_bytes: u32 = frames * 2 * 2;
-        let riff_size: u32 = 36 + data_bytes;
-        let mut buf = Vec::with_capacity(44 + data_bytes as usize);
-        buf.extend_from_slice(b"RIFF");
-        buf.extend_from_slice(&riff_size.to_le_bytes());
-        buf.extend_from_slice(b"WAVEfmt ");
-        buf.extend_from_slice(&16u32.to_le_bytes());
-        buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
-        buf.extend_from_slice(&2u16.to_le_bytes()); // stereo
-        buf.extend_from_slice(&48_000u32.to_le_bytes());
-        buf.extend_from_slice(&(48_000u32 * 4).to_le_bytes());
-        buf.extend_from_slice(&4u16.to_le_bytes());
-        buf.extend_from_slice(&16u16.to_le_bytes());
-        buf.extend_from_slice(b"data");
-        buf.extend_from_slice(&data_bytes.to_le_bytes());
-        buf.resize(44 + data_bytes as usize, 0);
-        std::fs::write(path, buf).unwrap();
-    }
-
     let dir = std::env::temp_dir().join(format!("zeo-engine-single-loop-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -579,7 +584,7 @@ fn single_loop_repeats_on_natural_advance_but_switches_on_next_and_previous() {
         .into_iter()
         .map(|name| {
             let p = dir.join(name);
-            write_wav(&p);
+            write_wav(&p, &[0, 0]);
             p.to_string_lossy().into_owned()
         })
         .collect();
@@ -799,6 +804,24 @@ fn unknown_layouts_map_channels_by_index() {
     // Stereo on a 3-channel device: L/R on the first two, the extra channel silent.
     let map = ChannelMap::new(layout(2), 3);
     assert_eq!(mix(&map, &[0.1, 0.2]), [0.1, 0.2, 0.0]);
+}
+
+#[test]
+fn mono_pcm_wav_plays_at_full_gain_on_both_fronts() {
+    let path = std::env::temp_dir().join(format!("zeo-engine-mono-{}.wav", std::process::id()));
+    write_wav(&path, &[16384]);
+    let mut source = Source::open(&path).unwrap();
+    let layout = source.layout.clone();
+    let sample = source.next_block().unwrap().unwrap()[0];
+    drop(source);
+    std::fs::remove_file(path).unwrap();
+
+    assert_eq!(sample, 0.5);
+    assert_eq!(
+        mix(&ChannelMap::new(layout.clone(), 2), &[sample]),
+        [0.5, 0.5]
+    );
+    assert_eq!(mix(&ChannelMap::new(layout, 1), &[sample]), [0.5]);
 }
 
 #[test]

@@ -179,6 +179,11 @@ impl ChannelLayout {
         let Channels::Positioned(mask) = channels else {
             return Self::from_count(channels.count().max(1));
         };
+        // Symphonia assigns the first position bit to plain mono PCM WAVs.
+        // Treat that lone front-left channel as mono, just like front-centre.
+        if *mask == Position::FRONT_LEFT {
+            return Self::from_count(1);
+        }
         let speakers: Vec<Speaker> = (0..64)
             .map(|bit| Position::from_bits_retain(1u64 << bit))
             .filter(|p| mask.contains(*p))
