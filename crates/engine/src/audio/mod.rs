@@ -4,6 +4,7 @@
 
 mod cmd;
 mod load;
+mod mix;
 mod output;
 mod queue;
 mod ring;
@@ -49,6 +50,7 @@ pub(crate) const OUTPUT_BUFFER_MS: u32 = 40;
 
 pub(crate) use cmd::*;
 pub(crate) use load::*;
+pub(crate) use mix::ChannelMap;
 pub(crate) use output::*;
 pub(crate) use queue::*;
 pub use ring::*;

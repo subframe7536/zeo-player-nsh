@@ -427,6 +427,7 @@ pub(crate) fn restore_after_rebuild(
     let at = shared.current_time();
     shared.dev_rate.store(rate, Ordering::Relaxed);
     if let Some(l) = loaded.as_mut() {
+        l.map.retarget(channels);
         l.resampler = if l.source.sample_rate != rate {
             match ResamplerState::new(l.source.sample_rate, rate, channels) {
                 Ok(r) => Some(r),

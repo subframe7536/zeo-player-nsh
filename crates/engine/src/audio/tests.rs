@@ -661,3 +661,162 @@ fn single_loop_repeats_on_natural_advance_but_switches_on_next_and_previous() {
     drop(loaded);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// --- Channel mapping (issue #40) ---------------------------------------------
+
+fn layout(n: usize) -> zeo_codec::ChannelLayout {
+    zeo_codec::ChannelLayout::from_count(n)
+}
+
+fn layout_5_1_side() -> zeo_codec::ChannelLayout {
+    use zeo_codec::Speaker::*;
+    zeo_codec::ChannelLayout::new(vec![
+        FrontLeft,
+        FrontRight,
+        FrontCenter,
+        Lfe,
+        SideLeft,
+        SideRight,
+    ])
+}
+
+/// Output frame for a unit impulse on source channel `ch`.
+fn impulse(map: &ChannelMap, ch: usize) -> Vec<f32> {
+    let mut frame = vec![0.0; map.src_channels()];
+    frame[ch] = 1.0;
+    let mut out = Vec::new();
+    map.apply(&frame, &mut out);
+    out
+}
+
+fn mix(map: &ChannelMap, input: &[f32]) -> Vec<f32> {
+    let mut out = Vec::new();
+    map.apply(input, &mut out);
+    out
+}
+
+#[test]
+fn surround_to_stereo_keeps_sides_and_drops_lfe() {
+    for (src, surrounds) in [
+        (layout(6), vec![4, 5]),
+        (layout_5_1_side(), vec![4, 5]),
+        (layout(8), vec![4, 5, 6, 7]),
+    ] {
+        let n = src.len();
+        let map = ChannelMap::new(src, 2);
+        assert!(!map.is_passthrough());
+        let fl = impulse(&map, 0);
+        assert!(fl[0] > 0.0 && fl[1] == 0.0, "FL only on L: {fl:?}");
+        let fr = impulse(&map, 1);
+        assert!(fr[0] == 0.0 && fr[1] > 0.0, "FR only on R: {fr:?}");
+        // Centre feeds both sides equally at -3 dB relative to the fronts.
+        let c = impulse(&map, 2);
+        assert_eq!(c[0], c[1]);
+        assert!((c[0] / fl[0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+        assert_eq!(impulse(&map, 3), vec![0.0, 0.0], "LFE excluded");
+        for &ch in &surrounds {
+            let s = impulse(&map, ch);
+            let left = ch % 2 == 0;
+            assert_eq!(s[if left { 1 } else { 0 }], 0.0, "ch{ch} stays on its side");
+            let own = s[if left { 0 } else { 1 }];
+            assert!((own / fl[0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+        }
+        // Full-scale in-phase input never clips.
+        let out = mix(&map, &vec![1.0; n * 4]);
+        assert!(out.iter().all(|s| s.abs() <= 1.0 + 1e-6), "{out:?}");
+        assert!(
+            (out[0] - 1.0).abs() < 1e-5,
+            "normalised to exactly full scale"
+        );
+    }
+}
+
+#[test]
+fn stereo_to_surround_feeds_fronts_only() {
+    for n in [6, 8] {
+        let map = ChannelMap::new(layout(2), n);
+        let l = impulse(&map, 0);
+        let r = impulse(&map, 1);
+        let mut want_l = vec![0.0; n];
+        want_l[0] = 1.0;
+        let mut want_r = vec![0.0; n];
+        want_r[1] = 1.0;
+        assert_eq!(l, want_l);
+        assert_eq!(r, want_r);
+    }
+}
+
+#[test]
+fn surround_layouts_convert_by_position() {
+    // 5.1 back -> 7.1: back surrounds keep their slots, sides stay silent.
+    let map = ChannelMap::new(layout(6), 8);
+    for ch in 0..6 {
+        let out = impulse(&map, ch);
+        let hot: Vec<usize> = (0..8).filter(|&i| out[i] != 0.0).collect();
+        assert_eq!(hot, vec![ch]);
+        assert_eq!(out[ch], 1.0);
+    }
+    // 5.1 side -> 7.1: side surrounds go to the 7.1 side slots.
+    let map = ChannelMap::new(layout_5_1_side(), 8);
+    assert_eq!(impulse(&map, 4)[6], 1.0);
+    assert_eq!(impulse(&map, 5)[7], 1.0);
+    // 7.1 -> 5.1: same-side surrounds merge into one channel.
+    let map = ChannelMap::new(layout(8), 6);
+    let bl = impulse(&map, 4);
+    let sl = impulse(&map, 6);
+    assert_eq!(bl, vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
+    assert_eq!(sl, vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
+    assert_eq!(impulse(&map, 7)[5], 0.5);
+    assert_eq!(impulse(&map, 3)[3], 1.0, "LFE kept when the device has one");
+    let out = mix(&map, &[1.0; 8]);
+    assert!(out.iter().all(|s| s.abs() <= 1.0));
+}
+
+#[test]
+fn same_layout_passes_through_and_same_count_permutes() {
+    for n in [1, 2, 6, 8] {
+        assert!(ChannelMap::new(layout(n), n).is_passthrough());
+    }
+    let input = [0.25f32, -0.5, 0.75, -1.0];
+    let map = ChannelMap::new(layout(2), 2);
+    assert_eq!(mix(&map, &input), input, "stereo passthrough is exact");
+
+    use zeo_codec::Speaker::*;
+    let swapped = zeo_codec::ChannelLayout::new(vec![FrontRight, FrontLeft]);
+    let map = ChannelMap::new(swapped, 2);
+    assert!(!map.is_passthrough());
+    assert_eq!(mix(&map, &input), [-0.5, 0.25, -1.0, 0.75]);
+    // 5.1 side on a 6-channel device (inferred as 5.1 back): surrounds stay in place.
+    let map = ChannelMap::new(layout_5_1_side(), 6);
+    assert_eq!(impulse(&map, 4), vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+}
+
+#[test]
+fn unknown_layouts_map_channels_by_index() {
+    // 3-channel source (no standard layout) on stereo: first two channels pass, third dropped.
+    let map = ChannelMap::new(layout(3), 2);
+    assert_eq!(mix(&map, &[0.1, 0.2, 0.3]), [0.1, 0.2]);
+    // Stereo on a 3-channel device: L/R on the first two, the extra channel silent.
+    let map = ChannelMap::new(layout(2), 3);
+    assert_eq!(mix(&map, &[0.1, 0.2]), [0.1, 0.2, 0.0]);
+}
+
+#[test]
+fn mono_stereo_conversion_unchanged() {
+    let map = ChannelMap::new(layout(1), 2);
+    assert_eq!(mix(&map, &[0.5, -0.25]), [0.5, 0.5, -0.25, -0.25]);
+    let map = ChannelMap::new(layout(2), 1);
+    assert_eq!(mix(&map, &[0.5, 0.25, 1.0, 1.0]), [0.375, 1.0]);
+    let map = ChannelMap::new(layout(6), 1);
+    let out = mix(&map, &[1.0; 6]);
+    assert!((out[0] - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn channel_map_retargets_on_device_change() {
+    let mut map = ChannelMap::new(layout(6), 6);
+    assert!(map.is_passthrough());
+    map.retarget(2);
+    assert!(!map.is_passthrough());
+    assert_eq!(impulse(&map, 3), vec![0.0, 0.0]);
+}
