@@ -97,6 +97,10 @@ pub struct LibraryConfig {
     /// Pause playback when output device changes (e.g. unplugging headphones or switching default device).
     #[serde(default = "default_true")]
     pub pause_on_device_change: bool,
+    /// Shuffle: tracks skipped manually in Random mode move toward the end of later
+    /// shuffles (penalty decays over time and with full listens).
+    #[serde(default = "default_true")]
+    pub shuffle_skip_penalty: bool,
     /// Automatically check for updates on startup (can be disabled on the About page).
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
@@ -212,6 +216,7 @@ impl Default for LibraryConfig {
             show_covers: default_true(),
             delete_permanently: false,
             pause_on_device_change: true,
+            shuffle_skip_penalty: true,
             auto_check_updates: true,
             skipped_update_version: None,
             update_mirror: None,

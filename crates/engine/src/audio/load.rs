@@ -474,6 +474,11 @@ pub(crate) fn complete_switch(l: &mut Loaded, shared: &Arc<Shared>, media: &Medi
     let Some((raw_boundary, next)) = l.tail.promote() else {
         return;
     };
+    // The outgoing track played to its end.
+    let finished = shared.track.lock().unwrap().path.clone();
+    if let Some(path) = finished {
+        skips::completed(&path);
+    }
     // When promoted early due to stalled output, clamp boundary to current position.
     let boundary = raw_boundary.min(shared.played.load(Ordering::Relaxed));
     let prev = shared.played.fetch_sub(boundary, Ordering::Relaxed);

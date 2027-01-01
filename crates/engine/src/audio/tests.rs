@@ -843,3 +843,96 @@ fn channel_map_retargets_on_device_change() {
     assert!(!map.is_passthrough());
     assert_eq!(impulse(&map, 3), vec![0.0, 0.0]);
 }
+
+/// Skip penalties: weight halves per level with a floor; levels decay by half-life.
+#[test]
+fn skip_penalty_weight_and_decay() {
+    assert_eq!(skips::weight_of(0.0), 1.0);
+    assert_eq!(skips::weight_of(1.0), 0.5);
+    assert_eq!(skips::weight_of(10.0), skips::weight_of(skips::MAX_PENALTY));
+    assert!(
+        skips::weight_of(10.0) > 0.0,
+        "skipped tracks must stay reachable"
+    );
+    let p = skips::Penalty {
+        level: 2.0,
+        at: 1000,
+    };
+    assert_eq!(p.level_at(1000), 2.0);
+    let week = skips::HALF_LIFE_SECS as u64;
+    assert!((p.level_at(1000 + week) - 1.0).abs() < 1e-9);
+    // Clock going backwards never increases the penalty.
+    assert_eq!(p.level_at(0), 2.0);
+}
+
+/// Leaving after 80% or within the last 10 s is a full listen, not a skip.
+#[test]
+fn near_end_excludes_almost_finished_tracks() {
+    assert!(!skips::near_end(5.0, 200.0));
+    assert!(!skips::near_end(150.0, 200.0));
+    assert!(skips::near_end(160.0, 200.0));
+    assert!(skips::near_end(191.0, 200.0));
+    // Short track: the last-10-seconds rule wins.
+    assert!(skips::near_end(3.0, 12.0));
+    // Unknown duration: never a full listen.
+    assert!(!skips::near_end(500.0, 0.0));
+}
+
+/// Deferral keeps the anchor's index, keeps unpenalized items in order, and puts
+/// penalized items right before the anchor (ring order), most penalized last.
+#[test]
+fn defer_low_weight_moves_penalized_tracks_to_the_end() {
+    let order: Vec<usize> = vec![4, 7, 1, 0, 6, 3, 5, 2];
+    // 1 and 3 are penalized so heavily they are always deferred (weight 0 for the test).
+    let weight = |i: usize| match i {
+        1 => 0.0,
+        3 => 0.0,
+        _ => 1.0,
+    };
+    // No anchor: penalized items go to the end, stable among equal weights.
+    let out = skips::defer_low_weight(order.clone(), None, weight, 1);
+    assert_eq!(out, vec![4, 7, 0, 6, 5, 2, 1, 3]);
+    // Anchor 0 (index 3) keeps its index; upcoming from it: 6 5 2 4 7, then the
+    // deferred 3 1 in the order they were reached.
+    let out = skips::defer_low_weight(order.clone(), Some(0), weight, 1);
+    assert_eq!(out[3], 0);
+    let upcoming: Vec<usize> = out[4..].iter().chain(&out[..3]).copied().collect();
+    assert_eq!(upcoming, vec![6, 5, 2, 4, 7, 3, 1]);
+    // The anchor itself is never deferred, even when penalized.
+    let out = skips::defer_low_weight(order.clone(), Some(1), weight, 1);
+    assert_eq!(out[2], 1);
+    // Lower weight goes later among deferred items.
+    let graded = |i: usize| match i {
+        1 => 0.0,
+        3 => 0.0 + f64::EPSILON,
+        _ => 1.0,
+    };
+    let out = skips::defer_low_weight(order.clone(), None, graded, 1);
+    assert_eq!(&out[6..], &[3, 1]);
+    // Always a permutation; deterministic per seed.
+    let half = |i: usize| if i % 2 == 0 { 0.5 } else { 1.0 };
+    let a = skips::defer_low_weight(order.clone(), Some(6), half, 9);
+    assert_eq!(a, skips::defer_low_weight(order.clone(), Some(6), half, 9));
+    let mut sorted = a.clone();
+    sorted.sort();
+    assert_eq!(sorted, (0..8).collect::<Vec<_>>());
+}
+
+/// Statistically, a weight-0.125 track lands in the second half of the upcoming
+/// order far more often than an unpenalized one would (~50%).
+#[test]
+fn defer_low_weight_biases_late_positions() {
+    let n = 40;
+    let order: Vec<usize> = (0..n).collect();
+    let mut late = 0;
+    for seed in 0..200u64 {
+        // Rotate so the penalized track starts at varying positions.
+        let mut o = order.clone();
+        o.rotate_left((seed as usize) % n);
+        let out = skips::defer_low_weight(o, None, |i| if i == 5 { 0.125 } else { 1.0 }, seed);
+        if out.iter().position(|&i| i == 5).unwrap() >= n / 2 {
+            late += 1;
+        }
+    }
+    assert!(late >= 160, "penalized track was late {late}/200 times");
+}

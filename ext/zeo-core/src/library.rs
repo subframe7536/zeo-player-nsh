@@ -308,7 +308,7 @@ impl Library {
     /// `artist_separators`, `watch`, `prefer_local_lyrics`,
     /// `global_lyrics_offset_ms` (+/-30000), `lyrics_timestamps`, `lyrics_blur`,
     /// `waveform_progress`, `prefer_local_covers` (re-requests known covers),
-    /// `show_covers`, `delete_permanently`, `pause_on_device_change`,
+    /// `show_covers`, `delete_permanently`, `pause_on_device_change`, `shuffle_skip_penalty`,
     /// `auto_check_updates`, `skipped_update_version`, `update_mirror`, `proxy`, `stats`
     /// (`[percent, secs]`), `replaygain`, `eq` (debounced save), `close_action`,
     /// `remember_frame`, `window_placement` (memory-only, debounced save),
@@ -461,6 +461,12 @@ impl Library {
                 optimistic(|c| c.pause_on_device_change = v);
                 player().set_pause_on_device_change(v);
                 later(move || lib().set_pause_on_device_change(v));
+            }
+            "shuffle_skip_penalty" => {
+                let v: bool = parse(&key, &value)?;
+                optimistic(|c| c.shuffle_skip_penalty = v);
+                player().set_skip_penalty(v);
+                later(move || lib().set_shuffle_skip_penalty(v));
             }
             "auto_check_updates" => {
                 let v: bool = parse(&key, &value)?;

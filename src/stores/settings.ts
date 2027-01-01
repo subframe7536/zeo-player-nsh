@@ -64,6 +64,7 @@ export interface LibraryConfig {
   show_covers: boolean
   delete_permanently: boolean
   pause_on_device_change: boolean
+  shuffle_skip_penalty: boolean
   auto_check_updates: boolean
   skipped_update_version?: string | null
   update_mirror?: string | null

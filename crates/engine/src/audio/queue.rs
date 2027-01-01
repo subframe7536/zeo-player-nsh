@@ -1,10 +1,16 @@
 use super::*;
 
 /// Generate playback order per loop mode: Random shuffles a copy of `base`
-/// (leaving original untouched); other modes share `base` (`Arc` clone).
-pub(crate) fn ordered_queue(base: &Arc<Vec<String>>, mode: LoopMode) -> Arc<Vec<String>> {
+/// (leaving original untouched); other modes share `base` (`Arc` clone). `anchor` is
+/// the track that plays first (current or about to start): skip penalties push
+/// penalized tracks toward the end of the order as seen from it.
+pub(crate) fn ordered_queue(
+    base: &Arc<Vec<String>>,
+    mode: LoopMode,
+    anchor: Option<&str>,
+) -> Arc<Vec<String>> {
     match mode {
-        LoopMode::Random => Arc::new(shuffled(base)),
+        LoopMode::Random => Arc::new(shuffled(base, anchor)),
         _ => base.clone(),
     }
 }
@@ -21,26 +27,32 @@ fn artist_of(t: &zeo_library::config::TrackEntry) -> &str {
 /// the same artist roughly evenly using the golden ratio to cut back-to-back
 /// repeats; order within each group is random (fixed weight 3 per audio0 default,
 /// not weighted by play count). Reads artists from the library index without disk I/O.
-pub(crate) fn shuffled(base: &[String]) -> Vec<String> {
+/// Tracks with a skip penalty are then moved toward the end ([`skips::defer_low_weight`]).
+pub(crate) fn shuffled(base: &[String], anchor: Option<&str>) -> Vec<String> {
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    shuffled_with_seed(base, seed)
+    let mut order = shuffle_order(base, seed);
+    if let Some(weights) = skips::weights_for(base) {
+        let anchor = anchor.and_then(|a| base.iter().position(|p| p == a));
+        order = skips::defer_low_weight(order, anchor, |i| weights[i], seed);
+    }
+    order.into_iter().map(|i| base[i].clone()).collect()
 }
 
-pub(crate) fn shuffled_with_seed(base: &[String], seed: u64) -> Vec<String> {
+/// Artist-spread order of `base` (indices).
+pub(crate) fn shuffle_order(base: &[String], seed: u64) -> Vec<usize> {
     if let Some(ix) = zeo_library::index::try_index() {
-        let order = spread_order(
+        return spread_order(
             base.len(),
             |i| ix.get(base[i].as_str()).map_or("", artist_of),
             |_| 3.0,
             seed,
         );
-        return order.into_iter().map(|i| base[i].clone()).collect();
     }
     let tracks = zeo_library::config::library_store().tracks();
-    shuffled_from_tracks(
+    shuffle_order_from_tracks(
         base,
         &tracks,
         seed,
@@ -48,12 +60,25 @@ pub(crate) fn shuffled_with_seed(base: &[String], seed: u64) -> Vec<String> {
     )
 }
 
+#[cfg(test)]
 pub(crate) fn shuffled_from_tracks(
     base: &[String],
     tracks: &[zeo_library::config::TrackEntry],
     seed: u64,
     short_queue: bool,
 ) -> Vec<String> {
+    shuffle_order_from_tracks(base, tracks, seed, short_queue)
+        .into_iter()
+        .map(|i| base[i].clone())
+        .collect()
+}
+
+fn shuffle_order_from_tracks(
+    base: &[String],
+    tracks: &[zeo_library::config::TrackEntry],
+    seed: u64,
+    short_queue: bool,
+) -> Vec<usize> {
     let artist_of_map: std::collections::HashMap<&str, &str> = if short_queue {
         let wanted: std::collections::HashSet<&str> = base.iter().map(String::as_str).collect();
         let mut map = std::collections::HashMap::with_capacity(wanted.len());
@@ -69,13 +94,12 @@ pub(crate) fn shuffled_from_tracks(
             .map(|t| (t.path.as_str(), artist_of(t)))
             .collect()
     };
-    let order = spread_order(
+    spread_order(
         base.len(),
         |i| artist_of_map.get(base[i].as_str()).copied().unwrap_or(""),
         |_| 3.0,
         seed,
-    );
-    order.into_iter().map(|i| base[i].clone()).collect()
+    )
 }
 
 /// Golden ratio (same constant as audio0 smart shuffle).

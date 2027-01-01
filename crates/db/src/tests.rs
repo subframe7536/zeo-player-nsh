@@ -321,6 +321,32 @@ fn play_stats_follow_move() {
     assert_eq!(s.recent, vec!["/n/a.flac"]);
 }
 
+/// Skip penalties: upsert, delete at 0, follow moves; existing v2 DBs gain the table.
+#[test]
+fn skip_penalties_roundtrip_and_follow_move() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(SCHEMA).unwrap();
+    conn.pragma_update(None, "application_id", crate::conn::APP_ID)
+        .unwrap();
+    conn.pragma_update(None, "user_version", SCHEMA_VERSION)
+        .unwrap();
+    migrate(&conn).unwrap();
+    assert_eq!(version(&conn), SCHEMA_VERSION);
+    set_skip_penalty_on(&conn, "/m/a.flac", 1.0, 10).unwrap();
+    set_skip_penalty_on(&conn, "/m/a.flac", 2.0, 20).unwrap();
+    set_skip_penalty_on(&conn, "/m/b.flac", 1.0, 30).unwrap();
+    set_skip_penalty_on(&conn, "/m/b.flac", 0.0, 40).unwrap();
+    move_meta_on(
+        &conn,
+        &[("/m/a.flac".to_owned(), "/n/a.flac".to_owned(), 1, 1)],
+    )
+    .unwrap();
+    assert_eq!(
+        skip_penalties_on(&conn).unwrap(),
+        vec![("/n/a.flac".to_owned(), 2.0, 20)]
+    );
+}
+
 /// Like timestamps: weekly new count, unlike, 0-backfill, move tracking.
 #[test]
 fn likes_week_and_follow_move() {

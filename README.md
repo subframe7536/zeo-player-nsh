@@ -26,7 +26,7 @@ Website: https://subframe7536.github.io/zeo-player-nsh/
 
 - **Gapless Playback**: Preloads the next track before the current one finishes for seamless transitions.
 - **10-Band Equalizer**: 31 Hz–16 kHz with smooth adjustment and headroom clipping protection.
-- **Shuffle Algorithm**: Optimized shuffle that minimizes consecutive tracks from the same artist. In Shuffle mode, refresh the queue order without restarting the current track.
+- **Shuffle Algorithm**: Optimized shuffle that minimizes consecutive tracks from the same artist. In Shuffle mode, refresh the queue order without restarting the current track. Tracks you skip in Shuffle mode move toward the end of later shuffles; the effect fades over time and with full listens, and can be turned off or reset in Settings.
 - **Volume Optimization**: Smooth fade-in/fade-out on pause and track changes, ReplayGain loudness normalization, and auto-pause when headphones or Bluetooth disconnect.
 
 ### Interface & System

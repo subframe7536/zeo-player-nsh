@@ -277,6 +277,16 @@ impl Player {
         player().reshuffle_queue();
     }
 
+    /// Number of tracks whose shuffle weight is lowered because they were skipped.
+    pub fn skipped_count() -> f64 {
+        player().skip_penalty_count() as f64
+    }
+
+    /// Clears all shuffle skip records, restoring every track's shuffle weight.
+    pub fn reset_skips() {
+        player().reset_skip_penalties();
+    }
+
     /// Restores the last track and position from the previous session (paused); returns restored path.
     pub fn restore_last() -> Option<String> {
         player().restore_last()

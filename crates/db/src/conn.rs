@@ -138,6 +138,18 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
 CREATE INDEX IF NOT EXISTS playlist_tracks_path ON playlist_tracks(path);
 ";
 
+/// Tables added after the baseline that old builds can safely ignore. Idempotent; run on
+/// every open by [`migrate`].
+pub(crate) const ADDITIVE: &str = "
+-- Shuffle skip penalties: one row per track manually skipped in Random mode. `penalty` is the
+-- level at `updated_at` (Unix seconds) and decays with time. Follows file moves.
+CREATE TABLE IF NOT EXISTS skips (
+    path TEXT PRIMARY KEY,
+    penalty REAL NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+";
+
 pub(crate) const COLUMNS: &str = "path, stamp, size, modified, title, artist, album, album_artist, duration, has_art, \
     bit_rate, bit_depth, sample_rate, channels, codec, quality, genres, year, track, track_total, disk, disk_total, \
     album_artists, composers, art_hue, art_sat, rg_track_gain, rg_track_peak, rg_album_gain, rg_album_peak, \
@@ -221,6 +233,9 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute_batch(SCHEMA)?;
         conn.pragma_update(None, "application_id", APP_ID)?;
     }
+    // Additive tables: `IF NOT EXISTS` on every open, independent of `user_version`
+    // (older builds ignore unknown tables, so no version bump is needed).
+    conn.execute_batch(ADDITIVE)?;
     // Fresh DBs have no legacy files to migrate and jump straight to SCHEMA_VERSION;
     // existing pre-v2 DBs stay at version 1 until startup finishes `covers::migrate_cache`
     // and calls `complete_migration(2)`.
