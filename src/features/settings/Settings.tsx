@@ -56,7 +56,14 @@ import {
   MatchPrefsSection,
   FfmpegSection,
 } from './Other'
-import { FadeSection, StatsSection, DeviceSection, ReplayGainSection, EqSection } from './Playback'
+import {
+  FadeSection,
+  StatsSection,
+  DeviceSection,
+  ShuffleSkipSection,
+  ReplayGainSection,
+  EqSection,
+} from './Playback'
 
 const paneTitle = (p: Pane): string => t(`settings.panes.${p}`)
 
@@ -142,6 +149,12 @@ const SECTIONS: Array<Section> = [
     title: () => t('settings.playback.deviceTitle'),
     keys: 'output device headphones unplug pause bluetooth 输出 设备 耳机 拔出 暂停 默认设备 声卡 蓝牙',
     build: DeviceSection,
+  },
+  {
+    pane: 'playback',
+    title: () => t('settings.playback.skipTitle'),
+    keys: 'shuffle random skip skipped weight next reset 随机 随机播放 跳过 切歌 权重 降权 下一首 重置',
+    build: ShuffleSkipSection,
   },
   {
     pane: 'playback',

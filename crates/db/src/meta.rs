@@ -235,6 +235,7 @@ pub(crate) fn remove_meta_under_on(conn: &Connection, path: &str) -> rusqlite::R
         "waveforms",
         "added",
         "tag_snapshots",
+        "skips",
     ] {
         let n = conn.execute(
             &format!("DELETE FROM {table} WHERE path = ?1 OR (path >= ?2 AND path < ?3)"),
@@ -342,6 +343,7 @@ pub(crate) fn move_meta_on(
         "likes",
         "added",
         "tag_snapshots",
+        "skips",
     ] {
         let sql = format!("UPDATE {table} SET path = ?1 WHERE path = ?2");
         let mut stmt = conn.prepare_cached(&sql)?;

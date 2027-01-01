@@ -268,6 +268,15 @@ impl LibraryStore {
         self.update_config(|c| c.pause_on_device_change = on);
     }
 
+    /// Whether skipped tracks get a lower shuffle weight.
+    pub fn shuffle_skip_penalty(&self) -> bool {
+        self.config().shuffle_skip_penalty
+    }
+
+    pub fn set_shuffle_skip_penalty(&self, on: bool) {
+        self.update_config(|c| c.shuffle_skip_penalty = on);
+    }
+
     /// Play count thresholds (how much playback counts as one play; 0 = disabled).
     pub fn stats_min_percent(&self) -> u32 {
         self.config().stats_min_percent

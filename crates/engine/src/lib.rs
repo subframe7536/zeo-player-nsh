@@ -328,6 +328,22 @@ impl Player {
         self.engine.send(EngineCmd::ReshuffleQueue);
     }
 
+    /// Lower the shuffle weight of tracks skipped in Random mode (process-wide; takes
+    /// effect on the next shuffle). The first call loads stored penalties from the DB.
+    pub fn set_skip_penalty(&self, on: bool) {
+        crate::audio::skips::set_enabled(on);
+    }
+
+    /// Forget all shuffle skip penalties (memory and DB).
+    pub fn reset_skip_penalties(&self) {
+        crate::audio::skips::reset();
+    }
+
+    /// Number of tracks whose shuffle weight is currently lowered by skips.
+    pub fn skip_penalty_count(&self) -> usize {
+        crate::audio::skips::count()
+    }
+
     /// Cycle to the next loop mode (All -> Single -> Random).
     pub fn cycle_loop_mode(&self) {
         self.set_loop_mode(self.engine.shared.loop_mode().cycle());

@@ -149,6 +149,7 @@ fn startup_once() -> Option<String> {
     zeo_library::provider::local::watcher::sync();
     player.set_fade_ms(lib.fade_ms());
     player.set_pause_on_device_change(lib.pause_on_device_change());
+    player.set_skip_penalty(lib.shuffle_skip_penalty());
     player.set_stats_thresholds(lib.stats_min_percent(), lib.stats_min_secs());
     player.set_replaygain(lib.replaygain());
     player.set_eq(lib.eq());

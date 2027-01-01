@@ -30,7 +30,8 @@ fn apply_queue_order(
     mode: LoopMode,
     loaded: &mut Option<Loaded>,
 ) {
-    replace_queue_order(shared, ordered_queue(base_queue, mode));
+    let current = shared.track.lock().unwrap().path.clone();
+    replace_queue_order(shared, ordered_queue(base_queue, mode, current.as_deref()));
     // Order changed: prefetched "next" may no longer be next, so drop and re-prefetch.
     if let Some(l) = loaded.as_mut() {
         l.tail.cancel_prefetch();
@@ -65,8 +66,11 @@ fn reshuffle_queue(
     if shared.loop_mode() != LoopMode::Random || base_queue.len() < 2 {
         return;
     }
-    let previous = shared.track.lock().unwrap().queue.clone();
-    let mut queue = ordered_queue(base_queue, LoopMode::Random);
+    let (previous, current) = {
+        let t = shared.track.lock().unwrap();
+        (t.queue.clone(), t.path.clone())
+    };
+    let mut queue = ordered_queue(base_queue, LoopMode::Random, current.as_deref());
     if queue == previous {
         // An identical draw is common for short queues. Rotate to change the displayed
         // order without losing the spread between artists.
@@ -111,10 +115,11 @@ pub(crate) fn handle_cmd(
     match cmd {
         EngineCmd::Load { path, queue } => {
             *base_queue = Arc::new(queue);
-            let queue = ordered_queue(base_queue, shared.loop_mode());
+            let anchor = path.to_string_lossy().into_owned();
+            let queue = ordered_queue(base_queue, shared.loop_mode(), Some(anchor.as_str()));
             let index = queue
                 .iter()
-                .position(|p| p.as_str() == path.to_string_lossy().as_ref())
+                .position(|p| *p == anchor)
                 .map(|i| i as i64)
                 .unwrap_or(0);
             load_track(
@@ -132,10 +137,11 @@ pub(crate) fn handle_cmd(
         }
         EngineCmd::Cue { path, queue, time } => {
             *base_queue = Arc::new(queue);
-            let queue = ordered_queue(base_queue, shared.loop_mode());
+            let anchor = path.to_string_lossy().into_owned();
+            let queue = ordered_queue(base_queue, shared.loop_mode(), Some(anchor.as_str()));
             let index = queue
                 .iter()
-                .position(|p| p.as_str() == path.to_string_lossy().as_ref())
+                .position(|p| *p == anchor)
                 .map(|i| i as i64)
                 .unwrap_or(0);
             shared.playing.store(false, Ordering::Relaxed);
@@ -240,6 +246,9 @@ pub(crate) fn handle_cmd(
                 (t.queue.clone(), t.queue_index)
             };
             let forward = matches!(cmd, EngineCmd::Next);
+            if forward {
+                skips::note_next(shared, loaded);
+            }
             let target = step(index, queue.len(), forward);
             if let Some(target) = target
                 && let Some(path) = queue.get(target as usize).cloned()

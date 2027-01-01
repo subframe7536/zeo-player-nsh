@@ -88,6 +88,44 @@ export function DeviceSection() {
   )
 }
 
+/** Shuffle: lower the weight of tracks skipped in Random mode, with a reset action. */
+export function ShuffleSkipSection() {
+  const { config } = useApp().settings
+  // Snapshot on mount; reset updates it locally.
+  const count = signal(Player.skippedCount())
+  return (
+    <SettingSection
+      title={t('settings.playback.skipTitle')}
+      body={t('settings.playback.skipBody')}
+      action={
+        <Switch
+          checked={config().shuffle_skip_penalty}
+          label={t('settings.playback.skipTitle')}
+          onChange={(v) => setConfig('shuffle_skip_penalty', v)}
+        />
+      }
+    >
+      <If when={config().shuffle_skip_penalty}>
+        <ControlRow
+          title={t('settings.playback.skipResetTitle')}
+          desc={t('settings.playback.skipResetDesc', { count: count() })}
+        >
+          <TextButton
+            variant="ghost"
+            size="sm"
+            label={t('settings.playback.skipReset')}
+            disabled={count() === 0}
+            onPress={() => {
+              Player.resetSkips()
+              count.set(0)
+            }}
+          />
+        </ControlRow>
+      </If>
+    </SettingSection>
+  )
+}
+
 interface ReplayGain {
   mode: 'off' | 'track' | 'album'
   preamp_db: number

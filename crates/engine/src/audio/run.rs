@@ -197,10 +197,13 @@ pub(crate) fn run(
             }
         }
         if track_done {
-            let (queue, index) = {
+            let (queue, index, finished) = {
                 let t = shared.track.lock().unwrap();
-                (t.queue.clone(), t.queue_index)
+                (t.queue.clone(), t.queue_index, t.path.clone())
             };
+            if let Some(path) = finished {
+                skips::completed(&path);
+            }
             let next = advance(index, queue.len(), shared.loop_mode());
             if let Some((next_index, next_path)) =
                 next.and_then(|i| queue.get(i as usize).cloned().map(|p| (i, p)))

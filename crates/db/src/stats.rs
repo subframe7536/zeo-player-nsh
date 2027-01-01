@@ -445,3 +445,53 @@ pub fn play_stats(since: u64, week_start: u64, offset: i64, limit: usize) -> Pla
 }
 
 // --- Playback state ----------------------------------------------------------
+
+// --- Shuffle skip penalties --------------------------------------------------
+
+pub(crate) fn skip_penalties_on(conn: &Connection) -> rusqlite::Result<Vec<(String, f64, u64)>> {
+    let mut stmt = conn.prepare("SELECT path, penalty, updated_at FROM skips")?;
+    stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, f64>(1)?,
+            r.get::<_, i64>(2)?.max(0) as u64,
+        ))
+    })?
+    .collect()
+}
+
+pub(crate) fn set_skip_penalty_on(
+    conn: &Connection,
+    path: &str,
+    penalty: f64,
+    updated_at: u64,
+) -> rusqlite::Result<()> {
+    if penalty > 0.0 {
+        conn.execute(
+            "INSERT OR REPLACE INTO skips (path, penalty, updated_at) VALUES (?1, ?2, ?3)",
+            params![path, penalty, updated_at as i64],
+        )?;
+    } else {
+        conn.execute("DELETE FROM skips WHERE path = ?1", [path])?;
+    }
+    Ok(())
+}
+
+/// All shuffle skip penalties as `(path, penalty, updated_at)` (`updated_at` in Unix seconds).
+pub fn skip_penalties() -> Vec<(String, f64, u64)> {
+    with("read skip penalties", |conn| skip_penalties_on(conn)).unwrap_or_default()
+}
+
+/// Store the skip penalty for `path` as of `updated_at`; `penalty <= 0` deletes the row.
+pub fn set_skip_penalty(path: &str, penalty: f64, updated_at: u64) {
+    with("write skip penalty", |conn| {
+        set_skip_penalty_on(conn, path, penalty, updated_at)
+    });
+}
+
+/// Delete all shuffle skip penalties.
+pub fn clear_skip_penalties() {
+    with("clear skip penalties", |conn| {
+        conn.execute("DELETE FROM skips", []).map(|_| ())
+    });
+}
